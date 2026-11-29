@@ -8,7 +8,12 @@ import { VitePWA } from 'vite-plugin-pwa'
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
 /** База: GitHub Pages по умолчанию, для Tauri передаём VITE_BASE=/. */
-const BASE = process.env.VITE_BASE || '/li-screener/'
+const isTauri = Boolean(
+  process.env.VITE_TAURI === '1' ||
+    process.env.TAURI_ENV_PLATFORM ||
+    process.env.TAURI_PLATFORM,
+)
+const BASE = process.env.VITE_BASE || (isTauri ? '/' : '/li-screener/')
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -16,90 +21,98 @@ export default defineConfig({
   plugins: [
     react(),
     tailwindcss(),
-    VitePWA({
-      registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'icons.svg', 'pwa-180.png', 'pwa-192.png', 'pwa-512.png'],
-      manifest: {
-        name: 'LI Screener',
-        short_name: 'LI Screener',
-        description: 'Графики и арбитражи MOEX через Alor',
-        lang: 'ru',
-        theme_color: '#131317',
-        background_color: '#131317',
-        display: 'standalone',
-        orientation: 'any',
-        start_url: BASE,
-        scope: BASE,
-        id: BASE,
-        icons: [
-          {
-            src: 'pwa-192.png',
-            sizes: '192x192',
-            type: 'image/png',
-          },
-          {
-            src: 'pwa-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-          },
-          {
-            src: 'pwa-512.png',
-            sizes: '512x512',
-            type: 'image/png',
-            purpose: 'maskable',
-          },
-        ],
-      },
-      workbox: {
-        /** Не прекэшировать огромную charting library целиком. */
-        globPatterns: ['**/*.{js,css,html,ico,svg,woff2,png,webp,webmanifest}'],
-        globIgnores: ['**/charting_library/**', '**/assets/charting_library/**'],
-        maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
-        navigateFallback: `${BASE}index.html`,
-        navigateFallbackDenylist: [/^\/api/, /\/assets\/charting_library\//],
-        runtimeCaching: [
-          {
-            urlPattern: ({ url }) => url.pathname.includes('/charting_library/'),
-            handler: 'CacheFirst',
-            options: {
-              cacheName: 'charting-library',
-              expiration: {
-                maxEntries: 300,
-                maxAgeSeconds: 60 * 60 * 24 * 30,
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
+    /** PWA только для браузера/GH Pages. В Tauri SW ломает API (index.html как JSON). */
+    !isTauri &&
+      VitePWA({
+        registerType: 'autoUpdate',
+        injectRegister: false,
+        includeAssets: ['favicon.svg', 'icons.svg', 'pwa-180.png', 'pwa-192.png', 'pwa-512.png'],
+        manifest: {
+          name: 'LI Screener',
+          short_name: 'LI Screener',
+          description: 'Графики и арбитражи MOEX через Alor',
+          lang: 'ru',
+          theme_color: '#131317',
+          background_color: '#131317',
+          display: 'standalone',
+          orientation: 'any',
+          start_url: BASE,
+          scope: BASE,
+          id: BASE,
+          icons: [
+            {
+              src: 'pwa-192.png',
+              sizes: '192x192',
+              type: 'image/png',
+            },
+            {
+              src: 'pwa-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+            },
+            {
+              src: 'pwa-512.png',
+              sizes: '512x512',
+              type: 'image/png',
+              purpose: 'maskable',
+            },
+          ],
+        },
+        workbox: {
+          /** Не прекэшировать огромную charting library целиком. */
+          globPatterns: ['**/*.{js,css,html,ico,svg,woff2,png,webp,webmanifest}'],
+          globIgnores: ['**/charting_library/**', '**/assets/charting_library/**'],
+          maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
+          navigateFallback: `${BASE}index.html`,
+          navigateFallbackDenylist: [/^\/api/, /^\/oi-api/, /\/assets\/charting_library\//],
+          runtimeCaching: [
+            {
+              urlPattern: ({ url }) => url.pathname.includes('/charting_library/'),
+              handler: 'CacheFirst',
+              options: {
+                cacheName: 'charting-library',
+                expiration: {
+                  maxEntries: 300,
+                  maxAgeSeconds: 60 * 60 * 24 * 30,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
               },
             },
-          },
-          {
-            urlPattern: ({ url }) =>
-              url.hostname === 'iss.moex.com' || url.pathname.startsWith('/moex-iss'),
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'moex-iss',
-              networkTimeoutSeconds: 8,
-              expiration: {
-                maxEntries: 64,
-                maxAgeSeconds: 60 * 5,
-              },
-              cacheableResponse: {
-                statuses: [0, 200],
+            {
+              urlPattern: ({ url }) =>
+                url.hostname === 'iss.moex.com' || url.pathname.startsWith('/moex-iss'),
+              handler: 'NetworkFirst',
+              options: {
+                cacheName: 'moex-iss',
+                networkTimeoutSeconds: 8,
+                expiration: {
+                  maxEntries: 64,
+                  maxAgeSeconds: 60 * 5,
+                },
+                cacheableResponse: {
+                  statuses: [0, 200],
+                },
               },
             },
-          },
-        ],
-      },
-      devOptions: {
-        enabled: false,
-      },
-    }),
-  ],
+          ],
+        },
+        devOptions: {
+          enabled: false,
+        },
+      }),
+  ].filter(Boolean),
   resolve: {
     alias: {
       '@': path.resolve(__dirname, './src'),
       // Browser polyfill for Node `ws` — alor-api subscriptions
       ws: path.resolve(__dirname, './src/alias/ws.js'),
+      ...(isTauri
+        ? {
+            'virtual:pwa-register': path.resolve(__dirname, './src/alias/pwa-register-stub.ts'),
+          }
+        : {}),
     },
   },
   server: {

@@ -97,7 +97,8 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
             />
             <p className="text-xs text-muted-foreground">
               Сохраняется в <code className="text-foreground">localStorage.oiServiceToken</code>.
-              Используется для запросов через локальный Vite proxy.
+              В десктопе — запросы к apim.moex.com через Tauri; в Vite DEV — через proxy{' '}
+              <code className="text-foreground">/oi-api</code>.
             </p>
           </div>
         </DialogBody>

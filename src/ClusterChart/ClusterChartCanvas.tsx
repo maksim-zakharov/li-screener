@@ -837,15 +837,15 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
         };
       },
       resolveCursor: ({ dragMode, zone, x, y }) => {
-        if (twapResizeDragRef.current) return 'row-resize';
-        if (tapeResizeDragRef.current) return 'col-resize';
+        if (twapResizeDragRef.current) return 'ns-resize';
+        if (tapeResizeDragRef.current) return 'ew-resize';
         if (dragMode == null) {
           const rect = wrap.getBoundingClientRect();
           if (onTwapLanesRef.current && twapResizeHitAt(rect.left + x, rect.top + y)) {
-            return 'row-resize';
+            return 'ns-resize';
           }
           if (onTapeWRef.current && tapeResizeHitAt(rect.left + x, rect.top + y)) {
-            return 'col-resize';
+            return 'ew-resize';
           }
         }
         if (dragMode == null && zone === 'plot') {

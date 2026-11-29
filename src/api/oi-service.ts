@@ -1,3 +1,5 @@
+import { invoke } from '@tauri-apps/api/core'
+
 /** Точка OI-истории в формате фронта. */
 export interface OiHistoryPoint {
   /** Unix-время в секундах. */
@@ -33,10 +35,31 @@ interface ParsedFuturesSymbol {
 }
 
 const OI_SERVICE_TOKEN_STORAGE_KEY = 'oiServiceToken'
-const OI_SERVICE_BASE_URL = '/oi-api/iss'
+/** Прямой host AlgoPack; в браузерном Vite DEV — локальный proxy `/oi-api`. */
+const OI_SERVICE_DIRECT_BASE_URL = 'https://apim.moex.com/iss'
+const OI_SERVICE_DEV_PROXY_BASE_URL = '/oi-api/iss'
 const OI_HISTORY_LOOKBACK_DAYS = 90
 const OI_MAX_PAGES = 25
 const OI_PAGE_LIMIT = 1000
+
+/**
+ * Tauri-сборка ставит VITE_TAURI=1 (надёжнее, чем runtime `__TAURI_INTERNALS__`:
+ * в tauri:dev страница с Vite-origin и детект часто ложный → брал proxy).
+ */
+function useTauriOiProxy(): boolean {
+  if (import.meta.env.VITE_TAURI === '1') {
+    return true
+  }
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
+}
+
+/** База FUTOI: relative proxy только в чистом Vite DEV (не Tauri). */
+function getOiServiceBaseUrl(): string {
+  if (import.meta.env.DEV && import.meta.env.VITE_TAURI !== '1') {
+    return OI_SERVICE_DEV_PROXY_BASE_URL
+  }
+  return OI_SERVICE_DIRECT_BASE_URL
+}
 
 const MOEX_MONTH_LETTERS: Record<number, string> = {
   1: 'F',
@@ -209,6 +232,48 @@ async function fetchRecentFutoiRows(sectype: string, token: string): Promise<Fut
   return rows
 }
 
+/** GET JSON: в Tauri — через Rust (CORS/TLS), иначе browser fetch. */
+async function fetchOiJson(url: string, token: string): Promise<unknown> {
+  if (useTauriOiProxy()) {
+    const absoluteUrl = url.startsWith('http')
+      ? url
+      : url.replace(/^\/oi-api/, 'https://apim.moex.com')
+    let body: string
+    try {
+      body = await invoke<string>('fetch_moex_oi', { url: absoluteUrl, token })
+    } catch (err: unknown) {
+      const message = err instanceof Error ? err.message : String(err)
+      throw new Error(`[tauri-invoke] ${message}`)
+    }
+    if (typeof body !== 'string') {
+      throw new Error(`[tauri-invoke] ожидалась string, получено ${typeof body}`)
+    }
+    try {
+      return JSON.parse(body) as unknown
+    } catch {
+      throw new Error(`OI-сервис вернул не JSON: ${body.slice(0, 120)}`)
+    }
+  }
+  const response = await fetch(url, {
+    method: 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      Accept: 'application/json',
+    },
+  })
+  const text = await response.text()
+  if (!response.ok) {
+    throw new Error(`OI-сервис HTTP ${response.status}: ${text.slice(0, 240)}`)
+  }
+  try {
+    return JSON.parse(text) as unknown
+  } catch {
+    throw new Error(
+      `OI-сервис вернул не JSON (browser fetch ${response.status}): ${text.slice(0, 120)}`,
+    )
+  }
+}
+
 async function fetchFutoiRowsForDate(
   sectype: string,
   date: string,
@@ -225,19 +290,10 @@ async function fetchFutoiRowsForDate(
       start: String(start),
       limit: String(OI_PAGE_LIMIT),
     })
-    const url = `${OI_SERVICE_BASE_URL}/analyticalproducts/futoi/securities/${encodeURIComponent(sectype)}.json?${params.toString()}`
-    const response = await fetch(url, {
-      method: 'GET',
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Accept: 'application/json',
-      },
-    })
-    if (!response.ok) {
-      const body = await response.text()
-      throw new Error(`OI-сервис HTTP ${response.status}: ${body.slice(0, 240)}`)
+    const url = `${getOiServiceBaseUrl()}/analyticalproducts/futoi/securities/${encodeURIComponent(sectype)}.json?${params.toString()}`
+    const payload = (await fetchOiJson(url, token)) as {
+      futoi?: { columns?: string[]; data?: unknown[][] }
     }
-    const payload = (await response.json()) as { futoi?: { columns?: string[]; data?: unknown[][] } }
     const page = normalizeIssTable(payload.futoi).map((item) => item as FutoiRow)
     if (page.length === 0) {
       break

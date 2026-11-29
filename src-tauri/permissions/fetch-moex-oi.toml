@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-fetch-moex-oi"
+description = "Разрешает запросы FUTOI/OI к apim.moex.com через Rust"
+commands.allow = ["fetch_moex_oi"]

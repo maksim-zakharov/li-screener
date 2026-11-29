@@ -17,12 +17,13 @@
         "height": 920,
         "minWidth": 1000,
         "minHeight": 640,
-        "resizable": true
+        "resizable": true,
+        "devtools": true
       }
     ]
   },
   "bundle": {
-    "active": false,
-    "targets": "all"
+    "active": true,
+    "targets": ["nsis"]
   }
 }

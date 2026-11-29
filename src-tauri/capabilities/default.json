@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Основное окно LI Screener",
+  "windows": ["*"],
+  "permissions": ["core:default", "allow-fetch-moex-oi"]
+}
