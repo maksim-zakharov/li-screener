@@ -1,20 +1,35 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  CandlestickSeries,
   ColorType,
   LineSeries,
   LineStyle,
   createChart,
+  type CandlestickData,
   type IChartApi,
   type ISeriesApi,
   type LineData,
   type UTCTimestamp,
 } from 'lightweight-charts'
+import { fetchAlorCandles, type AlorCandleBar } from '@/api/alor-candles'
 import { fetchOiHistoryByTicker, getOiServiceToken, type OiHistoryPoint } from '@/api/oi-service'
 import { Tabs } from '@/components/ui/tabs'
 import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
+import { cn } from '@/lib/utils'
 
 const OI_TABS = ['SI-12.26', 'CNY-12.26', 'CNYRUBF', 'USDRUBF', 'EU-12.26', 'EURRUBF'] as const
 type OiTabTicker = (typeof OI_TABS)[number]
+
+/** Варианты ТФ для свечей (значение = Alor tf). */
+const TF_OPTIONS = [
+  { value: '60', label: '1м' },
+  { value: '300', label: '5м' },
+  { value: '900', label: '15м' },
+  { value: '3600', label: '1ч' },
+  { value: '14400', label: '4ч' },
+  { value: 'D', label: 'D' },
+] as const
+type OiChartTf = (typeof TF_OPTIONS)[number]['value']
 
 const SERIES_COLORS = {
   fizLong: '#22c55e',
@@ -24,15 +39,39 @@ const SERIES_COLORS = {
   total: '#f59e0b',
 } as const
 
-/** Страница ОИ с прямой загрузкой FUTOI с MOEX AlgoPack. */
+/** Сколько дней истории свечей тянуть под ТФ. */
+function candleLookbackDays(tf: OiChartTf): number {
+  switch (tf) {
+    case '60':
+      return 7
+    case '300':
+      return 14
+    case '900':
+      return 30
+    case '3600':
+      return 60
+    case '14400':
+      return 90
+    case 'D':
+      return 90
+    default:
+      return 30
+  }
+}
+
+/** Страница ОИ: свечи выбранного тикера + OI как индикаторы на нижнем pane. */
 export function OpenInterestPage() {
   const [ticker, setTicker] = useState<OiTabTicker>('SI-12.26')
-  const [rows, setRows] = useState<OiHistoryPoint[]>([])
-  const [loading, setLoading] = useState(false)
+  const [tf, setTf] = useState<OiChartTf>('3600')
+  const [oiRows, setOiRows] = useState<OiHistoryPoint[]>([])
+  const [candles, setCandles] = useState<AlorCandleBar[]>([])
+  const [loadingOi, setLoadingOi] = useState(false)
+  const [loadingCandles, setLoadingCandles] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const chartWrapRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<IChartApi | null>(null)
-  const seriesRef = useRef<{
+  const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
+  const oiSeriesRef = useRef<{
     fizLong: ISeriesApi<'Line'> | null
     fizShort: ISeriesApi<'Line'> | null
     yurLong: ISeriesApi<'Line'> | null
@@ -50,18 +89,18 @@ export function OpenInterestPage() {
     let cancelled = false
     const token = getOiServiceToken()
     if (!token) {
-      setRows([])
+      setOiRows([])
       setError('Добавьте токен OI-сервиса в Настройках')
       return
     }
-    setLoading(true)
+    setLoadingOi(true)
     setError(null)
     void fetchOiHistoryByTicker(ticker)
       .then((result) => {
         if (cancelled) {
           return
         }
-        setRows(result)
+        setOiRows(result)
       })
       .catch((err: unknown) => {
         if (cancelled) {
@@ -69,11 +108,11 @@ export function OpenInterestPage() {
         }
         const message = err instanceof Error ? err.message : String(err)
         setError(message || 'Не удалось загрузить OI')
-        setRows([])
+        setOiRows([])
       })
       .finally(() => {
         if (!cancelled) {
-          setLoading(false)
+          setLoadingOi(false)
         }
       })
 
@@ -81,6 +120,47 @@ export function OpenInterestPage() {
       cancelled = true
     }
   }, [ticker])
+
+  useEffect(() => {
+    let cancelled = false
+    setLoadingCandles(true)
+    const to = Math.floor(Date.now() / 1000)
+    const from = to - candleLookbackDays(tf) * 24 * 60 * 60
+    void fetchAlorCandles({ symbol: ticker, tf, from, to })
+      .then((result) => {
+        if (cancelled) {
+          return
+        }
+        setCandles(result)
+        setError((prev) => {
+          if (!prev) {
+            return null
+          }
+          // Не затираем ошибку OI, только сбрасываем ошибки свечей после успеха.
+          if (prev.includes('OI') || prev.includes('токен OI')) {
+            return prev
+          }
+          return null
+        })
+      })
+      .catch((err: unknown) => {
+        if (cancelled) {
+          return
+        }
+        const message = err instanceof Error ? err.message : String(err)
+        setCandles([])
+        setError((prev) => prev ?? (message || 'Не удалось загрузить свечи'))
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoadingCandles(false)
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [ticker, tf])
 
   useEffect(() => {
     const host = chartWrapRef.current
@@ -94,6 +174,10 @@ export function OpenInterestPage() {
         background: { type: ColorType.Solid, color: '#131317' },
         textColor: 'rgba(255,255,255,0.75)',
         attributionLogo: false,
+        panes: {
+          separatorColor: 'rgba(255,255,255,0.12)',
+          separatorHoverColor: 'rgba(255,255,255,0.25)',
+        },
       },
       grid: {
         vertLines: { color: 'rgba(255,255,255,0.06)' },
@@ -113,42 +197,85 @@ export function OpenInterestPage() {
       },
     })
 
-    const fizLong = chart.addSeries(LineSeries, {
-      color: SERIES_COLORS.fizLong,
-      lineWidth: 2,
-      title: 'Физ Long',
-    })
-    const fizShort = chart.addSeries(LineSeries, {
-      color: SERIES_COLORS.fizShort,
-      lineWidth: 2,
-      lineStyle: LineStyle.Dashed,
-      title: 'Физ Short',
-    })
-    const yurLong = chart.addSeries(LineSeries, {
-      color: SERIES_COLORS.yurLong,
-      lineWidth: 2,
-      title: 'Юр Long',
-    })
-    const yurShort = chart.addSeries(LineSeries, {
-      color: SERIES_COLORS.yurShort,
-      lineWidth: 2,
-      lineStyle: LineStyle.Dashed,
-      title: 'Юр Short',
-    })
-    const total = chart.addSeries(LineSeries, {
-      color: SERIES_COLORS.total,
-      lineWidth: 2,
-      title: 'Сумма',
-    })
+    const candlesSeries = chart.addSeries(
+      CandlestickSeries,
+      {
+        upColor: '#22c55e',
+        downColor: '#ef4444',
+        borderUpColor: '#22c55e',
+        borderDownColor: '#ef4444',
+        wickUpColor: '#22c55e',
+        wickDownColor: '#ef4444',
+      },
+      0,
+    )
+
+    chart.addPane()
+    const panes = chart.panes()
+    panes[0]?.setStretchFactor(0.62)
+    panes[1]?.setStretchFactor(0.38)
+
+    const fizLong = chart.addSeries(
+      LineSeries,
+      {
+        color: SERIES_COLORS.fizLong,
+        lineWidth: 2,
+        title: 'Физ Long',
+        priceScaleId: 'right',
+      },
+      1,
+    )
+    const fizShort = chart.addSeries(
+      LineSeries,
+      {
+        color: SERIES_COLORS.fizShort,
+        lineWidth: 2,
+        lineStyle: LineStyle.Dashed,
+        title: 'Физ Short',
+        priceScaleId: 'right',
+      },
+      1,
+    )
+    const yurLong = chart.addSeries(
+      LineSeries,
+      {
+        color: SERIES_COLORS.yurLong,
+        lineWidth: 2,
+        title: 'Юр Long',
+        priceScaleId: 'right',
+      },
+      1,
+    )
+    const yurShort = chart.addSeries(
+      LineSeries,
+      {
+        color: SERIES_COLORS.yurShort,
+        lineWidth: 2,
+        lineStyle: LineStyle.Dashed,
+        title: 'Юр Short',
+        priceScaleId: 'right',
+      },
+      1,
+    )
+    const total = chart.addSeries(
+      LineSeries,
+      {
+        color: SERIES_COLORS.total,
+        lineWidth: 2,
+        title: 'Сумма',
+        priceScaleId: 'right',
+      },
+      1,
+    )
 
     chartRef.current = chart
-    seriesRef.current = { fizLong, fizShort, yurLong, yurShort, total }
+    candleSeriesRef.current = candlesSeries
+    oiSeriesRef.current = { fizLong, fizShort, yurLong, yurShort, total }
 
     const resizeObserver = new ResizeObserver(() => {
       const width = host.clientWidth
       const height = host.clientHeight
       chart.applyOptions({ width, height })
-      chart.timeScale().fitContent()
     })
     resizeObserver.observe(host)
 
@@ -156,17 +283,42 @@ export function OpenInterestPage() {
       resizeObserver.disconnect()
       chart.remove()
       chartRef.current = null
-      seriesRef.current = { fizLong: null, fizShort: null, yurLong: null, yurShort: null, total: null }
+      candleSeriesRef.current = null
+      oiSeriesRef.current = {
+        fizLong: null,
+        fizShort: null,
+        yurLong: null,
+        yurShort: null,
+        total: null,
+      }
     }
-  })
+  }, [])
+
+  const candleData = useMemo((): CandlestickData<UTCTimestamp>[] => {
+    return candles.map((bar) => ({
+      time: bar.time as UTCTimestamp,
+      open: bar.open,
+      high: bar.high,
+      low: bar.low,
+      close: bar.close,
+    }))
+  }, [candles])
 
   useEffect(() => {
-    const { fizLong, fizShort, yurLong, yurShort, total } = seriesRef.current
+    const candleSeries = candleSeriesRef.current
+    if (!candleSeries) {
+      return
+    }
+    candleSeries.setData(candleData)
+  }, [candleData])
+
+  useEffect(() => {
+    const { fizLong, fizShort, yurLong, yurShort, total } = oiSeriesRef.current
     if (!fizLong || !fizShort || !yurLong || !yurShort || !total) {
       return
     }
     const make = (pick: (row: OiHistoryPoint) => number): LineData<UTCTimestamp>[] =>
-      rows.map((row) => ({ time: row.time as UTCTimestamp, value: pick(row) }))
+      oiRows.map((row) => ({ time: row.time as UTCTimestamp, value: pick(row) }))
 
     fizLong.setData(make((row) => row.fizLong))
     fizShort.setData(make((row) => row.fizShort))
@@ -174,39 +326,62 @@ export function OpenInterestPage() {
     yurShort.setData(make((row) => row.yurShort))
     total.setData(make((row) => row.value))
     chartRef.current?.timeScale().fitContent()
-  }, [rows])
+  }, [oiRows, candleData])
+
+  const loading = loadingOi || loadingCandles
+  const showEmpty = !loading && !error && oiRows.length === 0 && candles.length === 0
 
   return (
     <div className="flex h-[calc(100vh-var(--app-chrome-offset,3.5rem))] min-h-0 flex-col gap-2 px-3 pt-3 pb-0">
-      <Tabs value={ticker} onValueChange={(value) => setTicker(value as OiTabTicker)} className="shrink-0">
-        <UnderlineTabsList>
-          {OI_TABS.map((tab) => (
-            <UnderlineTabsTrigger key={tab} value={tab}>
-              {tab}
-            </UnderlineTabsTrigger>
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+        <Tabs value={ticker} onValueChange={(value) => setTicker(value as OiTabTicker)}>
+          <UnderlineTabsList>
+            {OI_TABS.map((tab) => (
+              <UnderlineTabsTrigger key={tab} value={tab}>
+                {tab}
+              </UnderlineTabsTrigger>
+            ))}
+          </UnderlineTabsList>
+        </Tabs>
+
+        <div className="flex items-center gap-1 rounded-md border bg-card/60 p-0.5" role="group" aria-label="Таймфрейм">
+          {TF_OPTIONS.map((opt) => (
+            <button
+              key={opt.value}
+              type="button"
+              className={cn(
+                'rounded px-2 py-1 text-[11px] font-medium transition-colors',
+                tf === opt.value
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+              )}
+              aria-pressed={tf === opt.value}
+              onClick={() => setTf(opt.value)}
+            >
+              {opt.label}
+            </button>
           ))}
-        </UnderlineTabsList>
-      </Tabs>
+        </div>
+      </div>
 
       <div className="min-h-0 flex-1 overflow-hidden rounded-md border bg-card p-3">
-        {loading ? <div className="text-sm text-muted-foreground">Загрузка OI…</div> : null}
-        {!loading && error ? <div className="text-sm text-destructive">{error}</div> : null}
-        {!loading && !error && rows.length === 0 ? (
-          <div className="text-sm text-muted-foreground">Нет данных по открытому интересу</div>
+        {loading ? <div className="mb-2 text-sm text-muted-foreground">Загрузка…</div> : null}
+        {!loading && error ? <div className="mb-2 text-sm text-destructive">{error}</div> : null}
+        {showEmpty ? (
+          <div className="mb-2 text-sm text-muted-foreground">Нет данных по свечам / открытому интересу</div>
         ) : null}
 
-        {!error ? (
-          <div className="flex h-full min-h-0 flex-col gap-2">
-            <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-              <span style={{ color: SERIES_COLORS.fizLong }}>Физ Long</span>
-              <span style={{ color: SERIES_COLORS.fizShort }}>Физ Short</span>
-              <span style={{ color: SERIES_COLORS.yurLong }}>Юр Long</span>
-              <span style={{ color: SERIES_COLORS.yurShort }}>Юр Short</span>
-              <span style={{ color: SERIES_COLORS.total }}>Сумма</span>
-            </div>
-            <div ref={chartWrapRef} className="min-h-0 flex-1" />
+        <div className="flex h-full min-h-0 flex-col gap-2">
+          <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+            <span className="text-foreground/80">Свечи · OI:</span>
+            <span style={{ color: SERIES_COLORS.fizLong }}>Физ Long</span>
+            <span style={{ color: SERIES_COLORS.fizShort }}>Физ Short</span>
+            <span style={{ color: SERIES_COLORS.yurLong }}>Юр Long</span>
+            <span style={{ color: SERIES_COLORS.yurShort }}>Юр Short</span>
+            <span style={{ color: SERIES_COLORS.total }}>Сумма</span>
           </div>
-        ) : null}
+          <div ref={chartWrapRef} className="min-h-0 flex-1" />
+        </div>
       </div>
     </div>
   )
