@@ -5,6 +5,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { ArbitragesPage } from '@/pages/ArbitragesPage'
 import { ClustersPage } from '@/pages/ClustersPage'
 import { HomePage } from '@/pages/HomePage'
+import { OpenInterestPage } from '@/pages/OpenInterestPage'
 
 /** Корневой роутер приложения (HashRouter для GitHub Pages). */
 function App() {
@@ -16,6 +17,7 @@ function App() {
             <Route index element={<HomePage />} />
             <Route path="arbitrages" element={<ArbitragesPage />} />
             <Route path="clusters" element={<ClustersPage />} />
+            <Route path="oi" element={<OpenInterestPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

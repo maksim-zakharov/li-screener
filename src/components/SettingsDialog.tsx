@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { getAlorRefreshToken, setAlorRefreshToken } from '@/api/alor-client'
+import { getOiServiceToken, setOiServiceToken } from '@/api/oi-service'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
 import { Button } from '@/components/ui/button'
 import {
@@ -26,10 +27,12 @@ interface SettingsDialogProps {
  */
 export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const [tokenDraft, setTokenDraft] = useState(() => getAlorRefreshToken() ?? '')
+  const [oiTokenDraft, setOiTokenDraft] = useState(() => getOiServiceToken() ?? '')
 
   useEffect(() => {
     if (open) {
       setTokenDraft(getAlorRefreshToken() ?? '')
+      setOiTokenDraft(getOiServiceToken() ?? '')
     }
   }, [open])
 
@@ -37,12 +40,15 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
 
   const handleSave = () => {
     setAlorRefreshToken(tokenDraft)
+    setOiServiceToken(oiTokenDraft)
     onOpenChange(false)
   }
 
   const handleClear = () => {
     setTokenDraft('')
     setAlorRefreshToken(null)
+    setOiTokenDraft('')
+    setOiServiceToken(null)
   }
 
   return (
@@ -77,6 +83,21 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
             <p className="text-xs text-muted-foreground">
               Сохраняется в <code className="text-foreground">localStorage.token</code>. Refresh через
               oauth.alor.ru.
+            </p>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Label htmlFor="settings-oi-token">OI service token</Label>
+            <Input
+              id="settings-oi-token"
+              type="password"
+              autoComplete="off"
+              placeholder="Bearer token для apim.moex.com"
+              value={oiTokenDraft}
+              onChange={(event) => setOiTokenDraft(event.target.value)}
+            />
+            <p className="text-xs text-muted-foreground">
+              Сохраняется в <code className="text-foreground">localStorage.oiServiceToken</code>.
+              Используется для запросов через Cloudflare Worker.
             </p>
           </div>
         </DialogBody>

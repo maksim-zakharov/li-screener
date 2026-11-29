@@ -28,6 +28,7 @@ const DEFAULT_NAV_ITEMS: AppHeaderNavItem[] = [
   { to: '/', label: 'Графики', end: true },
   { to: '/arbitrages', label: 'Арбитражи' },
   { to: '/clusters', label: 'Кластера' },
+  { to: '/oi', label: 'ОИ' },
 ]
 
 interface AppHeaderProps {

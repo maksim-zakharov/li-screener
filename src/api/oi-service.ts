@@ -1,0 +1,423 @@
+/** Точка OI-истории в формате фронта. */
+export interface OiHistoryPoint {
+  /** Unix-время в секундах. */
+  time: number
+  /** Лонг физлиц. */
+  fizLong: number
+  /** Шорт физлиц. */
+  fizShort: number
+  /** Лонг юрлиц. */
+  yurLong: number
+  /** Шорт юрлиц. */
+  yurShort: number
+  /** Суммарный OI (fizLong + yurLong). */
+  value: number
+}
+
+interface FutoiRow {
+  ticker?: string
+  tradedate?: string
+  tradetime?: string
+  clgroup?: string
+  iz_long?: unknown
+  iz_short?: unknown
+  fl_long?: unknown
+  fl_short?: unknown
+  pos_long?: unknown
+  pos_short?: unknown
+}
+
+interface ParsedFuturesSymbol {
+  sectype: string
+  moexSecid: string
+}
+
+const OI_SERVICE_TOKEN_STORAGE_KEY = 'oiServiceToken'
+const OI_SERVICE_BASE_URL = 'https://li-screener.max89701.workers.dev'
+const OI_TARGET_BASE_URL = 'https://apim.moex.com/iss'
+const OI_HISTORY_LOOKBACK_DAYS = 90
+const OI_MAX_PAGES = 25
+const OI_PAGE_LIMIT = 1000
+
+const MOEX_MONTH_LETTERS: Record<number, string> = {
+  1: 'F',
+  2: 'G',
+  3: 'H',
+  4: 'J',
+  5: 'K',
+  6: 'M',
+  7: 'N',
+  8: 'Q',
+  9: 'U',
+  10: 'V',
+  11: 'X',
+  12: 'Z',
+}
+
+const ALOR_BASE_TO_FUTOI_ASSET: Record<string, string> = {
+  CNY: 'CR',
+  UCNY: 'UC',
+  GOLD: 'GD',
+  SILV: 'SV',
+  PLT: 'PT',
+  PLD: 'PD',
+  MXI: 'MX',
+  MIX: 'MM',
+  NASD: 'NA',
+  SPYF: 'SP',
+  HANG: 'HS',
+  SBRF: 'SR',
+  GAZR: 'GZ',
+}
+
+const MOEX_NAMED_PERPETUAL_OI = new Set([
+  'IMOEXF',
+  'RGBIF',
+  'QQQF',
+  'SP500F',
+  'SBERF',
+  'GAZPF',
+  'AMDF',
+  'TSLAF',
+  'APPF',
+  'SNDKF',
+  'COHRF',
+  'NBISF',
+  'HOODF',
+  'AMZNF',
+  'NFLXF',
+  'LITEF',
+  'COINF',
+  'CVNAF',
+  'CRWDF',
+  'DASHF',
+  'PANWF',
+  'SMCIF',
+  'UBERF',
+  'BSXF',
+  'CMGF',
+  'LULUF',
+  'BTCUSDF',
+  'ETHUSDF',
+  'SOLUSDF',
+  'XRPUSDF',
+  'TRXUSDF',
+])
+
+/** Чтение токена OI-сервиса. */
+export function getOiServiceToken(): string | null {
+  const token = localStorage.getItem(OI_SERVICE_TOKEN_STORAGE_KEY)?.trim()
+  return token || null
+}
+
+/** Сохранение токена OI-сервиса. */
+export function setOiServiceToken(token: string | null): void {
+  const trimmed = token?.trim() || ''
+  if (trimmed) {
+    localStorage.setItem(OI_SERVICE_TOKEN_STORAGE_KEY, trimmed)
+    return
+  }
+  localStorage.removeItem(OI_SERVICE_TOKEN_STORAGE_KEY)
+}
+
+/** История OI для тикера Alor (например, SI-12.26 / CNYRUBF). */
+export async function fetchOiHistoryByTicker(symbol: string): Promise<OiHistoryPoint[]> {
+  const token = getOiServiceToken()
+  if (!token) {
+    throw new Error('Не задан токен OI-сервиса')
+  }
+  const parsed = parseAlorFuturesSymbol(symbol)
+  const rows = await fetchRecentFutoiRows(parsed.sectype, token)
+  return buildOiHistoryFromFutoi(rows, parsed.moexSecid, parsed.sectype)
+}
+
+function formatMoexFuturesBase(base: string): string {
+  const upper = base.trim().toUpperCase()
+  if (upper.length === 2) {
+    return `${upper[0]}${upper[1]?.toLowerCase() ?? ''}`
+  }
+  return upper
+}
+
+function resolveFutoiAssetCode(alorBase: string): string {
+  const upper = alorBase.trim().toUpperCase()
+  return ALOR_BASE_TO_FUTOI_ASSET[upper] ?? upper
+}
+
+function parseAlorFuturesSymbol(symbol: string): ParsedFuturesSymbol {
+  const trimmed = symbol.trim()
+  const match = trimmed.match(/^([A-Za-z0-9]+)-(\d{1,2})\.(\d{2})$/)
+  if (match) {
+    const base = match[1]!.toUpperCase()
+    const month = Number(match[2])
+    const yearShort = Number(match[3])
+    if (month < 1 || month > 12) {
+      throw new Error(`Некорректный месяц в тикере «${symbol}»`)
+    }
+    const monthLetter = MOEX_MONTH_LETTERS[month]
+    if (!monthLetter) {
+      throw new Error(`Нет кода месяца MOEX для ${month}`)
+    }
+    const yearDigit = String(yearShort % 10)
+    const moexBase = formatMoexFuturesBase(base)
+    const futoiAsset = resolveFutoiAssetCode(base)
+    return {
+      sectype: futoiAsset.toLowerCase(),
+      moexSecid: `${moexBase}${monthLetter}${yearDigit}`,
+    }
+  }
+  const perpetual = parseMoexPerpetualOiSymbol(trimmed)
+  if (perpetual) {
+    return perpetual
+  }
+  throw new Error(
+    `Некорректный тикер фьючерса «${symbol}», ожидается BASE-M.YY / BASE-MM.YY или вечный (*RUBF / IMOEXF)`,
+  )
+}
+
+function parseMoexPerpetualOiSymbol(symbol: string): ParsedFuturesSymbol | null {
+  const upper = symbol.trim().toUpperCase()
+  if (!upper || upper.includes('/') || upper.includes(':')) {
+    return null
+  }
+  const isRubf = /RUBF$/i.test(upper) && upper.length > 4
+  if (!isRubf && !MOEX_NAMED_PERPETUAL_OI.has(upper)) {
+    return null
+  }
+  return {
+    sectype: upper.toLowerCase(),
+    moexSecid: upper,
+  }
+}
+
+async function fetchRecentFutoiRows(sectype: string, token: string): Promise<FutoiRow[]> {
+  const now = new Date()
+  const start = new Date(now.getTime() - OI_HISTORY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000)
+  const rows: FutoiRow[] = []
+  let pagesLeft = OI_MAX_PAGES
+
+  for (
+    let day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    day >= new Date(start.getFullYear(), start.getMonth(), start.getDate()) && pagesLeft > 0;
+    day.setDate(day.getDate() - 1)
+  ) {
+    const date = formatDate(day)
+    const pageRows = await fetchFutoiRowsForDate(sectype, date, token, pagesLeft)
+    rows.push(...pageRows.rows)
+    pagesLeft -= pageRows.usedPages
+  }
+
+  return rows
+}
+
+async function fetchFutoiRowsForDate(
+  sectype: string,
+  date: string,
+  token: string,
+  maxPages: number,
+): Promise<{ rows: FutoiRow[]; usedPages: number }> {
+  const rows: FutoiRow[] = []
+  let start = 0
+  let usedPages = 0
+  while (usedPages < maxPages) {
+    const params = new URLSearchParams({
+      from: date,
+      till: date,
+      start: String(start),
+      limit: String(OI_PAGE_LIMIT),
+    })
+    const targetUrl = `${OI_TARGET_BASE_URL}/analyticalproducts/futoi/securities/${encodeURIComponent(sectype)}.json?${params.toString()}`
+    const proxyUrl = `${OI_SERVICE_BASE_URL}/?url=${encodeURIComponent(targetUrl)}`
+    const response = await fetch(proxyUrl, {
+      method: 'GET',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Accept: 'application/json',
+      },
+    })
+    if (!response.ok) {
+      const body = await response.text()
+      throw new Error(`OI-сервис HTTP ${response.status}: ${body.slice(0, 240)}`)
+    }
+    const payload = (await response.json()) as { futoi?: { columns?: string[]; data?: unknown[][] } }
+    const page = normalizeIssTable(payload.futoi).map((item) => item as FutoiRow)
+    if (page.length === 0) {
+      break
+    }
+    rows.push(...page)
+    usedPages += 1
+    if (page.length < OI_PAGE_LIMIT) {
+      break
+    }
+    start += page.length
+  }
+  return { rows, usedPages }
+}
+
+function normalizeIssTable(
+  table: { columns?: string[]; data?: unknown[][] } | undefined,
+): Record<string, unknown>[] {
+  if (!table?.columns?.length || !Array.isArray(table.data)) {
+    return []
+  }
+  const columns = table.columns
+  return table.data.map((row) => {
+    const item: Record<string, unknown> = {}
+    for (let i = 0; i < columns.length; i++) {
+      item[columns[i]!] = row[i]
+    }
+    return item
+  })
+}
+
+function buildOiHistoryFromFutoi(rows: FutoiRow[], moexSecid: string, sectype: string): OiHistoryPoint[] {
+  const assetRows = rows.filter((row) => matchesFutoiAssetTicker(String(row.ticker ?? ''), sectype))
+  const contractRows =
+    assetRows.length > 0
+      ? assetRows
+      : rows.filter((row) => String(row.ticker ?? '').trim().toUpperCase() === moexSecid.trim().toUpperCase())
+
+  const byTime = new Map<
+    number,
+    {
+      fizLong: number
+      fizShort: number
+      yurLong: number
+      yurShort: number
+      hasFiz: boolean
+      hasYur: boolean
+      legacy: boolean
+    }
+  >()
+  for (const row of contractRows) {
+    const time = futoiRowToUnixSec(row)
+    if (time == null) {
+      continue
+    }
+    const current = byTime.get(time) ?? {
+      fizLong: 0,
+      fizShort: 0,
+      yurLong: 0,
+      yurShort: 0,
+      hasFiz: false,
+      hasYur: false,
+      legacy: false,
+    }
+    const clgroup = String(row.clgroup ?? '').trim().toUpperCase()
+    const hasLegacy = row.iz_long != null || row.fl_long != null
+
+    if (hasLegacy) {
+      current.fizLong = finiteOrZero(row.iz_long)
+      current.fizShort = Math.abs(finiteOrZero(row.iz_short))
+      current.yurLong = finiteOrZero(row.fl_long)
+      current.yurShort = Math.abs(finiteOrZero(row.fl_short))
+      current.hasFiz = true
+      current.hasYur = true
+      current.legacy = true
+      byTime.set(time, current)
+      continue
+    }
+
+    if (clgroup === 'FIZ') {
+      current.fizLong = finiteOrZero(row.pos_long)
+      current.fizShort = Math.abs(finiteOrZero(row.pos_short))
+      current.hasFiz = true
+    } else if (clgroup === 'YUR') {
+      current.yurLong = finiteOrZero(row.pos_long)
+      current.yurShort = Math.abs(finiteOrZero(row.pos_short))
+      current.hasYur = true
+    }
+    byTime.set(time, current)
+  }
+
+  let completeCount = 0
+  for (const value of byTime.values()) {
+    if (value.legacy || (value.hasFiz && value.hasYur)) {
+      completeCount += 1
+    }
+  }
+
+  const points: OiHistoryPoint[] = []
+  for (const [time, value] of byTime.entries()) {
+    const complete = value.legacy || (value.hasFiz && value.hasYur)
+    if (!complete && completeCount > 0) {
+      continue
+    }
+    points.push({
+      time,
+      fizLong: value.fizLong,
+      fizShort: value.fizShort,
+      yurLong: value.yurLong,
+      yurShort: value.yurShort,
+      value: value.fizLong + value.yurLong,
+    })
+  }
+
+  points.sort((a, b) => a.time - b.time)
+  return dropOiTrailingSpikes(points, 0.5)
+}
+
+function dropOiTrailingSpikes(points: OiHistoryPoint[], minRatio: number): OiHistoryPoint[] {
+  const ratio = minRatio > 0 && minRatio < 1 ? minRatio : 0.5
+  const out = [...points]
+  while (out.length >= 2) {
+    const last = out[out.length - 1]!
+    const prev = out[out.length - 2]!
+    if (
+      isSpikeDown(prev.value, last.value, ratio) ||
+      isSpikeDown(prev.fizLong, last.fizLong, ratio) ||
+      isSpikeDown(prev.yurLong, last.yurLong, ratio)
+    ) {
+      out.pop()
+      continue
+    }
+    break
+  }
+  return out
+}
+
+function isSpikeDown(prev: number, last: number, minRatio: number): boolean {
+  if (!(prev > 0)) {
+    return false
+  }
+  return last < prev * minRatio
+}
+
+function futoiRowToUnixSec(row: FutoiRow): number | null {
+  const date = String(row.tradedate ?? '').trim()
+  const rawTime = String(row.tradetime ?? '00:00:00').trim() || '00:00:00'
+  if (!date) {
+    return null
+  }
+  const time = rawTime.length === 5 ? `${rawTime}:00` : rawTime
+  const iso = `${date}T${time}+03:00`
+  const ms = Date.parse(iso)
+  if (Number.isNaN(ms)) {
+    return null
+  }
+  return Math.floor(ms / 1000)
+}
+
+function matchesFutoiAssetTicker(ticker: string, sectype: string): boolean {
+  const t = ticker.trim().toUpperCase()
+  const asset = sectype.trim()
+  if (!t || !asset) {
+    return false
+  }
+  if (t === asset.toUpperCase()) {
+    return true
+  }
+  return t === formatMoexFuturesBase(asset).toUpperCase()
+}
+
+function finiteOrZero(value: unknown): number {
+  const n = Number(value ?? 0)
+  return Number.isFinite(n) ? n : 0
+}
+
+function formatDate(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, '0')
+  const d = String(date.getDate()).padStart(2, '0')
+  return `${y}-${m}-${d}`
+}
