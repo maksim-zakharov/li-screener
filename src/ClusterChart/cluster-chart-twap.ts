@@ -108,40 +108,81 @@ export function resolveClusterChartTimeToX(opts: {
 }
 
 /**
+ * Жадно раскладывает паттерны по дорожкам [laneOffset .. laneCap).
+ */
+function packClusterChartTwapGanttLanes(
+  patterns: readonly MoexAlgoPattern[],
+  laneOffset: number,
+  laneCap: number,
+): Array<{ pattern: MoexAlgoPattern; lane: number }> {
+  const sorted = patterns
+    .slice()
+    .sort((a, b) => a.startTime - b.startTime || b.lastTime - a.lastTime);
+  /** laneEnds[i] — конец занятости дорожки laneOffset + i */
+  const laneEnds: number[] = [];
+  const out: Array<{ pattern: MoexAlgoPattern; lane: number }> = [];
+  const bandCap = Math.max(0, laneCap - laneOffset);
+  for (const pattern of sorted) {
+    let local = -1;
+    for (let i = 0; i < laneEnds.length; i += 1) {
+      if (pattern.startTime >= laneEnds[i]!) {
+        local = i;
+        break;
+      }
+    }
+    if (local < 0) {
+      if (laneEnds.length >= bandCap) continue;
+      local = laneEnds.length;
+      laneEnds.push(pattern.lastTime);
+    } else {
+      laneEnds[local] = pattern.lastTime;
+    }
+    out.push({ pattern, lane: laneOffset + local });
+  }
+  return out;
+}
+
+/**
  * Назначает дорожки Gantt без пересечения по времени (жадно).
+ * Паттерны, прошедшие фильтр объёма/мин, занимают верхние дорожки;
+ * не прошедшие — ниже них.
  */
 export function assignClusterChartTwapGanttLanes(
   patterns: readonly MoexAlgoPattern[],
   maxLanes: number = CLUSTER_CHART_TWAP_GANTT_MAX_LANES,
+  minVolumePerMin: number = 0,
 ): Array<{ pattern: MoexAlgoPattern; lane: number }> {
   const laneCap =
     Number.isFinite(maxLanes) && maxLanes > 0
       ? Math.min(CLUSTER_CHART_TWAP_GANTT_MAX_LANES, Math.floor(maxLanes))
       : CLUSTER_CHART_TWAP_GANTT_MAX_LANES;
-  const sorted = patterns
-    .filter((p) => p.startTime > 0 && p.lastTime >= p.startTime && p.count > 0)
-    .slice()
-    .sort((a, b) => a.startTime - b.startTime || b.lastTime - a.lastTime);
-  const laneEnds: number[] = [];
-  const out: Array<{ pattern: MoexAlgoPattern; lane: number }> = [];
-  for (const pattern of sorted) {
-    let lane = -1;
-    for (let i = 0; i < laneEnds.length; i += 1) {
-      if (pattern.startTime >= laneEnds[i]!) {
-        lane = i;
-        break;
-      }
-    }
-    if (lane < 0) {
-      if (laneEnds.length >= laneCap) continue;
-      lane = laneEnds.length;
-      laneEnds.push(pattern.lastTime);
-    } else {
-      laneEnds[lane] = pattern.lastTime;
-    }
-    out.push({ pattern, lane });
+  const valid = patterns.filter(
+    (p) => p.startTime > 0 && p.lastTime >= p.startTime && p.count > 0,
+  );
+  if (!valid.length || !(laneCap > 0)) return [];
+
+  const volumeFilter =
+    Number.isFinite(minVolumePerMin) && minVolumePerMin > 0 ? minVolumePerMin : 0;
+  if (!(volumeFilter > 0)) {
+    return packClusterChartTwapGanttLanes(valid, 0, laneCap);
   }
-  return out;
+
+  const passing: MoexAlgoPattern[] = [];
+  const failing: MoexAlgoPattern[] = [];
+  for (const pattern of valid) {
+    if (clusterChartTwapPassesVolumePerMinFilter(pattern, volumeFilter)) {
+      passing.push(pattern);
+    } else {
+      failing.push(pattern);
+    }
+  }
+
+  const passPlaced = packClusterChartTwapGanttLanes(passing, 0, laneCap);
+  const passBand = passPlaced.length
+    ? Math.max(...passPlaced.map((item) => item.lane)) + 1
+    : 0;
+  const failPlaced = packClusterChartTwapGanttLanes(failing, passBand, laneCap);
+  return passPlaced.concat(failPlaced);
 }
 
 /**
@@ -231,14 +272,14 @@ export function drawClusterChartTwapGantt(
 
   if (!patterns.length || !columns.length) return;
 
-  const placed = assignClusterChartTwapGanttLanes(patterns, maxLanes);
+  const volumeFilter =
+    Number.isFinite(minVolumePerMin) && minVolumePerMin > 0 ? minVolumePerMin : 0;
+  const placed = assignClusterChartTwapGanttLanes(patterns, maxLanes, volumeFilter);
   if (!placed.length) return;
   const laneCount = Math.max(1, ...placed.map((p) => p.lane + 1));
   // Слоты по вместимости панели — при ресайзе высота дорожки стабильна.
   const slotCount = Math.max(laneCount, Math.max(1, Math.floor(maxLanes)));
   const laneH = height / slotCount;
-  const volumeFilter =
-    Number.isFinite(minVolumePerMin) && minVolumePerMin > 0 ? minVolumePerMin : 0;
 
   for (const { pattern, lane } of placed) {
     const x0 = resolveClusterChartTimeToX({
