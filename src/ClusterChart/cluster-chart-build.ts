@@ -95,15 +95,66 @@ export const CLUSTER_CHART_MIN_COL_WIDTH = 24;
 /** Высота панели объёма под кластерами (как Volume на графике), px. */
 export const CLUSTER_CHART_VOLUME_H = 56;
 
-/** Высота панели TWAP (Gantt) под объёмом, px. */
-export const CLUSTER_CHART_TWAP_GANTT_H = 56;
+/** Высота одной дорожки Gantt TWAP, px. */
+export const CLUSTER_CHART_TWAP_LANE_H = 19;
+
+/** Мин. число дорожек TWAP. */
+export const CLUSTER_CHART_TWAP_LANES_MIN = 1;
+
+/** Число дорожек TWAP по умолчанию (вмещается 3 бара). */
+export const CLUSTER_CHART_TWAP_LANES_DEFAULT = 3;
+
+/** Макс. число дорожек TWAP (ресайз). */
+export const CLUSTER_CHART_TWAP_LANES_MAX = 10;
+
+/** Высота панели TWAP (Gantt) по умолчанию, px (= 3 дорожки). */
+export const CLUSTER_CHART_TWAP_GANTT_H =
+  CLUSTER_CHART_TWAP_LANE_H * CLUSTER_CHART_TWAP_LANES_DEFAULT;
 
 /** Высота оси времени под TWAP, px. */
 export const CLUSTER_CHART_TIME_AXIS_H = 20;
 
-/** Суммарная высота нижней зоны (объём + TWAP + время), px. */
-export const CLUSTER_CHART_FOOTER_H =
-  CLUSTER_CHART_VOLUME_H + CLUSTER_CHART_TWAP_GANTT_H + CLUSTER_CHART_TIME_AXIS_H;
+/**
+ * Высота панели TWAP по числу дорожек.
+ */
+export function resolveClusterChartTwapGanttH(lanes: number): number {
+  const n = clampClusterChartTwapLanes(lanes);
+  return n * CLUSTER_CHART_TWAP_LANE_H;
+}
+
+/**
+ * Клампает число дорожек TWAP.
+ */
+export function clampClusterChartTwapLanes(lanes: number): number {
+  if (!Number.isFinite(lanes)) return CLUSTER_CHART_TWAP_LANES_DEFAULT;
+  return Math.min(
+    CLUSTER_CHART_TWAP_LANES_MAX,
+    Math.max(CLUSTER_CHART_TWAP_LANES_MIN, Math.round(lanes)),
+  );
+}
+
+/**
+ * Число дорожек по высоте панели (округление к ближайшему).
+ */
+export function resolveClusterChartTwapLanesFromHeight(heightPx: number): number {
+  if (!(heightPx > 0)) return CLUSTER_CHART_TWAP_LANES_DEFAULT;
+  return clampClusterChartTwapLanes(heightPx / CLUSTER_CHART_TWAP_LANE_H);
+}
+
+/**
+ * Суммарная высота нижней зоны (объём + TWAP + время).
+ */
+export function resolveClusterChartFooterH(twapH: number = CLUSTER_CHART_TWAP_GANTT_H): number {
+  const twap =
+    Number.isFinite(twapH) && twapH > 0 ? twapH : CLUSTER_CHART_TWAP_GANTT_H;
+  return CLUSTER_CHART_VOLUME_H + twap + CLUSTER_CHART_TIME_AXIS_H;
+}
+
+/** Суммарная высота нижней зоны по умолчанию, px. */
+export const CLUSTER_CHART_FOOTER_H = resolveClusterChartFooterH(CLUSTER_CHART_TWAP_GANTT_H);
+
+/** Hit-зона ресайза верхней границы TWAP, px. */
+export const CLUSTER_CHART_TWAP_RESIZE_HIT_PX = 6;
 
 /** Шаг горизонтальной сетки в пунктах (1 пункт = 1 tick). */
 export const CLUSTER_CHART_H_GRID_POINTS = 50;

@@ -7,10 +7,11 @@ import {
   CLUSTER_CHART_BUCKET_MS,
   CLUSTER_CHART_CANDLE_STRIP_W,
   CLUSTER_CHART_COL_WIDTH,
-  CLUSTER_CHART_FOOTER_H,
   CLUSTER_CHART_TIME_AXIS_H,
   CLUSTER_CHART_TWAP_GANTT_H,
   CLUSTER_CHART_VOLUME_H,
+  resolveClusterChartFooterH,
+  resolveClusterChartTwapLanesFromHeight,
   type ClusterChartColumn,
 } from '@/ClusterChart/cluster-chart-build';
 import type { ClusterChartLadderRow } from '@/ClusterChart/cluster-chart-types';
@@ -32,7 +33,6 @@ import {
 import { clusterChartColumnOverlapsIceEpisode } from '@/ClusterChart/cluster-chart-market-ice';
 import { drawClusterChartTwapGantt } from '@/ClusterChart/cluster-chart-twap';
 import type { MoexAlgoPattern } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
-
 /** Формат числа объёма: compact (1.5K) или точное целое. */
 export type ClusterChartQtyFormat = 'compact' | 'exact';
 
@@ -810,6 +810,8 @@ function drawClusterChartVolumeAndTime(
     twapPatterns?: readonly MoexAlgoPattern[];
     /** Мин. объём TWAP в минуту; ниже — серый */
     twapMinVolumePerMin?: number;
+    /** Высота панели TWAP, px (ресайз) */
+    twapH?: number;
   },
 ): number {
   const {
@@ -826,11 +828,14 @@ function drawClusterChartVolumeAndTime(
     timelineWidth = width,
     twapPatterns = [],
     twapMinVolumePerMin = 0,
+    twapH: twapHOpt = CLUSTER_CHART_TWAP_GANTT_H,
   } = opts;
   const volumeFilter =
     Number.isFinite(minVolumeFilter) && minVolumeFilter > 0 ? minVolumeFilter : 0;
   const volumeH = CLUSTER_CHART_VOLUME_H;
-  const twapH = CLUSTER_CHART_TWAP_GANTT_H;
+  const twapH =
+    Number.isFinite(twapHOpt) && twapHOpt > 0 ? twapHOpt : CLUSTER_CHART_TWAP_GANTT_H;
+  const twapMaxLanes = resolveClusterChartTwapLanesFromHeight(twapH);
   const timeH = CLUSTER_CHART_TIME_AXIS_H;
   const volumeTop = ladderHeight;
   const twapTop = ladderHeight + volumeH;
@@ -875,6 +880,7 @@ function drawClusterChartVolumeAndTime(
     bucketMs,
     patterns: twapPatterns,
     minVolumePerMin: twapMinVolumePerMin,
+    maxLanes: twapMaxLanes,
   });
 
   // Разделитель TWAP / time.
@@ -973,6 +979,8 @@ export function drawClusterColumns(
     twapPatterns?: readonly MoexAlgoPattern[];
     /** Мин. объём TWAP в минуту; ниже — серый */
     twapMinVolumePerMin?: number;
+    /** Высота панели TWAP, px */
+    twapH?: number;
   },
 ): number {
   const {
@@ -992,6 +1000,7 @@ export function drawClusterColumns(
     timelineWidth,
     twapPatterns = [],
     twapMinVolumePerMin = 0,
+    twapH = CLUSTER_CHART_TWAP_GANTT_H,
     centerPrice,
     icebergPrices = [],
     icebergMarks = [],
@@ -1296,6 +1305,7 @@ export function drawClusterColumns(
       timelineWidth,
       twapPatterns,
       twapMinVolumePerMin,
+      twapH,
     });
   }
   return resolveClusterChartMaxVolume(visible);
@@ -1317,6 +1327,8 @@ export function drawClusterChartPriceAxis(
     rowHeightPx?: number;
     /** Центр цены для непрерывного якоря */
     centerPrice?: number | null;
+    /** Высота панели TWAP, px */
+    twapH?: number;
   },
 ): void {
   const {
@@ -1328,8 +1340,12 @@ export function drawClusterChartPriceAxis(
     tick,
     rowHeightPx,
     centerPrice,
+    twapH: twapHOpt = CLUSTER_CHART_TWAP_GANTT_H,
   } = opts;
   if (!(width > 0) || !ladder.length) return;
+  const twapH =
+    Number.isFinite(twapHOpt) && twapHOpt > 0 ? twapHOpt : CLUSTER_CHART_TWAP_GANTT_H;
+  const footerH = resolveClusterChartFooterH(twapH);
   const rowLayout = resolveClusterChartRowLayout(
     ladderHeight,
     ladder,
@@ -1343,11 +1359,11 @@ export function drawClusterChartPriceAxis(
     (ladder.length > 0 ? ladderHeight / ladder.length : CLUSTER_CHART_MIN_ROW_H);
   const labelStepTicks = resolveClusterChartPriceAxisLabelStepTicks(rowH);
   ctx.fillStyle = theme.bg;
-  ctx.fillRect(left, 0, width, ladderHeight + CLUSTER_CHART_FOOTER_H);
+  ctx.fillRect(left, 0, width, ladderHeight + footerH);
   ctx.strokeStyle = theme.grid;
   ctx.beginPath();
   ctx.moveTo(left + 0.5, 0);
-  ctx.lineTo(left + 0.5, ladderHeight + CLUSTER_CHART_VOLUME_H + CLUSTER_CHART_TWAP_GANTT_H);
+  ctx.lineTo(left + 0.5, ladderHeight + CLUSTER_CHART_VOLUME_H + twapH);
   ctx.stroke();
   ctx.font = CLUSTER_CHART_PRICE_AXIS_FONT;
   ctx.textAlign = 'center';
@@ -1371,7 +1387,6 @@ export function drawClusterChartPriceAxis(
   // Подписи TWAP / Time; шкалу Vol не рисуем.
   const volumeTop = ladderHeight;
   const volumeH = CLUSTER_CHART_VOLUME_H;
-  const twapH = CLUSTER_CHART_TWAP_GANTT_H;
   ctx.font = CLUSTER_CHART_PRICE_AXIS_FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
@@ -1791,14 +1806,29 @@ export function drawClusterChartCrosshair(
     priceLabel?: string;
     /** Подпись времени внизу */
     timeLabel?: string;
+    /** Высота панели TWAP, px */
+    twapH?: number;
   },
 ): void {
-  const { x, y, width, height, ladderHeight, clusterW, theme, priceLabel, timeLabel } = opts;
+  const {
+    x,
+    y,
+    width,
+    height,
+    ladderHeight,
+    clusterW,
+    theme,
+    priceLabel,
+    timeLabel,
+    twapH: twapHOpt = CLUSTER_CHART_TWAP_GANTT_H,
+  } = opts;
   if (!(x >= 0 && y >= 0 && x < width && y < height)) return;
 
   const axisW = CLUSTER_CHART_PRICE_AXIS_W;
   const crossColor = theme.fg;
-  const lineBottom = ladderHeight + CLUSTER_CHART_VOLUME_H + CLUSTER_CHART_TWAP_GANTT_H;
+  const twapH =
+    Number.isFinite(twapHOpt) && twapHOpt > 0 ? twapHOpt : CLUSTER_CHART_TWAP_GANTT_H;
+  const lineBottom = ladderHeight + CLUSTER_CHART_VOLUME_H + twapH;
 
   ctx.save();
   ctx.strokeStyle = crossColor;
@@ -1849,7 +1879,7 @@ export function drawClusterChartCrosshair(
     const textW = ctx.measureText(timeLabel).width;
     const boxW = textW + padX * 2;
     const boxH = CLUSTER_CHART_TIME_AXIS_H - 2;
-    const timeTop = ladderHeight + CLUSTER_CHART_VOLUME_H + CLUSTER_CHART_TWAP_GANTT_H;
+    const timeTop = ladderHeight + CLUSTER_CHART_VOLUME_H + twapH;
     const boxX = Math.min(clusterW - boxW, Math.max(0, Math.round(x - boxW / 2)));
     const boxY = timeTop + 1;
     ctx.fillStyle = theme.fg;
@@ -1929,6 +1959,8 @@ export function paintClusterChart(
     twapPatterns?: readonly MoexAlgoPattern[];
     /** Мин. объём TWAP в минуту; ниже — серый */
     twapMinVolumePerMin?: number;
+    /** Высота панели TWAP, px (ресайз) */
+    twapH?: number;
   },
 ): boolean {
   const {
@@ -1958,12 +1990,15 @@ export function paintClusterChart(
     showEmptyMessage = true,
     twapPatterns = [],
     twapMinVolumePerMin = 0,
+    twapH: twapHOpt = CLUSTER_CHART_TWAP_GANTT_H,
   } = opts;
   if (largeTradeHitsOut) largeTradeHitsOut.length = 0;
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, width, height);
 
-  const footerH = CLUSTER_CHART_FOOTER_H;
+  const twapH =
+    Number.isFinite(twapHOpt) && twapHOpt > 0 ? twapHOpt : CLUSTER_CHART_TWAP_GANTT_H;
+  const footerH = resolveClusterChartFooterH(twapH);
   const ladderHeight = Math.max(1, height - footerH);
   const pane = resolveClusterChartPaneLayout(width, preferredTapeW);
   const { clusterW, tapeW, axisW, tapeLeft, axisLeft } = pane;
@@ -2043,6 +2078,7 @@ export function paintClusterChart(
     timelineWidth: clusterW,
     twapPatterns,
     twapMinVolumePerMin,
+    twapH,
   });
   ctx.restore();
 
@@ -2082,7 +2118,7 @@ export function paintClusterChart(
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(axisLeft - 0.5, 0);
-  ctx.lineTo(axisLeft - 0.5, ladderHeight + CLUSTER_CHART_VOLUME_H + CLUSTER_CHART_TWAP_GANTT_H);
+  ctx.lineTo(axisLeft - 0.5, ladderHeight + CLUSTER_CHART_VOLUME_H + twapH);
   ctx.stroke();
 
   // Лента: фильтр мин. объёма только для серых ячеек кластеров, не для шариков.
@@ -2111,6 +2147,7 @@ export function paintClusterChart(
     tick,
     rowHeightPx,
     centerPrice,
+    twapH,
   });
 
   // Уровни Alt+H на шкале цены (как showPrice у horzline на свечном графике).
@@ -2215,6 +2252,7 @@ export function paintClusterChart(
       theme,
       priceLabel,
       timeLabel,
+      twapH,
     });
   }
 

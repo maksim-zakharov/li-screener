@@ -1,5 +1,9 @@
-import React, { useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
+import {
+  clampClusterChartTwapLanes,
+  CLUSTER_CHART_TWAP_LANES_DEFAULT,
+} from '@/ClusterChart/cluster-chart-build'
 import { chartTickerSupportsTwap } from '@/ClusterChart/deps/components/chart-twap-match'
 import { usesMoexTapeIceDetection } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-tape-ice-detection'
 import { detectClusterChartTwapPatterns } from '@/ClusterChart/cluster-chart-twap'
@@ -28,6 +32,23 @@ import {
 import { ClusterChartCanvas } from '@/ClusterChart/ClusterChartCanvas'
 import { useClusterChartLiveSession } from '@/ClusterChart/useClusterChartLiveSession'
 
+/** localStorage: число дорожек TWAP. */
+const CLUSTER_CHART_TWAP_LANES_KEY = 'cluster-chart-twap-lanes'
+
+/**
+ * Читает число дорожек TWAP (1–10, по умолчанию 3).
+ */
+function readClusterChartTwapLanes(): number {
+  try {
+    const raw = localStorage.getItem(CLUSTER_CHART_TWAP_LANES_KEY)
+    if (raw == null) return CLUSTER_CHART_TWAP_LANES_DEFAULT
+    const n = Number(raw)
+    return Number.isFinite(n) ? clampClusterChartTwapLanes(n) : CLUSTER_CHART_TWAP_LANES_DEFAULT
+  } catch {
+    return CLUSTER_CHART_TWAP_LANES_DEFAULT
+  }
+}
+
 export interface ClusterChartPanelProps {
   /** Тикер MOEX */
   symbol: string
@@ -40,16 +61,17 @@ export interface ClusterChartPanelProps {
 export const ClusterChartPanel: React.FC<ClusterChartPanelProps> = ({ symbol, className }) => {
   const session = useClusterChartLiveSession({ symbol })
 
-  const [twapMinVolumePerMinInput, setTwapMinVolumePerMinInput] = React.useState(() =>
+  const [twapMinVolumePerMinInput, setTwapMinVolumePerMinInput] = useState(() =>
     readClusterChartTwapMinVolumePerMinForSymbol(symbol),
   )
   const twapMinVolumePerMin = useMemo(
     () => parseClusterChartTwapMinVolumePerMin(twapMinVolumePerMinInput),
     [twapMinVolumePerMinInput],
   )
+  const [twapLanes, setTwapLanes] = useState(readClusterChartTwapLanes)
 
-  const [marketIcesEnabled, setMarketIcesEnabled] = React.useState(false)
-  const [marketIceMinVolumeFilterInput, setMarketIceMinVolumeFilterInput] = React.useState(() =>
+  const [marketIcesEnabled, setMarketIcesEnabled] = useState(false)
+  const [marketIceMinVolumeFilterInput, setMarketIceMinVolumeFilterInput] = useState(() =>
     readClusterChartMarketIceMinVolumeFilterForSymbol(symbol),
   )
   const marketIceMinVolumeFilter = useMemo(
@@ -57,10 +79,18 @@ export const ClusterChartPanel: React.FC<ClusterChartPanelProps> = ({ symbol, cl
     [marketIceMinVolumeFilterInput],
   )
 
-  React.useEffect(() => {
+  useEffect(() => {
     setTwapMinVolumePerMinInput(readClusterChartTwapMinVolumePerMinForSymbol(symbol))
     setMarketIceMinVolumeFilterInput(readClusterChartMarketIceMinVolumeFilterForSymbol(symbol))
   }, [symbol])
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLUSTER_CHART_TWAP_LANES_KEY, String(twapLanes))
+    } catch {
+      // ignore
+    }
+  }, [twapLanes])
 
   const twapPatterns = useMemo(() => {
     if (!chartTickerSupportsTwap(symbol) || !session.trades.length) return []
@@ -136,6 +166,8 @@ export const ClusterChartPanel: React.FC<ClusterChartPanelProps> = ({ symbol, cl
           writeClusterChartTwapMinVolumePerMinForSymbol(symbol, v)
         }}
         twapMinVolumePerMin={twapMinVolumePerMin}
+        twapLanes={twapLanes}
+        onTwapLanesChange={setTwapLanes}
         visualLevelPrices={session.visualLevelPrices}
         onToggleVisualLevel={session.onToggleVisualLevel}
         onCenterPriceChange={session.setCenterPrice}

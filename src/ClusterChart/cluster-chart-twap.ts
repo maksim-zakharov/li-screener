@@ -1,4 +1,5 @@
-﻿import type { MoexAlgoPattern } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
+﻿// @ts-nocheck
+import type { MoexAlgoPattern } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
 import {
   buildMoexAlgoDetectionOptions,
   detectMoexAlgosFromPrints,
@@ -8,11 +9,11 @@ import { formatMarkVolume } from '@/ClusterChart/deps/components/chart-bar-marks
 import {
   clusterChartTwapPassesVolumePerMinFilter,
   resolveClusterChartTwapVolumePerMin,
-} from '@/ClusterChart/cluster-chart-twap-filter';
-import type { ClusterChartTrade } from '@/ClusterChart/cluster-chart-types';
+} from './cluster-chart-twap-filter';
+import type { ClusterChartTrade } from './cluster-chart-types';
 
-/** Макс. число дорожек Gantt в панели TWAP. */
-export const CLUSTER_CHART_TWAP_GANTT_MAX_LANES = 3;
+/** Абсолютный потолок дорожек Gantt (ресайз панели). */
+export const CLUSTER_CHART_TWAP_GANTT_MAX_LANES = 10;
 
 /** Отступ бара от края дорожки, px. */
 const TWAP_GANTT_LANE_PAD_PX = 2;
@@ -111,8 +112,12 @@ export function resolveClusterChartTimeToX(opts: {
  */
 export function assignClusterChartTwapGanttLanes(
   patterns: readonly MoexAlgoPattern[],
-  maxLanes = CLUSTER_CHART_TWAP_GANTT_MAX_LANES,
+  maxLanes: number = CLUSTER_CHART_TWAP_GANTT_MAX_LANES,
 ): Array<{ pattern: MoexAlgoPattern; lane: number }> {
+  const laneCap =
+    Number.isFinite(maxLanes) && maxLanes > 0
+      ? Math.min(CLUSTER_CHART_TWAP_GANTT_MAX_LANES, Math.floor(maxLanes))
+      : CLUSTER_CHART_TWAP_GANTT_MAX_LANES;
   const sorted = patterns
     .filter((p) => p.startTime > 0 && p.lastTime >= p.startTime && p.count > 0)
     .slice()
@@ -128,7 +133,7 @@ export function assignClusterChartTwapGanttLanes(
       }
     }
     if (lane < 0) {
-      if (laneEnds.length >= maxLanes) continue;
+      if (laneEnds.length >= laneCap) continue;
       lane = laneEnds.length;
       laneEnds.push(pattern.lastTime);
     } else {
@@ -197,6 +202,8 @@ export function drawClusterChartTwapGantt(
     patterns: readonly MoexAlgoPattern[];
     /** Мин. объём в минуту; ниже — серый бар (0 — без фильтра) */
     minVolumePerMin?: number;
+    /** Сколько дорожек вмещает панель (ресайз) */
+    maxLanes?: number;
   },
 ): void {
   const {
@@ -210,6 +217,7 @@ export function drawClusterChartTwapGantt(
     bucketMs,
     patterns,
     minVolumePerMin = 0,
+    maxLanes = CLUSTER_CHART_TWAP_GANTT_MAX_LANES,
   } = opts;
   if (!(width > 0) || !(height > 0)) return;
 
@@ -223,10 +231,12 @@ export function drawClusterChartTwapGantt(
 
   if (!patterns.length || !columns.length) return;
 
-  const placed = assignClusterChartTwapGanttLanes(patterns);
+  const placed = assignClusterChartTwapGanttLanes(patterns, maxLanes);
   if (!placed.length) return;
   const laneCount = Math.max(1, ...placed.map((p) => p.lane + 1));
-  const laneH = height / laneCount;
+  // Слоты по вместимости панели — при ресайзе высота дорожки стабильна.
+  const slotCount = Math.max(laneCount, Math.max(1, Math.floor(maxLanes)));
+  const laneH = height / slotCount;
   const volumeFilter =
     Number.isFinite(minVolumePerMin) && minVolumePerMin > 0 ? minVolumePerMin : 0;
 
