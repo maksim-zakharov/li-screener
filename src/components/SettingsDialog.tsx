@@ -97,7 +97,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
             />
             <p className="text-xs text-muted-foreground">
               Сохраняется в <code className="text-foreground">localStorage.oiServiceToken</code>.
-              Используется для запросов через Cloudflare Worker.
+              Используется для запросов через локальный Vite proxy.
             </p>
           </div>
         </DialogBody>

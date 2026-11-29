@@ -7,8 +7,8 @@ import { VitePWA } from 'vite-plugin-pwa'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
-/** База GitHub Pages. */
-const BASE = '/li-screener/'
+/** База: GitHub Pages по умолчанию, для Tauri передаём VITE_BASE=/. */
+const BASE = process.env.VITE_BASE || '/li-screener/'
 
 // https://vite.dev/config/
 export default defineConfig({
@@ -109,6 +109,13 @@ export default defineConfig({
         target: 'https://iss.moex.com',
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/moex-iss/, ''),
+      },
+      /** MOEX AlgoPack FUTOI/OI без CORS в dev */
+      '/oi-api': {
+        target: 'https://apim.moex.com',
+        changeOrigin: true,
+        secure: false,
+        rewrite: (p) => p.replace(/^\/oi-api/, ''),
       },
     },
   },

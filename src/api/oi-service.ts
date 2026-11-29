@@ -33,8 +33,7 @@ interface ParsedFuturesSymbol {
 }
 
 const OI_SERVICE_TOKEN_STORAGE_KEY = 'oiServiceToken'
-const OI_SERVICE_BASE_URL = 'https://li-screener.max89701.workers.dev'
-const OI_TARGET_BASE_URL = 'https://apim.moex.com/iss'
+const OI_SERVICE_BASE_URL = '/oi-api/iss'
 const OI_HISTORY_LOOKBACK_DAYS = 90
 const OI_MAX_PAGES = 25
 const OI_PAGE_LIMIT = 1000
@@ -226,9 +225,8 @@ async function fetchFutoiRowsForDate(
       start: String(start),
       limit: String(OI_PAGE_LIMIT),
     })
-    const targetUrl = `${OI_TARGET_BASE_URL}/analyticalproducts/futoi/securities/${encodeURIComponent(sectype)}.json?${params.toString()}`
-    const proxyUrl = `${OI_SERVICE_BASE_URL}/?url=${encodeURIComponent(targetUrl)}`
-    const response = await fetch(proxyUrl, {
+    const url = `${OI_SERVICE_BASE_URL}/analyticalproducts/futoi/securities/${encodeURIComponent(sectype)}.json?${params.toString()}`
+    const response = await fetch(url, {
       method: 'GET',
       headers: {
         Authorization: `Bearer ${token}`,
