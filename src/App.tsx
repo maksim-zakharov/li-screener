@@ -3,6 +3,7 @@ import { ThemeProvider } from '@/components/theme-provider'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Toaster } from '@/components/ui/sonner'
 import { ArbitragesPage } from '@/pages/ArbitragesPage'
+import { ClustersPage } from '@/pages/ClustersPage'
 import { HomePage } from '@/pages/HomePage'
 
 /** Корневой роутер приложения (HashRouter для GitHub Pages). */
@@ -14,6 +15,7 @@ function App() {
           <Route element={<AppLayout />}>
             <Route index element={<HomePage />} />
             <Route path="arbitrages" element={<ArbitragesPage />} />
+            <Route path="clusters" element={<ClustersPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

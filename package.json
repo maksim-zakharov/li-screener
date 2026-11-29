@@ -37,6 +37,8 @@
     "react-hook-form": "^7.92.0",
     "react-router-dom": "^7.18.7",
     "recharts": "^2.15.4",
+    "rxjs": "^7.8.2",
+    "zustand": "^5.0.8",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.1",
     "tailwindcss": "^4.3.5",

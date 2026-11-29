@@ -1,0 +1,137 @@
+import { Exchange, Format, type AlorApi } from 'alor-api'
+import { Observable, shareReplay } from 'rxjs'
+import { ensureAlorAccessToken, getAlorApi } from '@/api/alor-client'
+import type { AlorMoexAlltrade } from '@/ClusterChart/alor-moex-types'
+import {
+  ensureAlorMarketSubscriptionBigIntIdsPatched,
+  mapAlorAlltrade,
+  parseAlorAlltradesJsonText,
+} from '@/ClusterChart/deps/api/alor-alltrade-map'
+
+const ALOR_MD_BASE = 'https://api.alor.ru'
+const ALOR_ALLTRADES_PAGE_TAKE = 1000
+const ALOR_ALLTRADES_MAX_PAGES = 200
+
+const alltradesStreams = new Map<string, Observable<AlorMoexAlltrade>>()
+
+export interface FetchAlorAlltradesOptions {
+  fromSec?: number
+  toSec?: number
+  descending?: boolean
+  signal?: AbortSignal
+}
+
+/**
+ * REST alltrades MOEX через Alor OpenAPI (Slim + bigint id).
+ */
+export async function fetchAlorAlltrades(
+  seccode: string,
+  options?: FetchAlorAlltradesOptions,
+): Promise<AlorMoexAlltrade[]> {
+  const ticker = seccode.trim()
+  if (!ticker) return []
+  if (options?.signal?.aborted) {
+    throw new DOMException('Aborted', 'AbortError')
+  }
+  await ensureAlorAccessToken()
+  const api = getAlorApi()
+  const token = api.accessToken?.trim()
+  if (!token) {
+    throw new Error('Нет Alor accessToken для alltrades')
+  }
+
+  const descending = options?.descending !== false
+  const fromSec =
+    typeof options?.fromSec === 'number' && Number.isFinite(options.fromSec) && options.fromSec > 0
+      ? Math.floor(options.fromSec)
+      : undefined
+  const toSec =
+    typeof options?.toSec === 'number' && Number.isFinite(options.toSec) && options.toSec > 0
+      ? Math.floor(options.toSec)
+      : undefined
+
+  let offset = 0
+  const out: AlorMoexAlltrade[] = []
+
+  const fetchPage = async (pageOffset: number, take: number): Promise<AlorMoexAlltrade[]> => {
+    if (options?.signal?.aborted) {
+      throw new DOMException('Aborted', 'AbortError')
+    }
+    const query = new URLSearchParams({
+      format: 'Slim',
+      take: String(take),
+      offset: String(pageOffset),
+      descending: String(descending),
+      includeVirtualTrades: 'false',
+    })
+    if (fromSec != null) query.set('from', String(fromSec))
+    if (toSec != null) query.set('to', String(toSec))
+    const url = `${ALOR_MD_BASE}/md/v2/Securities/MOEX/${encodeURIComponent(ticker)}/alltrades?${query}`
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
+      signal: options?.signal,
+    })
+    if (!res.ok) {
+      throw new Error(`Alor alltrades HTTP ${res.status}`)
+    }
+    const text = await res.text()
+    return parseAlorAlltradesJsonText(text, true)
+  }
+
+  for (let page = 0; page < ALOR_ALLTRADES_MAX_PAGES; page += 1) {
+    const batch = await fetchPage(offset, ALOR_ALLTRADES_PAGE_TAKE)
+    if (!batch.length) break
+    out.push(...batch)
+    if (batch.length < ALOR_ALLTRADES_PAGE_TAKE) break
+    offset += batch.length
+  }
+  return out
+}
+
+/**
+ * Live alltrades MOEX через alor-api subscriptions.
+ */
+export function subscribeAlorAlltrades(seccode: string): Observable<AlorMoexAlltrade> {
+  const ticker = seccode.trim()
+  if (!ticker) return new Observable(() => undefined)
+  const key = `direct_${ticker}`
+  const cached = alltradesStreams.get(key)
+  if (cached) return cached
+
+  ensureAlorMarketSubscriptionBigIntIdsPatched()
+  const stream$ = new Observable<AlorMoexAlltrade>((subscriber) => {
+    let cancelled = false
+    let unsubscribe: (() => void | Promise<void>) | undefined
+    void (async () => {
+      try {
+        await ensureAlorAccessToken()
+        if (cancelled) return
+        const api = getAlorApi()
+        unsubscribe = await api.subscriptions.alltrades(
+          {
+            code: ticker,
+            exchange: Exchange.MOEX,
+            format: Format.Slim,
+            depth: 0,
+            includeVirtualTrades: false,
+            frequency: 25,
+          } as Parameters<AlorApi['subscriptions']['alltrades']>[0],
+          (trade) => {
+            const mapped = mapAlorAlltrade(trade)
+            if (mapped) subscriber.next(mapped)
+          },
+        )
+      } catch (err) {
+        if (!cancelled) subscriber.error(err)
+      }
+    })()
+    return () => {
+      cancelled = true
+      void unsubscribe?.()
+      alltradesStreams.delete(key)
+    }
+  }).pipe(shareReplay({ bufferSize: 1, refCount: true }))
+
+  alltradesStreams.set(key, stream$)
+  return stream$
+}
