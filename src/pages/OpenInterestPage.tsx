@@ -27,6 +27,7 @@ import {
   mergeOiHistoryPoints,
   type OiHistoryPoint,
 } from '@/api/oi-service'
+import { fetchMoexSecurityMinstep } from '@/ClusterChart/cluster-chart-moex-meta'
 import { Tabs } from '@/components/ui/tabs'
 import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
 import { cn } from '@/lib/utils'
@@ -91,6 +92,20 @@ function formatOiChartTickMark(time: Time, tickMarkType: TickMarkType): string |
   }
 }
 
+/** Число знаков после запятой по шагу цены (minstep из Alor). */
+function priceDecimalsFromMinstep(step: number): number {
+  if (!Number.isFinite(step) || step <= 0) {
+    return 2
+  }
+  let e = 1
+  let p = 0
+  while (Math.round(step * e) / e !== step && p < 12) {
+    e *= 10
+    p += 1
+  }
+  return p
+}
+
 /** Сколько дней истории свечей тянуть под ТФ. */
 function candleLookbackDays(tf: OiChartTf): number {
   switch (tf) {
@@ -122,6 +137,8 @@ export function OpenInterestPage() {
   const [error, setError] = useState<string | null>(null)
   /** Бамп только после REST-истории свечей (не на каждый WS-тик). */
   const [candleHistoryEpoch, setCandleHistoryEpoch] = useState(0)
+  /** minstep инструмента из Alor — для priceFormat свечей. */
+  const [priceTick, setPriceTick] = useState<number | null>(null)
   const chartWrapRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
@@ -141,6 +158,20 @@ export function OpenInterestPage() {
   useEffect(() => {
     shouldFitRef.current = true
   }, [ticker, tf])
+
+  useEffect(() => {
+    let cancelled = false
+    setPriceTick(null)
+    void fetchMoexSecurityMinstep(ticker).then((minstep) => {
+      if (cancelled || minstep == null || !(minstep > 0)) {
+        return
+      }
+      setPriceTick(minstep)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [ticker])
 
   useEffect(() => {
     let cancelled = false
@@ -418,6 +449,20 @@ export function OpenInterestPage() {
       }
     }
   }, [])
+
+  useEffect(() => {
+    const series = candleSeriesRef.current
+    if (!series || priceTick == null || !(priceTick > 0)) {
+      return
+    }
+    series.applyOptions({
+      priceFormat: {
+        type: 'price',
+        precision: priceDecimalsFromMinstep(priceTick),
+        minMove: priceTick,
+      },
+    })
+  }, [priceTick, candleHistoryEpoch])
 
   useEffect(() => {
     const candleSeries = candleSeriesRef.current
