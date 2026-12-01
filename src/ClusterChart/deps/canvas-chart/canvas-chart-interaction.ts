@@ -8,7 +8,14 @@ import {
 export type CanvasChartDragMode = 'pan' | 'priceZoom' | 'timeZoom';
 
 /** Курсор по состоянию интеракции. */
-export type CanvasChartCursor = 'crosshair' | 'ns-resize' | 'ew-resize' | 'grabbing' | 'pointer' | 'col-resize';
+export type CanvasChartCursor =
+  | 'crosshair'
+  | 'ns-resize'
+  | 'ew-resize'
+  | 'row-resize'
+  | 'grabbing'
+  | 'pointer'
+  | 'col-resize'
 
 /**
  * Курсор по зоне / режиму drag (как screener canvas).

@@ -1,4 +1,3 @@
-﻿// @ts-nocheck
 import { resolveCanvasChartPanFrac } from '@/ClusterChart/deps/canvas-chart';
 import { TW_CHART_THEME_COLORS, withAlpha } from '@/ClusterChart/deps/components/tw-chart-theme';
 import { readCssVar } from '@/ClusterChart/deps/lib/css-color';
@@ -9,19 +8,18 @@ import {
   CLUSTER_CHART_COL_WIDTH,
   CLUSTER_CHART_TIME_AXIS_H,
   CLUSTER_CHART_TWAP_GANTT_H,
-  CLUSTER_CHART_VOLUME_H,
-  resolveClusterChartFooterH,
+  resolveClusterChartFooterStack,
   resolveClusterChartTwapLanesFromHeight,
   type ClusterChartColumn,
-} from '@/ClusterChart/cluster-chart-build';
-import type { ClusterChartLadderRow } from '@/ClusterChart/cluster-chart-types';
+} from './cluster-chart-build';
+import type { ClusterChartLadderRow } from './cluster-chart-types';
 import {
   clampClusterChartTapeW,
   CLUSTER_CHART_PANE_DIVIDER,
   CLUSTER_CHART_TAPE_W,
   drawClusterChartTapeBubbles,
   type ClusterChartTapeAnimState,
-} from '@/ClusterChart/cluster-chart-tape';
+} from './cluster-chart-tape';
 import type { ScalpingOrderbookTradeCluster } from '@/ClusterChart/deps/Scalping/scalping-orderbook-types';
 import type { ReplayAlgoChartMarker } from '@/ClusterChart/replay-algo-types';
 import type { LargestSizeZone } from '@/ClusterChart/deps/components/chart-large-size-zones';
@@ -29,10 +27,17 @@ import {
   drawClusterChartLargeTradeMarkers,
   drawClusterChartLargeTradeZones,
   type ClusterChartLargeTradePaintHit,
-} from '@/ClusterChart/cluster-chart-large-trades';
-import { clusterChartColumnOverlapsIceEpisode } from '@/ClusterChart/cluster-chart-market-ice';
-import { drawClusterChartTwapGantt } from '@/ClusterChart/cluster-chart-twap';
+} from './cluster-chart-large-trades';
+import { clusterChartColumnOverlapsIceEpisode } from './cluster-chart-market-ice';
+import type { ClusterChartIcebergPaintHit } from './cluster-chart-iceberg-hit';
+import type { ClusterChartPositionSegment } from './cluster-chart-position';
+import { drawClusterChartTwapGantt } from './cluster-chart-twap';
 import type { MoexAlgoPattern } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
+import type { ClusterChartIcebergMark } from './use-cluster-chart-icebergs';
+
+/** Подсветка айс при hover. */
+const CLUSTER_CHART_ICEBERG_HOVER_BG = 'rgba(14, 165, 233, 0.72)';
+
 /** Формат числа объёма: compact (1.5K) или точное целое. */
 export type ClusterChartQtyFormat = 'compact' | 'exact';
 
@@ -812,6 +817,8 @@ function drawClusterChartVolumeAndTime(
     twapMinVolumePerMin?: number;
     /** Высота панели TWAP, px (ресайз) */
     twapH?: number;
+    /** Сегменты позиции (market-ice) под TWAP */
+    positionSegments?: readonly ClusterChartPositionSegment[];
   },
 ): number {
   const {
@@ -832,19 +839,17 @@ function drawClusterChartVolumeAndTime(
   } = opts;
   const volumeFilter =
     Number.isFinite(minVolumeFilter) && minVolumeFilter > 0 ? minVolumeFilter : 0;
-  const volumeH = CLUSTER_CHART_VOLUME_H;
-  const twapH =
-    Number.isFinite(twapHOpt) && twapHOpt > 0 ? twapHOpt : CLUSTER_CHART_TWAP_GANTT_H;
+  const stack = resolveClusterChartFooterStack(twapHOpt);
+  const { volumeH, twapH, timeH } = stack;
   const twapMaxLanes = resolveClusterChartTwapLanesFromHeight(twapH);
-  const timeH = CLUSTER_CHART_TIME_AXIS_H;
-  const volumeTop = ladderHeight;
-  const twapTop = ladderHeight + volumeH;
-  const timeTop = ladderHeight + volumeH + twapH;
+  const volumeTop = ladderHeight + stack.volumeTopOffset;
+  const twapTop = ladderHeight + stack.twapTopOffset;
+  const timeTop = ladderHeight + stack.timeTopOffset;
   const tlLeft = Number.isFinite(timelineLeft) ? timelineLeft : left;
   const tlWidth =
     Number.isFinite(timelineWidth) && timelineWidth > 0 ? timelineWidth : width;
 
-  // Фон volume/twap не заливаем — виден общий фон кадра; таймлайн — на всю ширину панели.
+  // Фон volume/twap/pos не заливаем — виден общий фон кадра; таймлайн — на всю ширину панели.
   ctx.fillStyle = theme.bg;
   ctx.fillRect(tlLeft, timeTop, tlWidth, timeH);
 
@@ -882,6 +887,8 @@ function drawClusterChartVolumeAndTime(
     minVolumePerMin: twapMinVolumePerMin,
     maxLanes: twapMaxLanes,
   });
+
+  // Позиция — в ClusterChartPositionDock (таймлайн + таблица), не canvas-гантт.
 
   // Разделитель TWAP / time.
   ctx.strokeStyle = theme.grid;
@@ -963,14 +970,7 @@ export function drawClusterColumns(
      * Если заданы — имеют приоритет над icebergPrices.
      * sweepVolume + volume → полоска «удар / Σ» в ячейке.
      */
-    icebergMarks?: readonly {
-      price: number;
-      side?: 'bid' | 'ask';
-      volume?: number;
-      sweepVolume?: number;
-      fromMs?: number;
-      toMs?: number;
-    }[];
+    icebergMarks?: readonly ClusterChartIcebergMark[];
     /** Левый край таймлайна (обычно 0) */
     timelineLeft?: number;
     /** Ширина таймлайна до оси цены */
@@ -981,6 +981,12 @@ export function drawClusterColumns(
     twapMinVolumePerMin?: number;
     /** Высота панели TWAP, px */
     twapH?: number;
+    /** Сегменты позиции под TWAP */
+    positionSegments?: readonly ClusterChartPositionSegment[];
+    /** Ключ айс-эпизода под курсором */
+    hoveredIcebergEpisodeKey?: string | null;
+    /** Сюда пишутся hit-rect айс после отрисовки */
+    icebergHitsOut?: ClusterChartIcebergPaintHit[];
   },
 ): number {
   const {
@@ -1001,10 +1007,14 @@ export function drawClusterColumns(
     twapPatterns = [],
     twapMinVolumePerMin = 0,
     twapH = CLUSTER_CHART_TWAP_GANTT_H,
+    positionSegments = [],
     centerPrice,
     icebergPrices = [],
     icebergMarks = [],
+    hoveredIcebergEpisodeKey = null,
+    icebergHitsOut,
   } = opts;
+  if (icebergHitsOut) icebergHitsOut.length = 0;
   const volumeFilter =
     Number.isFinite(minVolumeFilter) && minVolumeFilter > 0 ? minVolumeFilter : 0;
   if (!(width > 0) || !columns.length || !ladder.length) return 0;
@@ -1069,7 +1079,7 @@ export function drawClusterColumns(
   }
 
   const priceEps = displayTick / 2;
-  const icebergMarksEffective =
+  const icebergMarksEffective: readonly ClusterChartIcebergMark[] =
     icebergMarks.length > 0 ? icebergMarks : icebergPrices.map((price) => ({ price }));
   /** Мета айс-эпизода в ячейке (сторона + прострел/Σ). */
   interface IcebergCellMeta {
@@ -1081,6 +1091,8 @@ export function drawClusterColumns(
     sweepVolume?: number;
     /** Ключ эпизода для рамки (цена+время) */
     episodeKey: string;
+    /** Маркер для тултипа / hover */
+    mark: ClusterChartIcebergMark;
   }
 
   /**
@@ -1102,11 +1114,26 @@ export function drawClusterColumns(
       bestVol = score;
       const fromKey = mark.fromMs != null && mark.fromMs > 0 ? String(mark.fromMs) : 'all';
       const toKey = mark.toMs != null && mark.toMs > 0 ? String(mark.toMs) : 'all';
+      const episodeKey = `${price.toFixed(10)}|${mark.side ?? ''}|${fromKey}|${toKey}`;
       best = {
         ...(mark.side === 'ask' || mark.side === 'bid' ? { side: mark.side } : {}),
         ...(volume > 0 ? { volume } : {}),
         ...(sweep > 0 ? { sweepVolume: sweep } : {}),
-        episodeKey: `${price.toFixed(10)}|${mark.side ?? ''}|${fromKey}|${toKey}`,
+        episodeKey,
+        mark: {
+          price: mark.price,
+          ...(mark.side === 'ask' || mark.side === 'bid' ? { side: mark.side } : {}),
+          ...(volume > 0 ? { volume } : {}),
+          ...(sweep > 0 ? { sweepVolume: sweep } : {}),
+          ...(mark.sweepMinPrice != null && mark.sweepMinPrice > 0
+            ? { sweepMinPrice: mark.sweepMinPrice }
+            : {}),
+          ...(mark.sweepMaxPrice != null && mark.sweepMaxPrice > 0
+            ? { sweepMaxPrice: mark.sweepMaxPrice }
+            : {}),
+          ...(mark.fromMs != null && mark.fromMs > 0 ? { fromMs: mark.fromMs } : {}),
+          ...(mark.toMs != null && mark.toMs > 0 ? { toMs: mark.toMs } : {}),
+        },
       };
     }
     return best;
@@ -1162,7 +1189,7 @@ export function drawClusterColumns(
       }
     }
 
-    // Айс — голубая заливка + рамка эпизода; цифры — обычный footprint (прострел/айс в тултипе A).
+    // Айс — голубая заливка + рамка эпизода; цифры — обычный footprint (прострел/айс в тултипе).
     if (colIceMeta.size > 0) {
       for (let r = 0; r < aggregated.length; r++) {
         const meta = colIceMeta.get(r);
@@ -1172,7 +1199,8 @@ export function drawClusterColumns(
         if (!cell || !layout) continue;
         const cellVol = cell.buyQty + cell.sellQty;
         if (!(cellVol > 0)) continue;
-        ctx.fillStyle = theme.icebergBg;
+        const hovered = hoveredIcebergEpisodeKey === meta.episodeKey;
+        ctx.fillStyle = hovered ? CLUSTER_CHART_ICEBERG_HOVER_BG : theme.icebergBg;
         ctx.fillRect(cellsLeft, layout.y, cellsW, layout.h);
         const run = icebergEpisodeRuns.get(meta.episodeKey);
         if (run) run.cols.push(i);
@@ -1255,16 +1283,20 @@ export function drawClusterColumns(
     }
   }
 
-  // Одна рамка на непрерывный прогон одного эпизода (цена + время).
+  // Одна рамка на непрерывный прогон одного эпизода (цена + время) + hit-rect.
   if (icebergEpisodeRuns.size > 0) {
     const cellsInset = stripW + 1;
     for (const { rowIdx, cols, meta } of icebergEpisodeRuns.values()) {
       const layout = rowLayout[rowIdx];
       if (!layout || !cols.length) continue;
       const side = meta.side;
-      if (side !== 'ask' && side !== 'bid') continue;
-      ctx.strokeStyle = side === 'ask' ? theme.ask : theme.bid;
-      ctx.lineWidth = 1.5;
+      const hovered = hoveredIcebergEpisodeKey === meta.episodeKey;
+      const canStroke = side === 'ask' || side === 'bid' || hovered;
+      if (canStroke) {
+        ctx.strokeStyle =
+          side === 'ask' ? theme.ask : side === 'bid' ? theme.bid : theme.icebergBg;
+        ctx.lineWidth = hovered ? 2.5 : 1.5;
+      }
       let runStart = cols[0]!;
       let prev = cols[0]!;
       for (let k = 1; k <= cols.length; k++) {
@@ -1277,12 +1309,24 @@ export function drawClusterColumns(
         const firstLeft = startX + runStart * colW + cellsInset;
         const lastRight = startX + (prev + 1) * colW - 1;
         const frameW = Math.max(0, lastRight - firstLeft);
-        ctx.strokeRect(
-          firstLeft + 0.75,
-          layout.y + 0.75,
-          Math.max(0, frameW - 1.5),
-          Math.max(0, layout.h - 1.5),
-        );
+        if (canStroke && frameW > 0) {
+          ctx.strokeRect(
+            firstLeft + 0.75,
+            layout.y + 0.75,
+            Math.max(0, frameW - 1.5),
+            Math.max(0, layout.h - 1.5),
+          );
+        }
+        if (icebergHitsOut && frameW > 0 && layout.h > 0) {
+          icebergHitsOut.push({
+            episodeKey: meta.episodeKey,
+            left: firstLeft,
+            top: layout.y,
+            width: frameW,
+            height: layout.h,
+            mark: meta.mark,
+          });
+        }
         if (cur === undefined) break;
         runStart = cur;
         prev = cur;
@@ -1306,6 +1350,7 @@ export function drawClusterColumns(
       twapPatterns,
       twapMinVolumePerMin,
       twapH,
+      positionSegments,
     });
   }
   return resolveClusterChartMaxVolume(visible);
@@ -1343,9 +1388,8 @@ export function drawClusterChartPriceAxis(
     twapH: twapHOpt = CLUSTER_CHART_TWAP_GANTT_H,
   } = opts;
   if (!(width > 0) || !ladder.length) return;
-  const twapH =
-    Number.isFinite(twapHOpt) && twapHOpt > 0 ? twapHOpt : CLUSTER_CHART_TWAP_GANTT_H;
-  const footerH = resolveClusterChartFooterH(twapH);
+  const stack = resolveClusterChartFooterStack(twapHOpt);
+  const { twapH, timeH, footerH } = stack;
   const rowLayout = resolveClusterChartRowLayout(
     ladderHeight,
     ladder,
@@ -1363,7 +1407,7 @@ export function drawClusterChartPriceAxis(
   ctx.strokeStyle = theme.grid;
   ctx.beginPath();
   ctx.moveTo(left + 0.5, 0);
-  ctx.lineTo(left + 0.5, ladderHeight + CLUSTER_CHART_VOLUME_H + twapH);
+  ctx.lineTo(left + 0.5, ladderHeight + stack.timeTopOffset);
   ctx.stroke();
   ctx.font = CLUSTER_CHART_PRICE_AXIS_FONT;
   ctx.textAlign = 'center';
@@ -1384,20 +1428,41 @@ export function drawClusterChartPriceAxis(
     );
   }
 
-  // Подписи TWAP / Time; шкалу Vol не рисуем.
+  // Подписи TWAP / Live; шкалу Vol не рисуем. Pos — в доке под графиком.
   const volumeTop = ladderHeight;
-  const volumeH = CLUSTER_CHART_VOLUME_H;
   ctx.font = CLUSTER_CHART_PRICE_AXIS_FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = CLUSTER_CHART_PRICE_AXIS_TEXT;
-  ctx.fillText('TWAP', labelX, volumeTop + volumeH + twapH / 2, labelMaxW);
-  ctx.fillText(
-    'Time',
-    labelX,
-    volumeTop + volumeH + twapH + CLUSTER_CHART_TIME_AXIS_H / 2,
-    labelMaxW,
-  );
+  ctx.fillText('TWAP', labelX, volumeTop + stack.twapTopOffset + twapH / 2, labelMaxW);
+  // Live — кликабельно (см. hitTestClusterChartLiveLabel).
+  ctx.fillStyle = theme.bid;
+  ctx.fillText('Live', labelX, volumeTop + stack.timeTopOffset + timeH / 2, labelMaxW);
+}
+
+/**
+ * Hit-тест подписи Live в углу оси цены / времени.
+ */
+export function hitTestClusterChartLiveLabel(opts: {
+  /** X в css px относительно canvas */
+  x: number;
+  /** Y в css px */
+  y: number;
+  /** Ширина canvas */
+  cssWidth: number;
+  /** Высота canvas */
+  cssHeight: number;
+  /** Высота панели TWAP */
+  twapH?: number;
+}): boolean {
+  const { x, y, cssWidth, cssHeight, twapH } = opts;
+  if (!(cssWidth > 0) || !(cssHeight > 0)) return false;
+  const stack = resolveClusterChartFooterStack(twapH);
+  const axisLeft = cssWidth - CLUSTER_CHART_PRICE_AXIS_W;
+  const timeTop = cssHeight - stack.timeH;
+  if (x < axisLeft || x > cssWidth) return false;
+  if (y < timeTop || y > cssHeight) return false;
+  return true;
 }
 
 /**
@@ -1826,9 +1891,8 @@ export function drawClusterChartCrosshair(
 
   const axisW = CLUSTER_CHART_PRICE_AXIS_W;
   const crossColor = theme.fg;
-  const twapH =
-    Number.isFinite(twapHOpt) && twapHOpt > 0 ? twapHOpt : CLUSTER_CHART_TWAP_GANTT_H;
-  const lineBottom = ladderHeight + CLUSTER_CHART_VOLUME_H + twapH;
+  const stack = resolveClusterChartFooterStack(twapHOpt);
+  const lineBottom = ladderHeight + stack.timeTopOffset;
 
   ctx.save();
   ctx.strokeStyle = crossColor;
@@ -1836,7 +1900,7 @@ export function drawClusterChartCrosshair(
   ctx.lineWidth = 1;
   ctx.setLineDash([4, 3]);
 
-  // Вертикаль — только в зоне кластеров/объёма.
+  // Вертикаль — только в зоне кластеров/объёма/TWAP/pos.
   if (x < clusterW) {
     ctx.beginPath();
     ctx.moveTo(Math.round(x) + 0.5, 0);
@@ -1860,7 +1924,6 @@ export function drawClusterChartCrosshair(
 
   if (priceLabel && y < ladderHeight) {
     const padX = 4;
-    const padY = 3;
     const textW = ctx.measureText(priceLabel).width;
     const boxW = Math.min(axisW - 4, textW + padX * 2);
     const boxH = 16;
@@ -1879,7 +1942,7 @@ export function drawClusterChartCrosshair(
     const textW = ctx.measureText(timeLabel).width;
     const boxW = textW + padX * 2;
     const boxH = CLUSTER_CHART_TIME_AXIS_H - 2;
-    const timeTop = ladderHeight + CLUSTER_CHART_VOLUME_H + twapH;
+    const timeTop = ladderHeight + stack.timeTopOffset;
     const boxX = Math.min(clusterW - boxW, Math.max(0, Math.round(x - boxW / 2)));
     const boxY = timeTop + 1;
     ctx.fillStyle = theme.fg;
@@ -1942,14 +2005,7 @@ export function paintClusterChart(
     /** Цены айсбергов (sticky) */
     icebergPrices?: readonly number[];
     /** Маркеры айсбергов со стороной (border) + окно эпизода */
-    icebergMarks?: readonly {
-      price: number;
-      side?: 'bid' | 'ask';
-      volume?: number;
-      sweepVolume?: number;
-      fromMs?: number;
-      toMs?: number;
-    }[];
+    icebergMarks?: readonly ClusterChartIcebergMark[];
     /**
      * Показывать «Нет данных…» при пустом срезе.
      * false — только фон (поверх идёт CanvasChartLoadingOverlay).
@@ -1961,6 +2017,12 @@ export function paintClusterChart(
     twapMinVolumePerMin?: number;
     /** Высота панели TWAP, px (ресайз) */
     twapH?: number;
+    /** Сегменты позиции (market-ice) под TWAP */
+    positionSegments?: readonly ClusterChartPositionSegment[];
+    /** Ключ айс-эпизода под курсором */
+    hoveredIcebergEpisodeKey?: string | null;
+    /** Hit-rect айс-эпизодов */
+    icebergHitsOut?: ClusterChartIcebergPaintHit[];
   },
 ): boolean {
   const {
@@ -1991,14 +2053,17 @@ export function paintClusterChart(
     twapPatterns = [],
     twapMinVolumePerMin = 0,
     twapH: twapHOpt = CLUSTER_CHART_TWAP_GANTT_H,
+    positionSegments = [],
+    hoveredIcebergEpisodeKey = null,
+    icebergHitsOut,
   } = opts;
   if (largeTradeHitsOut) largeTradeHitsOut.length = 0;
+  if (icebergHitsOut) icebergHitsOut.length = 0;
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, width, height);
 
-  const twapH =
-    Number.isFinite(twapHOpt) && twapHOpt > 0 ? twapHOpt : CLUSTER_CHART_TWAP_GANTT_H;
-  const footerH = resolveClusterChartFooterH(twapH);
+  const stack = resolveClusterChartFooterStack(twapHOpt);
+  const { twapH, footerH } = stack;
   const ladderHeight = Math.max(1, height - footerH);
   const pane = resolveClusterChartPaneLayout(width, preferredTapeW);
   const { clusterW, tapeW, axisW, tapeLeft, axisLeft } = pane;
@@ -2079,6 +2144,9 @@ export function paintClusterChart(
     twapPatterns,
     twapMinVolumePerMin,
     twapH,
+    positionSegments,
+    hoveredIcebergEpisodeKey,
+    icebergHitsOut,
   });
   ctx.restore();
 
@@ -2113,12 +2181,12 @@ export function paintClusterChart(
     });
   }
 
-  // Разделитель только лента|цена (кластеры к ленте вплотную); через volume тоже.
+  // Разделитель только лента|цена (кластеры к ленте вплотную); через volume/TWAP/pos.
   ctx.strokeStyle = theme.grid;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(axisLeft - 0.5, 0);
-  ctx.lineTo(axisLeft - 0.5, ladderHeight + CLUSTER_CHART_VOLUME_H + twapH);
+  ctx.lineTo(axisLeft - 0.5, ladderHeight + stack.timeTopOffset);
   ctx.stroke();
 
   // Лента: фильтр мин. объёма только для серых ячеек кластеров, не для шариков.

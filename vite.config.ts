@@ -130,6 +130,19 @@ export default defineConfig({
         secure: false,
         rewrite: (p) => p.replace(/^\/oi-api/, ''),
       },
+      /** alor-server REST (TWAP/sizes) */
+      '/alor': {
+        target: 'https://crypto-spreads.com',
+        changeOrigin: true,
+        secure: true,
+      },
+      /** Engine.IO path для /alor-moex-ws */
+      '/forex-alor': {
+        target: 'https://crypto-spreads.com',
+        changeOrigin: true,
+        ws: true,
+        secure: true,
+      },
     },
   },
 })

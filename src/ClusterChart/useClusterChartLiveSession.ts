@@ -1,8 +1,14 @@
-﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { AlorServerSizeHit } from '@/ClusterChart/alor-moex-types';
-import { fetchAlorAlltrades, subscribeAlorAlltrades } from '@/ClusterChart/cluster-chart-alor-data';
-import { fetchMoexSecurityMinstep } from '@/ClusterChart/cluster-chart-moex-meta';
+import {
+  fetchAlorAlltrades,
+  subscribeAlorAlltrades,
+} from '@/ClusterChart/cluster-chart-alor-data'
+import { fetchMoexSecurityMinstep, getSecurity } from '@/ClusterChart/cluster-chart-moex-meta'
+import { parseMoexPnlScaleFromSecurity } from '@/ClusterChart/cluster-chart-pnl-scale'
+import { getAlorRefreshToken } from '@/api/alor-client'
 import { useChartOverlayQuickHideStore } from '@/ClusterChart/deps/components/chart-overlay-quick-hide';
+import type { ClusterChartPnlScale } from './cluster-chart-position';
 import {
   getChartTwapTickerSetting,
   useChartTwapSettingsStore,
@@ -11,7 +17,7 @@ import { chartTickerSupportsTwap } from '@/ClusterChart/deps/components/chart-tw
 import { filterSizesForChartTicker } from '@/ClusterChart/deps/components/useChartLargeTradeMarks';
 import { mergeScalpingOrderbookTradeClusters } from '@/ClusterChart/deps/Scalping/scalping-orderbook-draw';
 import type { ScalpingOrderbookTradeCluster } from '@/ClusterChart/deps/Scalping/scalping-orderbook-types';
-import { serverTwapsStore } from '@/ClusterChart/server-twaps.stub';
+import { serverTwapsStore } from '@/ClusterChart/server-twaps.store';
 import {
   scalpingVisualLevelsApi,
   useScalpingVisualLevelPrices,
@@ -19,22 +25,24 @@ import {
 import {
   readClusterChartBucketMsForSymbol,
   writeClusterChartBucketMsForSymbol,
-} from '@/ClusterChart/cluster-chart-bucket-ms';
+} from './cluster-chart-bucket-ms';
 import {
   buildClusterChartColumns,
+  clampClusterChartTwapLanes,
   CLUSTER_CHART_BUCKET_MS,
   CLUSTER_CHART_COL_WIDTH,
+  CLUSTER_CHART_TWAP_LANES_DEFAULT,
   normalizeClusterChartBucketMs,
   resolveClusterChartMaxColumns,
   type ClusterChartColumn,
-} from '@/ClusterChart/cluster-chart-build';
+} from './cluster-chart-build';
 import {
   clampClusterChartTapeW,
   CLUSTER_CHART_MIN_ROW_H,
   CLUSTER_CHART_TAPE_W,
   inferClusterChartTick,
   roundClusterChartPriceToTick,
-} from '@/ClusterChart/cluster-chart-draw';
+} from './cluster-chart-draw';
 import {
   buildClusterChartLargeTradeMarkers,
   buildClusterChartLargeTradeZones,
@@ -42,8 +50,9 @@ import {
   mergeClusterChartSizeHits,
   resolveClusterChartLargeTradeInterest,
   resolveClusterChartLargeTradesEnabled,
-} from '@/ClusterChart/cluster-chart-large-trades';
-import type { ClusterChartTrade } from '@/ClusterChart/cluster-chart-types';
+} from './cluster-chart-large-trades';
+import { mergeClusterChartTradeAndIceMarkers } from './cluster-chart-market-ice';
+import type { ClusterChartTrade } from './cluster-chart-types';
 import {
   mapAlorAlltradeToClusterChartTrade,
   mergeClusterChartCoverage,
@@ -54,17 +63,28 @@ import {
   resolveMoscowDayStartMs,
   splitClusterChartCoverageNewestFirst,
   type ClusterChartLoadedCoverage,
-} from '@/ClusterChart/cluster-chart-today';
+} from './cluster-chart-today';
 import {
   parseClusterChartIceMinVolumeFilter,
   readClusterChartIceMinVolumeFilterForSymbol,
+  readClusterChartMarketIceMinVolumeFilterForSymbol,
   writeClusterChartIceMinVolumeFilterForSymbol,
-} from '@/ClusterChart/cluster-chart-ice-min-volume-filter';
+  writeClusterChartMarketIceMinVolumeFilterForSymbol,
+} from './cluster-chart-ice-min-volume-filter';
 import {
   readClusterChartMinVolumeFilterForSymbol,
   writeClusterChartMinVolumeFilterForSymbol,
-} from '@/ClusterChart/cluster-chart-min-volume-filter';
-import { useClusterChartIcebergPrices } from '@/ClusterChart/use-cluster-chart-icebergs';
+} from './cluster-chart-min-volume-filter';
+import {
+  parseClusterChartTwapMinVolumePerMin,
+  readClusterChartTwapMinVolumePerMinForSymbol,
+  writeClusterChartTwapMinVolumePerMinForSymbol,
+} from './cluster-chart-twap-filter';
+import {
+  mapClusterChartIcebergLevelsToMarks,
+  useClusterChartIcebergPrices,
+} from './use-cluster-chart-icebergs';
+import { useClusterChartTwapAndPosition } from './use-cluster-chart-twap-position';
 
 /** localStorage: ширина ленты принтов, px. */
 const CLUSTER_CHART_TAPE_W_KEY = 'cluster-chart-tape-w';
@@ -74,6 +94,12 @@ const CLUSTER_CHART_TAPE_ENABLED_KEY = 'cluster-chart-tape-enabled';
 
 /** localStorage: подсветка айсбергов вкл/выкл. */
 const CLUSTER_CHART_ICES_ENABLED_KEY = 'cluster-chart-ices-enabled';
+
+/** localStorage: айс по рынку вкл/выкл. */
+const CLUSTER_CHART_MARKET_ICES_ENABLED_KEY = 'cluster-chart-market-ices-enabled';
+
+/** localStorage: число дорожек TWAP. */
+const CLUSTER_CHART_TWAP_LANES_KEY = 'cluster-chart-twap-lanes';
 
 /**
  * Читает сохранённую ширину ленты.
@@ -115,18 +141,46 @@ function readClusterChartIcesEnabled(): boolean {
   }
 }
 
+/**
+ * Читает флаг «айс по рынку» (по умолчанию false).
+ */
+function readClusterChartMarketIcesEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(CLUSTER_CHART_MARKET_ICES_ENABLED_KEY);
+    if (raw == null) return false;
+    return raw === '1' || raw === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Читает число дорожек TWAP (1–10).
+ */
+function readClusterChartTwapLanes(): number {
+  try {
+    const raw = localStorage.getItem(CLUSTER_CHART_TWAP_LANES_KEY);
+    if (raw == null) return CLUSTER_CHART_TWAP_LANES_DEFAULT;
+    const n = Number(raw);
+    return Number.isFinite(n) ? clampClusterChartTwapLanes(n) : CLUSTER_CHART_TWAP_LANES_DEFAULT;
+  } catch {
+    return CLUSTER_CHART_TWAP_LANES_DEFAULT;
+  }
+}
+
 export interface UseClusterChartLiveSessionParams {
   /** Тикер MOEX */
-  symbol: string;
+  symbol: string
   /** Начальный ТФ, мс */
-  initialBucketMs?: number;
+  initialBucketMs?: number
 }
 
 /**
  * Live-сессия кластерного графика (сегодня): REST alltrades + WS + large trades.
  */
 export function useClusterChartLiveSession(params: UseClusterChartLiveSessionParams) {
-  const { symbol, initialBucketMs } = params;
+  const { symbol, initialBucketMs } = params
+  const hasAlorToken = Boolean(getAlorRefreshToken())
 
   const [bucketMs, setBucketMs] = useState(() =>
     normalizeClusterChartBucketMs(
@@ -137,6 +191,7 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   const [error, setError] = useState<string | null>(null);
   const [trades, setTrades] = useState<ClusterChartTrade[]>([]);
   const [priceTick, setPriceTick] = useState<number | null>(null);
+  const [pnlScale, setPnlScale] = useState<ClusterChartPnlScale | null>(null);
   const [centerPrice, setCenterPrice] = useState<number | null>(null);
   const [scrollFromEnd, setScrollFromEnd] = useState(0);
   const [colWidth, setColWidth] = useState(CLUSTER_CHART_COL_WIDTH);
@@ -160,11 +215,27 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     () => parseClusterChartIceMinVolumeFilter(iceMinVolumeFilterInput),
     [iceMinVolumeFilterInput],
   );
-  const icebergPrices = useClusterChartIcebergPrices({
+  const [marketIcesEnabled, setMarketIcesEnabled] = useState(readClusterChartMarketIcesEnabled);
+  const [marketIceMinVolumeFilterInput, setMarketIceMinVolumeFilterInput] = useState(() =>
+    readClusterChartMarketIceMinVolumeFilterForSymbol(symbol),
+  );
+  const marketIceMinVolumeFilter = useMemo(
+    () => parseClusterChartIceMinVolumeFilter(marketIceMinVolumeFilterInput),
+    [marketIceMinVolumeFilterInput],
+  );
+  const [twapMinVolumePerMinInput, setTwapMinVolumePerMinInput] = useState(() =>
+    readClusterChartTwapMinVolumePerMinForSymbol(symbol),
+  );
+  const twapMinVolumePerMin = useMemo(
+    () => parseClusterChartTwapMinVolumePerMin(twapMinVolumePerMinInput),
+    [twapMinVolumePerMinInput],
+  );
+  const [twapLanes, setTwapLanes] = useState(readClusterChartTwapLanes);
+  const bookIcebergPrices = useClusterChartIcebergPrices({
     symbol,
     enabled: icesEnabled,
     minVolume: iceMinVolumeFilter,
-  });
+  })
 
   const abortRef = useRef<AbortController | null>(null);
   const loadGenRef = useRef(0);
@@ -178,6 +249,8 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   useEffect(() => {
     setMinVolumeFilterInput(readClusterChartMinVolumeFilterForSymbol(symbol));
     setIceMinVolumeFilterInput(readClusterChartIceMinVolumeFilterForSymbol(symbol));
+    setMarketIceMinVolumeFilterInput(readClusterChartMarketIceMinVolumeFilterForSymbol(symbol));
+    setTwapMinVolumePerMinInput(readClusterChartTwapMinVolumePerMinForSymbol(symbol));
     if (initialBucketMs != null) {
       setBucketMs(normalizeClusterChartBucketMs(initialBucketMs));
       return;
@@ -197,6 +270,22 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     (value: string) => {
       setIceMinVolumeFilterInput(value);
       writeClusterChartIceMinVolumeFilterForSymbol(symbol, value);
+    },
+    [symbol],
+  );
+
+  const onMarketIceMinVolumeFilterInputChange = useCallback(
+    (value: string) => {
+      setMarketIceMinVolumeFilterInput(value);
+      writeClusterChartMarketIceMinVolumeFilterForSymbol(symbol, value);
+    },
+    [symbol],
+  );
+
+  const onTwapMinVolumePerMinInputChange = useCallback(
+    (value: string) => {
+      setTwapMinVolumePerMinInput(value);
+      writeClusterChartTwapMinVolumePerMinForSymbol(symbol, value);
     },
     [symbol],
   );
@@ -233,8 +322,31 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     }
   }, [icesEnabled]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        CLUSTER_CHART_MARKET_ICES_ENABLED_KEY,
+        marketIcesEnabled ? '1' : '0',
+      );
+    } catch {
+      // ignore
+    }
+  }, [marketIcesEnabled]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLUSTER_CHART_TWAP_LANES_KEY, String(twapLanes));
+    } catch {
+      // ignore
+    }
+  }, [twapLanes]);
+
   const onIcesEnabledChange = useCallback((enabled: boolean) => {
     setIcesEnabled(enabled);
+  }, []);
+
+  const onMarketIcesEnabledChange = useCallback((enabled: boolean) => {
+    setMarketIcesEnabled(enabled);
   }, []);
 
   /** Ширина ленты для layout: 0, если выключена. */
@@ -264,20 +376,20 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
 
   useEffect(() => {
     if (!largeTradesEnabled || !symbol) {
-      setServerSizes([]);
-      return;
+      setServerSizes([])
+      return
     }
-    const interest = resolveClusterChartLargeTradeInterest(symbol);
-    serverTwapsStore.acquire(interest);
-    setServerSizes(serverTwapsStore.getSnapshot().sizes);
-    const unsub = serverTwapsStore.subscribe((snap) => {
-      setServerSizes(snap.sizes);
-    });
+    const interest = resolveClusterChartLargeTradeInterest(symbol)
+    serverTwapsStore.acquire(interest)
+    setServerSizes(serverTwapsStore.getSnapshot().sizes)
+    const unsub = serverTwapsStore.subscribe(() => {
+      setServerSizes(serverTwapsStore.getSnapshot().sizes)
+    })
     return () => {
-      unsub();
-      serverTwapsStore.release(interest);
-    };
-  }, [largeTradesEnabled, symbol]);
+      unsub()
+      serverTwapsStore.release(interest)
+    }
+  }, [largeTradesEnabled, symbol])
 
   const largeTradeSizes = useMemo(() => {
     if (!largeTradesEnabled || !symbol || !twapSetting) return [];
@@ -306,16 +418,49 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   );
 
   useEffect(() => {
-    if (!symbol) return;
     let cancelled = false;
-    fetchMoexSecurityMinstep(symbol)
-      .then((minstep) => {
-        if (cancelled) return;
-        setPriceTick(minstep != null && minstep > 0 ? minstep : null);
+    setPriceTick(null);
+    setPnlScale(null);
+    const ticker = symbol.trim();
+    if (!ticker) return;
+
+    /** SI/GOLD: без pricestep — ₽/шаг = minstep; CNYRUB (<0.1) — ждём полный Security. */
+    const scaleFromMinstep = (minstep: number | null): ClusterChartPnlScale | null => {
+      if (minstep == null || !(minstep > 0)) return null;
+      if (minstep >= 0.1) return { priceStep: minstep, stepPrice: minstep };
+      return null;
+    };
+
+    const applyScale = (scale: ClusterChartPnlScale | null, minstepFallback: number | null) => {
+      if (cancelled) return;
+      const resolved = scale ?? scaleFromMinstep(minstepFallback);
+      setPnlScale(resolved);
+      setPriceTick(resolved?.priceStep ?? minstepFallback);
+    };
+
+    void getSecurity(ticker)
+      .then((row: unknown) => {
+        const raw =
+          Array.isArray(row) && row.length > 0
+            ? (row[0] as Record<string, unknown>)
+            : typeof row === 'object' && row != null
+              ? (row as Record<string, unknown>)
+              : null;
+        const scale = parseMoexPnlScaleFromSecurity(raw);
+        if (scale) {
+          applyScale(scale, scale.priceStep);
+          return;
+        }
+        return fetchMoexSecurityMinstep(ticker).then((minstep) => {
+          applyScale(null, minstep);
+        });
       })
-      .catch(() => {
-        if (!cancelled) setPriceTick(null);
-      });
+      .catch(() =>
+        fetchMoexSecurityMinstep(ticker).then((minstep) => {
+          applyScale(null, minstep);
+        }),
+      );
+
     return () => {
       cancelled = true;
     };
@@ -332,6 +477,51 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     if (!trades.length) return 1;
     return inferClusterChartTick(trades.map((t) => t.price));
   }, [priceTick, trades]);
+
+  const {
+    twapPatterns,
+    marketIcebergLevels,
+    marketIceMarkers,
+    positionSegments,
+    positionRow,
+  } = useClusterChartTwapAndPosition({
+    symbol,
+    trades,
+    marketIcesEnabled,
+    marketIceMinVolume: marketIceMinVolumeFilter,
+    tick,
+    pnlScale,
+    largeTradeSizes,
+  });
+
+  /** Границы дня для таймлайна позиции (встроенный док). */
+  const positionDayBounds = useMemo(() => {
+    let tradeMax = 0;
+    for (const t of trades) {
+      if (t.timeMs > tradeMax) tradeMax = t.timeMs;
+    }
+    const fromMs = resolveMoscowDayStartMs(Date.now());
+    const toMs = Math.max(Date.now(), tradeMax > 0 ? tradeMax : fromMs) + 1_000;
+    return { fromMs, toMs };
+  }, [trades]);
+
+  const icebergMarks = useMemo(
+    () => mapClusterChartIcebergLevelsToMarks(marketIcebergLevels),
+    [marketIcebergLevels],
+  );
+
+  const icebergPrices = useMemo(() => {
+    const prices = [...bookIcebergPrices];
+    for (const mark of icebergMarks) {
+      if (mark.price > 0) prices.push(mark.price);
+    }
+    return prices;
+  }, [bookIcebergPrices, icebergMarks]);
+
+  const sizeAndIceMarkers = useMemo(
+    () => mergeClusterChartTradeAndIceMarkers(largeTradeMarkers, marketIceMarkers),
+    [largeTradeMarkers, marketIceMarkers],
+  );
 
   const onToggleVisualLevel = useCallback(
     (price: number) => {
@@ -410,7 +600,11 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   );
 
   const ensureTodayCoverage = useCallback(async () => {
-    if (!symbol) return;
+    if (!symbol) return
+    if (!hasAlorToken) {
+      setError('Нет токена Alor в Настройках')
+      return
+    }
     if (todayFetchInFlightRef.current) {
       todayQueueRef.current = true;
       return;
@@ -455,7 +649,7 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
             toSec: Math.ceil(chunk.toMs / 1000),
             descending: false,
             signal: ac.signal,
-          });
+          })
           if (ac.signal.aborted || loadGenRef.current !== gen) return;
           const mapped: ClusterChartTrade[] = [];
           for (const item of raw) {
@@ -493,46 +687,46 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
         void ensureTodayCoverage();
       }
     }
-  }, [symbol, scrollFromEnd, visibleColumnCount, bucketMs, flushWsBuffer]);
+  }, [symbol, hasAlorToken, scrollFromEnd, visibleColumnCount, bucketMs, flushWsBuffer])
 
   useEffect(() => {
-    resetSession();
-  }, [symbol]); // eslint-disable-line react-hooks/exhaustive-deps -- сброс только при смене тикера
+    resetSession()
+  }, [symbol]) // eslint-disable-line react-hooks/exhaustive-deps -- сброс только при смене тикера
 
   useEffect(() => {
-    void ensureTodayCoverage();
-  }, [ensureTodayCoverage]);
+    void ensureTodayCoverage()
+  }, [ensureTodayCoverage])
 
-  const bucketMsRef = useRef(bucketMs);
-  bucketMsRef.current = bucketMs;
+  const bucketMsRef = useRef(bucketMs)
+  bucketMsRef.current = bucketMs
 
   useEffect(() => {
-    if (!symbol) return;
+    if (!symbol || !hasAlorToken) return
     const sub = subscribeAlorAlltrades(symbol).subscribe({
       next: (item) => {
-        const trade = mapAlorAlltradeToClusterChartTrade(item);
-        if (!trade) return;
-        const coverage = coverageRef.current;
-        const padMs = bucketMsRef.current;
-        if (coverage && trade.timeMs < coverage.fromMs - padMs) return;
+        const trade = mapAlorAlltradeToClusterChartTrade(item)
+        if (!trade) return
+        const coverage = coverageRef.current
+        const padMs = bucketMsRef.current
+        if (coverage && trade.timeMs < coverage.fromMs - padMs) return
         if (!todaySeedReadyRef.current) {
-          wsBufferRef.current.push(trade);
-          return;
+          wsBufferRef.current.push(trade)
+          return
         }
-        enqueueWsTrade(trade);
+        enqueueWsTrade(trade)
       },
       error: (err) => {
-        console.warn('Кластер-график (SI): ошибка alltrades Alor', err);
+        console.warn('Кластер-график: ошибка alltrades Alor', err)
       },
-    });
+    })
     return () => {
-      sub.unsubscribe();
+      sub.unsubscribe()
       if (wsFlushRafRef.current != null) {
-        cancelAnimationFrame(wsFlushRafRef.current);
-        wsFlushRafRef.current = null;
+        cancelAnimationFrame(wsFlushRafRef.current)
+        wsFlushRafRef.current = null
       }
-    };
-  }, [symbol, enqueueWsTrade]);
+    }
+  }, [symbol, hasAlorToken, enqueueWsTrade])
 
   const onVisibleWindowChange = useCallback(
     (info: { visibleColumnCount: number; fromMs: number | null; toMs: number | null }) => {
@@ -562,7 +756,6 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     onBucketMsChange,
     loading,
     error,
-    trades,
     columns,
     tick,
     centerPrice,
@@ -585,11 +778,31 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     onIcesEnabledChange,
     iceMinVolumeFilterInput,
     setIceMinVolumeFilterInput: onIceMinVolumeFilterInputChange,
+    marketIcesEnabled,
+    onMarketIcesEnabledChange,
+    marketIceMinVolumeFilterInput,
+    setMarketIceMinVolumeFilterInput: onMarketIceMinVolumeFilterInputChange,
     icebergPrices,
+    icebergMarks,
+    twapPatterns,
+    twapMinVolumePerMinInput,
+    onTwapMinVolumePerMinInputChange,
+    twapMinVolumePerMin,
+    twapLanes,
+    onTwapLanesChange: setTwapLanes,
+    positionSegments,
+    positionRow,
+    symbol,
+    trades,
+    marketIcebergLevels,
+    largeTradeSizes,
+    positionDayFromMs: positionDayBounds.fromMs,
+    positionDayToMs: positionDayBounds.toMs,
+    pnlScale,
     visualLevelPrices,
     onToggleVisualLevel,
     onVisibleWindowChange,
-    largeTradeMarkers,
+    largeTradeMarkers: sizeAndIceMarkers,
     largeTradeZones,
     largeTradesAvailable: Boolean(symbol && chartTickerSupportsTwap(symbol)),
     largeTradesEnabled: twapSetting?.showLargeTrades === true,

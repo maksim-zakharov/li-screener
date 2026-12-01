@@ -1,4 +1,4 @@
-﻿import type { ClusterChartTrade } from '@/ClusterChart/cluster-chart-types';
+import type { ClusterChartTrade } from './cluster-chart-types';
 
 /** Доступные ТФ столбика кластеров (подпись как у графика стакана + длительность бакета). */
 export const CLUSTER_CHART_TF_OPTIONS = [
@@ -111,7 +111,10 @@ export const CLUSTER_CHART_TWAP_LANES_MAX = 10;
 export const CLUSTER_CHART_TWAP_GANTT_H =
   CLUSTER_CHART_TWAP_LANE_H * CLUSTER_CHART_TWAP_LANES_DEFAULT;
 
-/** Высота оси времени под TWAP, px. */
+/** Высота панели позиции (market-ice) под TWAP, px. */
+export const CLUSTER_CHART_POSITION_H = 22;
+
+/** Высота оси времени под позицией, px. */
 export const CLUSTER_CHART_TIME_AXIS_H = 20;
 
 /**
@@ -141,13 +144,58 @@ export function resolveClusterChartTwapLanesFromHeight(heightPx: number): number
   return clampClusterChartTwapLanes(heightPx / CLUSTER_CHART_TWAP_LANE_H);
 }
 
+/** Стек панелей footer относительно низа лестницы (offsets от ladderHeight). */
+export interface ClusterChartFooterStack {
+  /** Высота объёма */
+  volumeH: number;
+  /** Высота TWAP */
+  twapH: number;
+  /** Высота позиции */
+  positionH: number;
+  /** Высота оси времени */
+  timeH: number;
+  /** Сумма всех панелей */
+  footerH: number;
+  /** Offset верха volume */
+  volumeTopOffset: number;
+  /** Offset верха TWAP */
+  twapTopOffset: number;
+  /** Offset верха позиции */
+  positionTopOffset: number;
+  /** Offset верха time */
+  timeTopOffset: number;
+}
+
+/**
+ * Offsets footer: volume → TWAP → time.
+ * Позиция — в {@link ClusterChartPositionDock} (таймлайн + таблица), не canvas-гантт.
+ */
+export function resolveClusterChartFooterStack(
+  twapH: number = CLUSTER_CHART_TWAP_GANTT_H,
+): ClusterChartFooterStack {
+  const twap =
+    Number.isFinite(twapH) && twapH > 0 ? twapH : CLUSTER_CHART_TWAP_GANTT_H;
+  const volumeH = CLUSTER_CHART_VOLUME_H;
+  const positionH = 0;
+  const timeH = CLUSTER_CHART_TIME_AXIS_H;
+  return {
+    volumeH,
+    twapH: twap,
+    positionH,
+    timeH,
+    footerH: volumeH + twap + positionH + timeH,
+    volumeTopOffset: 0,
+    twapTopOffset: volumeH,
+    positionTopOffset: volumeH + twap,
+    timeTopOffset: volumeH + twap + positionH,
+  };
+}
+
 /**
  * Суммарная высота нижней зоны (объём + TWAP + время).
  */
 export function resolveClusterChartFooterH(twapH: number = CLUSTER_CHART_TWAP_GANTT_H): number {
-  const twap =
-    Number.isFinite(twapH) && twapH > 0 ? twapH : CLUSTER_CHART_TWAP_GANTT_H;
-  return CLUSTER_CHART_VOLUME_H + twap + CLUSTER_CHART_TIME_AXIS_H;
+  return resolveClusterChartFooterStack(twapH).footerH;
 }
 
 /** Суммарная высота нижней зоны по умолчанию, px. */

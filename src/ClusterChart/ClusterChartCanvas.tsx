@@ -1,5 +1,6 @@
 ﻿import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
+import type { AlorServerSizeHit } from '@/ClusterChart/alor-moex-types';
 import type { ReplayAlgoChartMarker } from '@/ClusterChart/replay-algo-types';
 import {
   enrichGroupedAlgoMarksTooltipWithIce,
@@ -12,6 +13,14 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { MoexAlgoPattern } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
 import type { ScalpingOrderbookTradeCluster } from '@/ClusterChart/deps/Scalping/scalping-orderbook-types';
+import type {
+  ClusterChartPnlScale,
+  ClusterChartPositionRow,
+  ClusterChartPositionSegment,
+} from './cluster-chart-position';
+import { ClusterChartPositionDock } from './ClusterChartPositionDock';
+import type { ClusterChartIcebergLevel } from './use-cluster-chart-icebergs';
+import type { ClusterChartTrade } from './cluster-chart-types';
 import {
   CanvasChartHost,
   canvasChartPriceRangeMid,
@@ -35,8 +44,8 @@ import {
   resolveClusterChartTwapGanttH,
   resolveClusterChartTwapLanesFromHeight,
   type ClusterChartColumn,
-} from '@/ClusterChart/cluster-chart-build';
-import { ClusterChartTwapSettingsDialog } from '@/ClusterChart/ClusterChartTwapSettingsDialog';
+} from './cluster-chart-build';
+import { ClusterChartTwapSettingsDialog } from './ClusterChartTwapSettingsDialog';
 import {
   buildClusterChartLadder,
   resolveClusterChartRowLayout,
@@ -45,6 +54,7 @@ import {
   CLUSTER_CHART_PRICE_AXIS_W,
   CLUSTER_CHART_PRICE_ROW_H_VISUAL_MIN as DRAW_PRICE_ROW_H_VISUAL_MIN,
   CLUSTER_CHART_TAPE_W,
+  hitTestClusterChartLiveLabel,
   paintClusterChart,
   resolveClusterChartHoverColumn,
   resolveClusterChartPaneLayout,
@@ -52,17 +62,29 @@ import {
   resolveClusterChartTheme,
   roundClusterChartPriceToTick,
   sliceClusterChartVisibleColumns,
-} from '@/ClusterChart/cluster-chart-draw';
-import { resolveClusterChartDayMaxScroll } from '@/ClusterChart/cluster-chart-today';
-import { ClusterChartHud } from '@/ClusterChart/ClusterChartHud';
+} from './cluster-chart-draw';
+import { resolveClusterChartDayMaxScroll } from './cluster-chart-today';
+import { ClusterChartHud } from './ClusterChartHud';
 import {
   hitTestClusterChartLargeTrade,
   type ClusterChartLargeTradePaintHit,
-} from '@/ClusterChart/cluster-chart-large-trades';
+} from './cluster-chart-large-trades';
+import {
+  formatClusterChartIcebergTooltip,
+  hitTestClusterChartIceberg,
+  type ClusterChartIcebergPaintHit,
+} from './cluster-chart-iceberg-hit';
 import {
   CLUSTER_CHART_TAPE_RESIZE_HIT_PX,
   createClusterChartTapeAnimState,
-} from '@/ClusterChart/cluster-chart-tape';
+} from './cluster-chart-tape';
+import {
+  computeClusterChartRulerMeasurement,
+  drawClusterChartRuler,
+  mapClusterChartPointerToRulerAnchor,
+  resolveClusterChartRulerVisibleLayout,
+  type ClusterChartRulerState,
+} from './cluster-chart-ruler';
 
 /**
  * Мин. «логический» зум по цене, px.
@@ -160,6 +182,24 @@ export interface ClusterChartCanvasProps {
   twapLanes?: number;
   /** Ресайз высоты панели TWAP (drag верхней границы) */
   onTwapLanesChange?: (lanes: number) => void;
+  /** Сегменты позиции (legacy canvas; не рисуются — док ниже) */
+  positionSegments?: readonly ClusterChartPositionSegment[];
+  /** Компактная строка PnL для HUD */
+  positionRow?: ClusterChartPositionRow | null;
+  /** Тикер для дока позиции */
+  symbol?: string;
+  /** Сделки дня (док позиции / таймлайн) */
+  trades?: readonly ClusterChartTrade[];
+  /** Market-ice уровни для дока позиции */
+  marketIceLevels?: readonly ClusterChartIcebergLevel[];
+  /** Крупные сделки для дока позиции */
+  largeTradeSizes?: readonly AlorServerSizeHit[];
+  /** Начало дня таймлайна, ms */
+  positionDayFromMs?: number;
+  /** Конец дня таймлайна, ms */
+  positionDayToMs?: number;
+  /** minstep / стоимость шага для PnL в доке */
+  pnlScale?: ClusterChartPnlScale | null;
   /**
    * Видимое окно колонок (для подгрузки Alor «сегодня»).
    * fromMs/toMs — границы бакетов; null, если колонок нет.
@@ -206,15 +246,25 @@ export function resolveClusterChartLoadedMaxScroll(
 }
 
 /**
- * Макс. scrollFromEnd: весь сегодняшний день по ТФ (не упирается в подгрузку).
+ * Макс. scrollFromEnd: max(день по ТФ, загруженные колонки).
+ * День — чтобы на «сегодня» можно было панорамировать в ещё не подгруженное прошлое;
+ * loaded — чтобы исторический день / полный хвост колонок не резался по «now» другого дня.
  */
 export function resolveMaxScroll(
-  _columnCount: number,
+  columnCount: number,
   visibleCount: number,
   bucketMs: number = 60_000,
   nowMs: number = Date.now(),
+  dayStartMs?: number,
 ): number {
-  return resolveClusterChartDayMaxScroll(bucketMs, visibleCount, nowMs);
+  const dayMax = resolveClusterChartDayMaxScroll(
+    bucketMs,
+    visibleCount,
+    nowMs,
+    dayStartMs,
+  );
+  const loadedMax = resolveClusterChartLoadedMaxScroll(columnCount, visibleCount);
+  return Math.max(dayMax, loadedMax);
 }
 
 /**
@@ -246,11 +296,18 @@ export function clampScrollFromEnd(
   visibleCount: number,
   bucketMs: number = 60_000,
   nowMs: number = Date.now(),
+  dayStartMs?: number,
 ): number {
   const minScroll = resolveMinScroll(visibleCount);
   const rightPad = Math.max(0, -Math.floor(scroll));
   const dataCount = Math.max(1, visibleCount - rightPad);
-  const maxScroll = resolveMaxScroll(columnCount, dataCount, bucketMs, nowMs);
+  const maxScroll = resolveMaxScroll(
+    columnCount,
+    dataCount,
+    bucketMs,
+    nowMs,
+    dayStartMs,
+  );
   const value = Number.isFinite(scroll) ? scroll : 0;
   return Math.min(maxScroll, Math.max(minScroll, value));
 }
@@ -296,6 +353,15 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   twapMinVolumePerMin = 0,
   twapLanes = CLUSTER_CHART_TWAP_LANES_DEFAULT,
   onTwapLanesChange,
+  positionSegments = [],
+  positionRow = null,
+  symbol = '',
+  trades = [],
+  marketIceLevels = [],
+  largeTradeSizes = [],
+  positionDayFromMs = 0,
+  positionDayToMs = 0,
+  pnlScale = null,
   onVisibleWindowChange,
   onBucketMsChange,
   largeTradeMarkers = [],
@@ -329,9 +395,12 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   const twapPatternsRef = useRef(twapPatterns);
   const twapMinVolumePerMinRef = useRef(twapMinVolumePerMin);
   const twapLanesRef = useRef(clampClusterChartTwapLanes(twapLanes));
+  const positionSegmentsRef = useRef(positionSegments);
   const largeTradeMarkersRef = useRef(largeTradeMarkers);
   const largeTradeZonesRef = useRef(largeTradeZones);
   const largeTradeHitsRef = useRef<ClusterChartLargeTradePaintHit[]>([]);
+  const icebergHitsRef = useRef<ClusterChartIcebergPaintHit[]>([]);
+  const hoveredIcebergEpisodeKeyRef = useRef<string | null>(null);
   const [pinnedMarkTooltip, setPinnedMarkTooltip] = useState<ChartPinnedMarkTooltipState | null>(
     null,
   );
@@ -359,6 +428,10 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   const priceAccRef = useRef(0);
   /** Перекрестие (css px) или null вне графика. */
   const crosshairRef = useRef<{ x: number; y: number } | null>(null);
+  /** Левый Shift зажат — старт линейки. */
+  const leftShiftRef = useRef(false);
+  /** Активная линейка (Shift+ЛКМ). */
+  const rulerStateRef = useRef<ClusterChartRulerState | null>(null);
   /** Ресайз ленты за разделитель кластеры|лента. */
   const tapeResizeDragRef = useRef(false);
   /** Ресайз высоты TWAP за верхнюю границу панели. */
@@ -391,6 +464,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   twapPatternsRef.current = twapPatterns;
   twapMinVolumePerMinRef.current = twapMinVolumePerMin;
   twapLanesRef.current = clampClusterChartTwapLanes(twapLanes);
+  positionSegmentsRef.current = positionSegments;
   largeTradeMarkersRef.current = largeTradeMarkers;
   largeTradeZonesRef.current = largeTradeZones;
   onToggleVisualLevelRef.current = onToggleVisualLevel;
@@ -461,7 +535,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
       const rect = wrap.getBoundingClientRect();
       const y = clientY - rect.top;
       // Верхняя граница TWAP = y → высота панели до оси времени.
-      const nextH = Math.max(1, Math.floor(rect.height)) - CLUSTER_CHART_TIME_AXIS_H - y;
+      const nextH =
+        Math.max(1, Math.floor(rect.height)) - CLUSTER_CHART_TIME_AXIS_H - y;
       const nextLanes = resolveClusterChartTwapLanesFromHeight(nextH);
       if (nextLanes === twapLanesRef.current) return;
       twapLanesRef.current = nextLanes;
@@ -716,6 +791,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
         prev.width === cssW && prev.height === cssH ? prev : { width: cssW, height: cssH },
       );
 
+      const ruler = rulerStateRef.current;
       const tapeAnimating = paintClusterChart(ctx, {
         width: cssW,
         height: cssH,
@@ -727,7 +803,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
         theme,
         colWidth: colWidthRef.current,
         scrollFromEnd: scrollRef.current,
-        crosshair: crosshairRef.current,
+        crosshair: ruler != null ? null : crosshairRef.current,
         minVolumeFilter: minVolumeFilterRef.current,
         tapeClusters: tapeClustersRef.current,
         tapeAnim: tapeAnimRef.current,
@@ -738,13 +814,54 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
         twapPatterns: twapPatternsRef.current,
         twapMinVolumePerMin: twapMinVolumePerMinRef.current,
         twapH,
+        positionSegments: positionSegmentsRef.current,
         largeTradeMarkers: largeTradeMarkersRef.current,
         largeTradeZones: largeTradeZonesRef.current,
         largeTradeHitsOut: largeTradeHitsRef.current,
+        hoveredIcebergEpisodeKey: hoveredIcebergEpisodeKeyRef.current,
+        icebergHitsOut: icebergHitsRef.current,
         rowHeightPx: priceZoom.visualRowH,
         centerPrice: center,
         showEmptyMessage: !loadingRef.current,
       });
+
+      if (ruler != null && ladder.length && center != null) {
+        const layout = resolveClusterChartRulerVisibleLayout({
+          width: cssW,
+          tapeW: tapeWRef.current,
+          colWidth: colWidthRef.current,
+          scrollFromEnd: scrollRef.current,
+          columns: columnsRef.current,
+        });
+        if (layout.visible.length) {
+          const measurement = computeClusterChartRulerMeasurement(
+            ruler.start,
+            ruler.end,
+            columnsRef.current,
+            bucketMsRef.current,
+          );
+          drawClusterChartRuler(ctx, {
+            ruler: {
+              start: ruler.start,
+              cursor: ruler.cursor,
+              measurement,
+            },
+            columns: layout.visible,
+            drawLeft: layout.drawLeft,
+            colW: layout.drawnColW,
+            bucketMs: bucketMsRef.current,
+            ladder,
+            ladderHeight: ladderH,
+            plotRight: layout.clusterW,
+            rowHeightPx: priceZoom.visualRowH,
+            centerPrice: center,
+            tick: priceZoom.displayTick,
+            cssWidth: cssW,
+            cssHeight: cssH,
+            theme,
+          });
+        }
+      }
 
       const bucket = bucketMsRef.current > 0 ? bucketMsRef.current : 1;
       const fromMs = visibleCols[0]?.bucketStartMs ?? null;
@@ -789,10 +906,79 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
       setHoverBucketMs(nextKey);
     };
 
+    const resolveRulerMapContext = () => {
+      const rect = wrap.getBoundingClientRect();
+      const cssW = Math.max(1, Math.floor(rect.width));
+      const cssH = Math.max(1, Math.floor(rect.height));
+      const twapH = resolveClusterChartTwapGanttH(twapLanesRef.current);
+      const footerH = resolveClusterChartFooterH(twapH);
+      const ladderH = Math.max(1, cssH - footerH);
+      const baseTick = tickRef.current > 0 ? tickRef.current : 1;
+      const priceZoom = resolveClusterChartPriceZoom({
+        ladderHeight: ladderH,
+        priceRowH: priceRowHRef.current,
+        baseTick,
+        visualMinRowH: CLUSTER_CHART_PRICE_ROW_H_VISUAL_MIN,
+        logicMinRowH: CLUSTER_CHART_PRICE_ROW_H_MIN,
+        logicMaxRowH: CLUSTER_CHART_PRICE_ROW_H_MAX,
+      });
+      let center = centerPriceRef.current;
+      if (!(center != null && center > 0) && columnsRef.current.length) {
+        const last = columnsRef.current[columnsRef.current.length - 1];
+        center = last?.close ?? last?.open ?? null;
+      }
+      const ladder =
+        center != null && center > 0
+          ? buildClusterChartLadder(center, priceZoom.displayTick, priceZoom.rowCount)
+          : [];
+      return {
+        width: cssW,
+        height: cssH,
+        ladder,
+        tick: priceZoom.displayTick,
+        rowHeightPx: priceZoom.visualRowH,
+        centerPrice: center,
+        twapH,
+      };
+    };
+
+    const mapRulerAnchor = (x: number, y: number, clampToPlot: boolean) => {
+      const ctx = resolveRulerMapContext();
+      return mapClusterChartPointerToRulerAnchor({
+        x,
+        y,
+        width: ctx.width,
+        height: ctx.height,
+        columns: columnsRef.current,
+        ladder: ctx.ladder,
+        tick: ctx.tick,
+        bucketMs: bucketMsRef.current,
+        colWidth: colWidthRef.current,
+        scrollFromEnd: scrollRef.current,
+        tapeW: tapeWRef.current,
+        twapH: ctx.twapH,
+        rowHeightPx: ctx.rowHeightPx,
+        centerPrice: ctx.centerPrice,
+        clampToPlot,
+      });
+    };
+
     const updateCrosshair = (clientX: number, clientY: number) => {
       const rect = wrap.getBoundingClientRect();
       const x = clientX - rect.left;
       const y = clientY - rect.top;
+      if (rulerStateRef.current != null) {
+        const end = mapRulerAnchor(x, y, true);
+        const current = rulerStateRef.current;
+        rulerStateRef.current = {
+          start: current.start,
+          end: end ?? current.end,
+          cursor: { x, y },
+        };
+        crosshairRef.current = null;
+        draw();
+        return;
+      }
       if (x < 0 || y < 0 || x >= rect.width || y >= rect.height) {
         if (crosshairRef.current != null) {
           crosshairRef.current = null;
@@ -837,19 +1023,34 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
         };
       },
       resolveCursor: ({ dragMode, zone, x, y }) => {
-        if (twapResizeDragRef.current) return 'ns-resize';
-        if (tapeResizeDragRef.current) return 'ew-resize';
+        if (rulerStateRef.current != null) return 'crosshair';
+        if (twapResizeDragRef.current) return 'row-resize';
+        if (tapeResizeDragRef.current) return 'col-resize';
         if (dragMode == null) {
           const rect = wrap.getBoundingClientRect();
+          if (
+            hitTestClusterChartLiveLabel({
+              x,
+              y,
+              cssWidth: rect.width,
+              cssHeight: rect.height,
+              twapH: resolveClusterChartTwapGanttH(twapLanesRef.current),
+            })
+          ) {
+            return 'pointer';
+          }
           if (onTwapLanesRef.current && twapResizeHitAt(rect.left + x, rect.top + y)) {
-            return 'ns-resize';
+            return 'row-resize';
           }
           if (onTapeWRef.current && tapeResizeHitAt(rect.left + x, rect.top + y)) {
-            return 'ew-resize';
+            return 'col-resize';
           }
         }
         if (dragMode == null && zone === 'plot') {
           if (hitTestClusterChartLargeTrade(largeTradeHitsRef.current, x, y)) {
+            return 'pointer';
+          }
+          if (hitTestClusterChartIceberg(icebergHitsRef.current, x, y)) {
             return 'pointer';
           }
         }
@@ -857,12 +1058,17 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
           dragMode,
           onPriceScale: zone === 'price',
           onTimeScale: zone === 'time',
+          rulerActive: false,
         });
       },
       onDragModeChange: (mode) => {
         plotDraggingRef.current = mode === 'pan';
         if (mode === 'pan') {
           priceAccRef.current = 0;
+          if (hoveredIcebergEpisodeKeyRef.current != null) {
+            hoveredIcebergEpisodeKeyRef.current = null;
+            drawRef.current();
+          }
         }
       },
       handlers: {
@@ -912,10 +1118,42 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
           autoPriceFollowRef.current = true;
           stickyPriceRangeRef.current = null;
           stickyPriceRangeKeyRef.current = '';
+          rulerStateRef.current = null;
           drawRef.current();
         },
         onPointerDownExtra: (x, y, event) => {
           const rect = wrap.getBoundingClientRect();
+          if (
+            hitTestClusterChartLiveLabel({
+              x,
+              y,
+              cssWidth: rect.width,
+              cssHeight: rect.height,
+              twapH: resolveClusterChartTwapGanttH(twapLanesRef.current),
+            })
+          ) {
+            event.preventDefault();
+            event.stopPropagation();
+            setPinnedMarkTooltip(null);
+            const visible = resolveVisibleColumnCount(
+              rect.width,
+              colWidthRef.current,
+              tapeWRef.current,
+            );
+            const nextScroll = clampScrollFromEnd(
+              0,
+              columnsRef.current.length,
+              visible,
+              bucketMsRef.current,
+            );
+            scrollRef.current = nextScroll;
+            onScrollRef.current(nextScroll);
+            autoPriceFollowRef.current = true;
+            stickyPriceRangeRef.current = null;
+            stickyPriceRangeKeyRef.current = '';
+            drawRef.current();
+            return true;
+          }
           if (onTwapLanesRef.current && twapResizeHitAt(rect.left + x, rect.top + y)) {
             event.preventDefault();
             twapResizeDragRef.current = true;
@@ -943,6 +1181,37 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
             return true;
           }
 
+          if (rulerStateRef.current != null) {
+            event.preventDefault();
+            event.stopPropagation();
+            rulerStateRef.current = null;
+            crosshairRef.current = { x, y };
+            syncHoverColumn(x);
+            draw();
+            return true;
+          }
+
+          const footerH = resolveFooterH();
+          const onPriceAxis =
+            x >= rect.width - CLUSTER_CHART_PRICE_AXIS_W && y < rect.height - footerH;
+          const onTimeAxis = y >= rect.height - CLUSTER_CHART_TIME_AXIS_H;
+          if (leftShiftRef.current && !onPriceAxis && !onTimeAxis) {
+            const anchor = mapRulerAnchor(x, y, false);
+            if (anchor) {
+              event.preventDefault();
+              event.stopPropagation();
+              setPinnedMarkTooltip(null);
+              rulerStateRef.current = {
+                start: anchor,
+                end: anchor,
+                cursor: { x, y },
+              };
+              crosshairRef.current = null;
+              draw();
+              return true;
+            }
+          }
+
           const sizeHit = hitTestClusterChartLargeTrade(largeTradeHitsRef.current, x, y);
           if (sizeHit) {
             event.preventDefault();
@@ -960,6 +1229,22 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
               x: sizeHit.x,
               y: sizeHit.y,
             });
+            return true;
+          }
+
+          const iceHit = hitTestClusterChartIceberg(icebergHitsRef.current, x, y);
+          if (iceHit) {
+            event.preventDefault();
+            event.stopPropagation();
+            const text = formatClusterChartIcebergTooltip(iceHit.mark);
+            if (text) {
+              setPinnedMarkTooltip({
+                id: `ice:${iceHit.episodeKey}`,
+                text,
+                x: iceHit.left + iceHit.width / 2,
+                y: iceHit.top + iceHit.height / 2,
+              });
+            }
             return true;
           }
 
@@ -985,6 +1270,15 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
             wrap.style.cursor = 'col-resize';
             return;
           }
+          const iceHit =
+            plotDraggingRef.current || rulerStateRef.current != null
+              ? null
+              : hitTestClusterChartIceberg(icebergHitsRef.current, x, y);
+          const nextHoverKey = iceHit?.episodeKey ?? null;
+          if (nextHoverKey !== hoveredIcebergEpisodeKeyRef.current) {
+            hoveredIcebergEpisodeKeyRef.current = nextHoverKey;
+            drawRef.current();
+          }
           updateCrosshair(rect.left + x, rect.top + y);
         },
         onPointerUp: (event) => {
@@ -1003,10 +1297,23 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
           priceAccRef.current = 0;
         },
         onPointerLeave: () => {
-          if (plotDraggingRef.current || tapeResizeDragRef.current || twapResizeDragRef.current) {
+          if (
+            plotDraggingRef.current ||
+            tapeResizeDragRef.current ||
+            twapResizeDragRef.current ||
+            rulerStateRef.current != null
+          ) {
             return;
           }
-          if (crosshairRef.current == null && hoverBucketMsRef.current == null) return;
+          const hadHover = hoveredIcebergEpisodeKeyRef.current != null;
+          if (hadHover) hoveredIcebergEpisodeKeyRef.current = null;
+          if (
+            crosshairRef.current == null &&
+            hoverBucketMsRef.current == null &&
+            !hadHover
+          ) {
+            return;
+          }
           crosshairRef.current = null;
           if (hoverBucketMsRef.current != null) {
             hoverBucketMsRef.current = null;
@@ -1019,6 +1326,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
     interactionHost.attach();
 
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.code === 'ShiftLeft') leftShiftRef.current = true;
+
       const keyTarget = event.target as HTMLElement | null;
       const typingInField =
         keyTarget &&
@@ -1029,6 +1338,10 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
 
       if (event.key === 'Escape') {
         setPinnedMarkTooltip(null);
+        if (rulerStateRef.current != null) {
+          rulerStateRef.current = null;
+          drawRef.current();
+        }
       }
 
       if (
@@ -1043,7 +1356,17 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
       }
     };
 
+    const onKeyUp = (event: KeyboardEvent) => {
+      if (event.code === 'ShiftLeft') leftShiftRef.current = false;
+    };
+
+    const onWindowBlur = () => {
+      leftShiftRef.current = false;
+    };
+
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
     return () => {
       ro.disconnect();
       if (animRafRef.current != null) {
@@ -1052,6 +1375,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
       }
       interactionHost.detach();
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
       drawRef.current = () => false;
     };
     // Host/listeners только на mount — иначе каждый scrollFromEnd рвёт pointer capture.
@@ -1078,84 +1403,109 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
     twapPatterns,
     twapMinVolumePerMin,
     twapLanes,
+    positionSegments,
     largeTradeMarkers,
     largeTradeZones,
     loading,
   ]);
 
+  const showPositionDock =
+    Boolean(symbol.trim()) &&
+    positionDayFromMs > 0 &&
+    positionDayToMs > positionDayFromMs;
+
   return (
-    <div ref={wrapRef} className={cn('relative', className)}>
-      <canvas ref={canvasRef} className="block h-full w-full touch-none" />
-      <ClusterChartHud
-        bucketMs={bucketMs}
-        onBucketMsChange={(next) => {
-          onBucketMsChange?.(normalizeClusterChartBucketMs(next));
-        }}
-        column={hudColumn}
-        tick={tick}
-        disabled={!onBucketMsChange}
-        minVolumeFilterInput={minVolumeFilterInput}
-        onMinVolumeFilterInputChange={onMinVolumeFilterInputChange}
-        tapeEnabled={tapeEnabled}
-        onTapeEnabledChange={onTapeEnabledChange}
-        icesEnabled={icesEnabled}
-        onIcesEnabledChange={onIcesEnabledChange}
-        iceMinVolumeFilterInput={iceMinVolumeFilterInput}
-        onIceMinVolumeFilterInputChange={onIceMinVolumeFilterInputChange}
-        marketIcesEnabled={marketIcesEnabled}
-        onMarketIcesEnabledChange={onMarketIcesEnabledChange}
-        marketIceMinVolumeFilterInput={marketIceMinVolumeFilterInput}
-        onMarketIceMinVolumeFilterInputChange={onMarketIceMinVolumeFilterInputChange}
-        largeTradesAvailable={largeTradesAvailable}
-        largeTradesEnabled={largeTradesEnabled}
-        onLargeTradesEnabledChange={onLargeTradesEnabledChange}
-        loadingMore={loadingMore}
-      />
-      {onTwapMinVolumePerMinInputChange ? (
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          data-slot="cluster-chart-twap-settings"
-          className="pointer-events-auto absolute z-20 size-6 rounded bg-transparent text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground"
-          style={{
-            right: CLUSTER_CHART_PRICE_AXIS_W + 4,
-            bottom:
-              CLUSTER_CHART_TIME_AXIS_H +
-              resolveClusterChartTwapGanttH(twapLanes) -
-              24 -
-              4,
+    <div className={cn('flex min-h-0 flex-col', className)}>
+      <div
+        ref={wrapRef}
+        className="relative min-h-0 flex-1"
+        title="Shift+ЛКМ — линейка; повторный клик или Esc — снять; Alt+H — уровень"
+      >
+        <canvas ref={canvasRef} className="block h-full w-full touch-none" />
+        <ClusterChartHud
+          bucketMs={bucketMs}
+          onBucketMsChange={(next) => {
+            onBucketMsChange?.(normalizeClusterChartBucketMs(next));
           }}
-          title="Настройки TWAP"
-          aria-label="Настройки TWAP"
-          onClick={(e) => {
-            e.stopPropagation();
-            setTwapSettingsOpen(true);
+          column={hudColumn}
+          tick={tick}
+          disabled={!onBucketMsChange}
+          minVolumeFilterInput={minVolumeFilterInput}
+          onMinVolumeFilterInputChange={onMinVolumeFilterInputChange}
+          tapeEnabled={tapeEnabled}
+          onTapeEnabledChange={onTapeEnabledChange}
+          icesEnabled={icesEnabled}
+          onIcesEnabledChange={onIcesEnabledChange}
+          iceMinVolumeFilterInput={iceMinVolumeFilterInput}
+          onIceMinVolumeFilterInputChange={onIceMinVolumeFilterInputChange}
+          marketIcesEnabled={marketIcesEnabled}
+          onMarketIcesEnabledChange={onMarketIcesEnabledChange}
+          marketIceMinVolumeFilterInput={marketIceMinVolumeFilterInput}
+          onMarketIceMinVolumeFilterInputChange={onMarketIceMinVolumeFilterInputChange}
+          largeTradesAvailable={largeTradesAvailable}
+          largeTradesEnabled={largeTradesEnabled}
+          onLargeTradesEnabledChange={onLargeTradesEnabledChange}
+          positionRow={positionRow}
+          loadingMore={loadingMore}
+        />
+        {onTwapMinVolumePerMinInputChange ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-slot="cluster-chart-twap-settings"
+            className="pointer-events-auto absolute z-20 size-6 rounded bg-transparent text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground"
+            style={{
+              right: CLUSTER_CHART_PRICE_AXIS_W + 4,
+              bottom:
+                CLUSTER_CHART_TIME_AXIS_H +
+                resolveClusterChartTwapGanttH(twapLanes) -
+                24 -
+                4,
+            }}
+            title="Настройки TWAP"
+            aria-label="Настройки TWAP"
+            onClick={(e) => {
+              e.stopPropagation();
+              setTwapSettingsOpen(true);
+            }}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+            }}
+          >
+            <Settings className="size-3.5" />
+          </Button>
+        ) : null}
+        <ClusterChartTwapSettingsDialog
+          open={twapSettingsOpen}
+          onOpenChange={setTwapSettingsOpen}
+          values={{ minVolumePerMinInput: twapMinVolumePerMinInput }}
+          onSave={(next) => {
+            onTwapMinVolumePerMinInputChange?.(next.minVolumePerMinInput);
           }}
-          onPointerDown={(e) => {
-            e.stopPropagation();
-          }}
-        >
-          <Settings className="size-3.5" />
-        </Button>
-      ) : null}
-      <ClusterChartTwapSettingsDialog
-        open={twapSettingsOpen}
-        onOpenChange={setTwapSettingsOpen}
-        values={{ minVolumePerMinInput: twapMinVolumePerMinInput }}
-        onSave={(next) => {
-          onTwapMinVolumePerMinInputChange?.(next.minVolumePerMinInput);
-        }}
-      />
-      {pinnedMarkTooltip && overlaySize.width > 0 && overlaySize.height > 0 ? (
-        <div data-slot="cluster-chart-size-tooltip" className="pointer-events-none absolute inset-0 z-20">
-          <ChartPinnedMarkTooltip
-            state={pinnedMarkTooltip}
-            rootWidth={overlaySize.width}
-            rootHeight={overlaySize.height}
-            elRef={pinnedMarkTooltipElRef}
-          />
-        </div>
+        />
+        {pinnedMarkTooltip && overlaySize.width > 0 && overlaySize.height > 0 ? (
+          <div data-slot="cluster-chart-size-tooltip" className="pointer-events-none absolute inset-0 z-20">
+            <ChartPinnedMarkTooltip
+              state={pinnedMarkTooltip}
+              rootWidth={overlaySize.width}
+              rootHeight={overlaySize.height}
+              elRef={pinnedMarkTooltipElRef}
+            />
+          </div>
+        ) : null}
+      </div>
+      {showPositionDock ? (
+        <ClusterChartPositionDock
+          symbol={symbol}
+          marketIceLevels={marketIcesEnabled ? marketIceLevels : []}
+          largeTradeSizes={largeTradesEnabled ? largeTradeSizes : []}
+          trades={trades}
+          dayFromMs={positionDayFromMs}
+          dayToMs={positionDayToMs}
+          pnlScale={pnlScale}
+          className="border-t border-border/60 px-1"
+        />
       ) : null}
     </div>
   );

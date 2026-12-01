@@ -1,4 +1,4 @@
-import { Exchange, Format, type AlorApi } from 'alor-api'
+import { Exchange, Format, type AlorApi, type Orderbook } from 'alor-api'
 import { Observable, shareReplay } from 'rxjs'
 import { ensureAlorAccessToken, getAlorApi } from '@/api/alor-client'
 import type { AlorMoexAlltrade } from '@/ClusterChart/alor-moex-types'
@@ -13,6 +13,7 @@ const ALOR_ALLTRADES_PAGE_TAKE = 1000
 const ALOR_ALLTRADES_MAX_PAGES = 200
 
 const alltradesStreams = new Map<string, Observable<AlorMoexAlltrade>>()
+const orderbookStreams = new Map<string, Observable<Orderbook>>()
 
 export interface FetchAlorAlltradesOptions {
   fromSec?: number
@@ -133,5 +134,54 @@ export function subscribeAlorAlltrades(seccode: string): Observable<AlorMoexAllt
   }).pipe(shareReplay({ bufferSize: 1, refCount: true }))
 
   alltradesStreams.set(key, stream$)
+  return stream$
+}
+
+/**
+ * Live orderbook MOEX через alor-api subscriptions.
+ */
+export function subscribeAlorOrderbook(
+  seccode: string,
+  depth = 50,
+): Observable<Orderbook> {
+  const ticker = seccode.trim()
+  if (!ticker) return new Observable(() => undefined)
+  const key = `ob_${ticker}_${depth}`
+  const cached = orderbookStreams.get(key)
+  if (cached) return cached
+
+  ensureAlorMarketSubscriptionBigIntIdsPatched()
+  const stream$ = new Observable<Orderbook>((subscriber) => {
+    let cancelled = false
+    let unsubscribe: (() => void | Promise<void>) | undefined
+    void (async () => {
+      try {
+        await ensureAlorAccessToken()
+        if (cancelled) return
+        const api = getAlorApi()
+        unsubscribe = await api.subscriptions.orderBook(
+          {
+            code: ticker,
+            exchange: Exchange.MOEX,
+            format: Format.Simple,
+            depth,
+            frequency: 25,
+          } as Parameters<AlorApi['subscriptions']['orderBook']>[0],
+          (book) => {
+            if (book) subscriber.next(book as Orderbook)
+          },
+        )
+      } catch (err) {
+        if (!cancelled) subscriber.error(err)
+      }
+    })()
+    return () => {
+      cancelled = true
+      void unsubscribe?.()
+      orderbookStreams.delete(key)
+    }
+  }).pipe(shareReplay({ bufferSize: 1, refCount: true }))
+
+  orderbookStreams.set(key, stream$)
   return stream$
 }

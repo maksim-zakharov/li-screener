@@ -9,6 +9,30 @@ function parseMinstep(row: Record<string, unknown>): number | null {
 }
 
 /**
+ * Полный Security MOEX (Simple) через авторизованный Alor.
+ */
+export async function getSecurity(symbol: string): Promise<Record<string, unknown> | null> {
+  const bare = symbol.replace(/^MOEX:/i, '').trim()
+  if (!bare) {
+    return null
+  }
+  if (!getAlorRefreshToken()) {
+    return null
+  }
+  try {
+    const api = await ensureAlorAccessToken()
+    const row = (await api.instruments.getSecurityByExchangeAndSymbol({
+      symbol: bare,
+      exchange: Exchange.MOEX,
+      format: 'Simple',
+    })) as Record<string, unknown>
+    return row && typeof row === 'object' ? row : null
+  } catch {
+    return null
+  }
+}
+
+/**
  * Шаг цены (minstep) инструмента MOEX.
  * Сначала авторизованный Alor API (публичный MD без токена даёт 401 → дефолт 0.01 на графике).
  */
@@ -18,20 +42,11 @@ export async function fetchMoexSecurityMinstep(symbol: string): Promise<number |
     return null
   }
 
-  if (getAlorRefreshToken()) {
-    try {
-      const api = await ensureAlorAccessToken()
-      const row = (await api.instruments.getSecurityByExchangeAndSymbol({
-        symbol: bare,
-        exchange: Exchange.MOEX,
-        format: 'Simple',
-      })) as Record<string, unknown>
-      const step = parseMinstep(row)
-      if (step != null) {
-        return step
-      }
-    } catch {
-      // fallback на публичный MD
+  const authRow = await getSecurity(bare)
+  if (authRow) {
+    const step = parseMinstep(authRow)
+    if (step != null) {
+      return step
     }
   }
 

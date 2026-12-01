@@ -1,4 +1,3 @@
-﻿// @ts-nocheck
 import type { MoexAlgoPattern } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
 import {
   buildMoexAlgoDetectionOptions,
@@ -6,6 +5,7 @@ import {
 } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
 import { resolveTwChartThemeColors, withAlpha } from '@/ClusterChart/deps/components/tw-chart-theme';
 import { formatMarkVolume } from '@/ClusterChart/deps/components/chart-bar-marks';
+import { isServerTwapLive } from '@/ClusterChart/deps/ScalpingMoexTwaps/server-twap-live';
 import {
   clusterChartTwapPassesVolumePerMinFilter,
   resolveClusterChartTwapVolumePerMin,
@@ -17,6 +17,48 @@ export const CLUSTER_CHART_TWAP_GANTT_MAX_LANES = 10;
 
 /** Отступ бара от края дорожки, px. */
 const TWAP_GANTT_LANE_PAD_PX = 2;
+
+/** Alpha подтверждённой части (live / stopped / ниже фильтра). */
+const TWAP_CONFIRMED_ALPHA_LIVE = 0.75;
+const TWAP_CONFIRMED_ALPHA_DONE = 0.45;
+const TWAP_CONFIRMED_ALPHA_FAIL = 0.28;
+
+/** Alpha неподтверждённого следующего клипа. */
+const TWAP_UNCONFIRMED_ALPHA = 0.22;
+
+/**
+ * Конец подтверждённой части TWAP (= lastTime).
+ */
+export function resolveClusterChartTwapConfirmedEndMs(
+  pattern: Pick<MoexAlgoPattern, 'lastTime'>,
+): number {
+  return pattern.lastTime > 0 ? pattern.lastTime : 0;
+}
+
+/**
+ * Конец неподтверждённого клипа (ожидаемый следующий удар), либо 0 если нет.
+ * Только live-серия: lastTime … lastTime + intervalMs.
+ */
+export function resolveClusterChartTwapUnconfirmedEndMs(
+  pattern: Pick<MoexAlgoPattern, 'lastTime' | 'intervalMs'>,
+  nowMs: number = Date.now(),
+): number {
+  if (!(pattern.lastTime > 0) || !(pattern.intervalMs > 0)) return 0;
+  if (!isServerTwapLive(pattern, nowMs)) return 0;
+  return pattern.lastTime + pattern.intervalMs;
+}
+
+/**
+ * Правый край занятости дорожки (confirmed + optional unconfirmed clip).
+ */
+export function resolveClusterChartTwapLaneEndMs(
+  pattern: Pick<MoexAlgoPattern, 'lastTime' | 'intervalMs'>,
+  nowMs: number = Date.now(),
+): number {
+  const confirmed = resolveClusterChartTwapConfirmedEndMs(pattern);
+  const unconfirmed = resolveClusterChartTwapUnconfirmedEndMs(pattern, nowMs);
+  return Math.max(confirmed, unconfirmed);
+}
 
 /**
  * Батч-детекция TWAP по сделкам кластерного дня (как реплей FromPrints).
@@ -114,6 +156,7 @@ function packClusterChartTwapGanttLanes(
   patterns: readonly MoexAlgoPattern[],
   laneOffset: number,
   laneCap: number,
+  nowMs: number = Date.now(),
 ): Array<{ pattern: MoexAlgoPattern; lane: number }> {
   const sorted = patterns
     .slice()
@@ -123,6 +166,7 @@ function packClusterChartTwapGanttLanes(
   const out: Array<{ pattern: MoexAlgoPattern; lane: number }> = [];
   const bandCap = Math.max(0, laneCap - laneOffset);
   for (const pattern of sorted) {
+    const laneEnd = resolveClusterChartTwapLaneEndMs(pattern, nowMs);
     let local = -1;
     for (let i = 0; i < laneEnds.length; i += 1) {
       if (pattern.startTime >= laneEnds[i]!) {
@@ -133,9 +177,9 @@ function packClusterChartTwapGanttLanes(
     if (local < 0) {
       if (laneEnds.length >= bandCap) continue;
       local = laneEnds.length;
-      laneEnds.push(pattern.lastTime);
+      laneEnds.push(laneEnd);
     } else {
-      laneEnds[local] = pattern.lastTime;
+      laneEnds[local] = laneEnd;
     }
     out.push({ pattern, lane: laneOffset + local });
   }
@@ -151,6 +195,7 @@ export function assignClusterChartTwapGanttLanes(
   patterns: readonly MoexAlgoPattern[],
   maxLanes: number = CLUSTER_CHART_TWAP_GANTT_MAX_LANES,
   minVolumePerMin: number = 0,
+  nowMs: number = Date.now(),
 ): Array<{ pattern: MoexAlgoPattern; lane: number }> {
   const laneCap =
     Number.isFinite(maxLanes) && maxLanes > 0
@@ -164,7 +209,7 @@ export function assignClusterChartTwapGanttLanes(
   const volumeFilter =
     Number.isFinite(minVolumePerMin) && minVolumePerMin > 0 ? minVolumePerMin : 0;
   if (!(volumeFilter > 0)) {
-    return packClusterChartTwapGanttLanes(valid, 0, laneCap);
+    return packClusterChartTwapGanttLanes(valid, 0, laneCap, nowMs);
   }
 
   const passing: MoexAlgoPattern[] = [];
@@ -177,11 +222,11 @@ export function assignClusterChartTwapGanttLanes(
     }
   }
 
-  const passPlaced = packClusterChartTwapGanttLanes(passing, 0, laneCap);
+  const passPlaced = packClusterChartTwapGanttLanes(passing, 0, laneCap, nowMs);
   const passBand = passPlaced.length
     ? Math.max(...passPlaced.map((item) => item.lane)) + 1
     : 0;
-  const failPlaced = packClusterChartTwapGanttLanes(failing, passBand, laneCap);
+  const failPlaced = packClusterChartTwapGanttLanes(failing, passBand, laneCap, nowMs);
   return passPlaced.concat(failPlaced);
 }
 
@@ -245,6 +290,8 @@ export function drawClusterChartTwapGantt(
     minVolumePerMin?: number;
     /** Сколько дорожек вмещает панель (ресайз) */
     maxLanes?: number;
+    /** «Сейчас» для live / неподтверждённого клипа */
+    nowMs?: number;
   },
 ): void {
   const {
@@ -259,6 +306,7 @@ export function drawClusterChartTwapGantt(
     patterns,
     minVolumePerMin = 0,
     maxLanes = CLUSTER_CHART_TWAP_GANTT_MAX_LANES,
+    nowMs = Date.now(),
   } = opts;
   if (!(width > 0) || !(height > 0)) return;
 
@@ -274,7 +322,12 @@ export function drawClusterChartTwapGantt(
 
   const volumeFilter =
     Number.isFinite(minVolumePerMin) && minVolumePerMin > 0 ? minVolumePerMin : 0;
-  const placed = assignClusterChartTwapGanttLanes(patterns, maxLanes, volumeFilter);
+  const placed = assignClusterChartTwapGanttLanes(
+    patterns,
+    maxLanes,
+    volumeFilter,
+    nowMs,
+  );
   if (!placed.length) return;
   const laneCount = Math.max(1, ...placed.map((p) => p.lane + 1));
   // Слоты по вместимости панели — при ресайзе высота дорожки стабильна.
@@ -282,6 +335,8 @@ export function drawClusterChartTwapGantt(
   const laneH = height / slotCount;
 
   for (const { pattern, lane } of placed) {
+    const confirmedEndMs = resolveClusterChartTwapConfirmedEndMs(pattern);
+    const unconfirmedEndMs = resolveClusterChartTwapUnconfirmedEndMs(pattern, nowMs);
     const x0 = resolveClusterChartTimeToX({
       timeMs: pattern.startTime,
       columns,
@@ -289,19 +344,14 @@ export function drawClusterChartTwapGantt(
       colW,
       bucketMs,
     });
-    const x1 = resolveClusterChartTimeToX({
-      timeMs: pattern.lastTime,
+    const xConfirmed = resolveClusterChartTimeToX({
+      timeMs: confirmedEndMs,
       columns,
       startX,
       colW,
       bucketMs,
     });
-    if (x0 == null || x1 == null) continue;
-    const barLeft = Math.min(x0, x1);
-    const barRight = Math.max(x0, x1);
-    const clippedLeft = Math.max(left, barLeft);
-    const clippedRight = Math.min(left + width, Math.max(barRight, barLeft + 2));
-    if (!(clippedRight > clippedLeft)) continue;
+    if (x0 == null || xConfirmed == null) continue;
 
     const y = top + lane * laneH + TWAP_GANTT_LANE_PAD_PX;
     const h = Math.max(2, laneH - TWAP_GANTT_LANE_PAD_PX * 2);
@@ -311,25 +361,72 @@ export function drawClusterChartTwapGantt(
         ? theme.success
         : theme.destructive
       : theme.scaleText;
-    ctx.fillStyle = withAlpha(color, passes ? (pattern.active ? 0.75 : 0.45) : 0.28);
-    ctx.fillRect(clippedLeft, y, clippedRight - clippedLeft, h);
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1;
-    ctx.strokeRect(clippedLeft + 0.5, y + 0.5, Math.max(0, clippedRight - clippedLeft - 1), Math.max(0, h - 1));
+    const confirmedAlpha = passes
+      ? pattern.active || isServerTwapLive(pattern, nowMs)
+        ? TWAP_CONFIRMED_ALPHA_LIVE
+        : TWAP_CONFIRMED_ALPHA_DONE
+      : TWAP_CONFIRMED_ALPHA_FAIL;
 
-    const label = formatClusterChartTwapGanttLabel(pattern);
-    if (clippedRight - clippedLeft >= 48) {
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(clippedLeft + 2, y, Math.max(0, clippedRight - clippedLeft - 4), h);
-      ctx.clip();
-      ctx.fillStyle = passes ? '#ffffff' : withAlpha(theme.scaleText, 0.95);
-      ctx.font = '600 9px ui-sans-serif, system-ui, sans-serif';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'middle';
-      // Без maxWidth у fillText — иначе canvas сжимает глифы; лишнее просто обрезается clip.
-      ctx.fillText(label, clippedLeft + 4, y + h / 2);
-      ctx.restore();
+    const confBarLeft = Math.min(x0, xConfirmed);
+    const confBarRight = Math.max(x0, xConfirmed);
+    const confirmedLeft = Math.max(left, confBarLeft);
+    const confirmedRight = Math.min(left + width, Math.max(confBarRight, confBarLeft + 2));
+
+    // Неподтверждённый клип — отдельно, под confirmed (сначала), чтобы стык не перекрывал подпись.
+    if (unconfirmedEndMs > confirmedEndMs) {
+      const xUnconfirmed = resolveClusterChartTimeToX({
+        timeMs: unconfirmedEndMs,
+        columns,
+        startX,
+        colW,
+        bucketMs,
+      });
+      if (xUnconfirmed != null) {
+        const pendingLeft = Math.max(left, Math.min(xConfirmed, xUnconfirmed));
+        const pendingRight = Math.min(left + width, Math.max(xConfirmed, xUnconfirmed));
+        if (pendingRight > pendingLeft) {
+          ctx.fillStyle = withAlpha(color, TWAP_UNCONFIRMED_ALPHA);
+          ctx.fillRect(pendingLeft, y, pendingRight - pendingLeft, h);
+          ctx.strokeStyle = withAlpha(color, 0.55);
+          ctx.lineWidth = 1;
+          ctx.setLineDash([3, 2]);
+          ctx.strokeRect(
+            pendingLeft + 0.5,
+            y + 0.5,
+            Math.max(0, pendingRight - pendingLeft - 1),
+            Math.max(0, h - 1),
+          );
+          ctx.setLineDash([]);
+        }
+      }
+    }
+
+    if (confirmedRight > confirmedLeft) {
+      ctx.fillStyle = withAlpha(color, confirmedAlpha);
+      ctx.fillRect(confirmedLeft, y, confirmedRight - confirmedLeft, h);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(
+        confirmedLeft + 0.5,
+        y + 0.5,
+        Math.max(0, confirmedRight - confirmedLeft - 1),
+        Math.max(0, h - 1),
+      );
+
+      const label = formatClusterChartTwapGanttLabel(pattern);
+      if (confirmedRight - confirmedLeft >= 48) {
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(confirmedLeft + 2, y, Math.max(0, confirmedRight - confirmedLeft - 4), h);
+        ctx.clip();
+        ctx.fillStyle = passes ? '#ffffff' : withAlpha(theme.scaleText, 0.95);
+        ctx.font = '600 9px ui-sans-serif, system-ui, sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'middle';
+        // Без maxWidth у fillText — иначе canvas сжимает глифы; лишнее просто обрезается clip.
+        ctx.fillText(label, confirmedLeft + 4, y + h / 2);
+        ctx.restore();
+      }
     }
   }
 }

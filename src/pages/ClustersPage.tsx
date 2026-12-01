@@ -4,7 +4,13 @@ import { Tabs } from '@/components/ui/tabs'
 import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
 import { cn } from '@/lib/utils'
 
-const CLUSTER_TAB_SYMBOLS = ['CNYRUB_TOM', 'CNY000000TOD', 'EU-12.26', 'SI-12.26'] as const
+const CLUSTER_TAB_SYMBOLS = [
+  'CNYRUB_TOM',
+  'CNY000000TOD',
+  'CNY-12.26',
+  'EU-12.26',
+  'SI-12.26',
+] as const
 
 type ClusterTabSymbol = (typeof CLUSTER_TAB_SYMBOLS)[number]
 

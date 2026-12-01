@@ -5,17 +5,22 @@ import { Button } from '@/components/ui/button';
 import {
   CLUSTER_CHART_TF_OPTIONS,
   type ClusterChartColumn,
-} from '@/ClusterChart/cluster-chart-build';
+} from './cluster-chart-build';
 import {
   CLUSTER_CHART_PRICE_AXIS_W,
   countClusterChartPriceDecimals,
   formatClusterChartPrice,
   formatClusterChartQtyExact,
-} from '@/ClusterChart/cluster-chart-draw';
+} from './cluster-chart-draw';
 import {
   ClusterChartSettingsDialog,
   type ClusterChartSettingsValues,
-} from '@/ClusterChart/ClusterChartSettingsDialog';
+} from './ClusterChartSettingsDialog';
+import {
+  formatClusterChartPositionHudLine,
+  type ClusterChartPositionRow,
+} from './cluster-chart-position';
+import { cn } from '@/lib/utils';
 
 export interface ClusterChartHudProps {
   /** Текущий ТФ, мс */
@@ -58,6 +63,8 @@ export interface ClusterChartHudProps {
   marketIceMinVolumeFilterInput?: string;
   /** Смена фильтра «айс по рынку» */
   onMarketIceMinVolumeFilterInputChange?: (value: string) => void;
+  /** Компактная строка позиции (market-ice) */
+  positionRow?: ClusterChartPositionRow | null;
   /** Догрузка истории (компактно справа от OHLCV, не fullscreen) */
   loadingMore?: boolean;
 }
@@ -86,6 +93,7 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
   onMarketIcesEnabledChange,
   marketIceMinVolumeFilterInput = '',
   onMarketIceMinVolumeFilterInputChange,
+  positionRow = null,
   loadingMore = false,
 }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -105,6 +113,13 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
   const volume = column != null ? column.totalBuy + column.totalSell : 0;
   const change =
     column != null && column.open > 0 ? column.close - column.open : null;
+  const positionHudLine = formatClusterChartPositionHudLine(positionRow);
+  const positionToneClass =
+    positionRow != null && positionRow.qty > 0
+      ? 'text-emerald-500'
+      : positionRow != null && positionRow.qty < 0
+        ? 'text-red-500'
+        : 'text-muted-foreground';
 
   const canOpenSettings =
     onMinVolumeFilterInputChange != null ||
@@ -139,7 +154,7 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
             value={String(bucketMs)}
             disabled={disabled}
             aria-label="Таймфрейм кластеров"
-            onChange={(value) => {
+            onChange={(value: string) => {
               const next = Number(value);
               if (Number.isFinite(next) && next > 0) onBucketMsChange(next);
             }}
@@ -192,6 +207,18 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
                 Догрузка…
               </span>
             ) : null}
+          </div>
+        ) : null}
+
+        {positionHudLine ? (
+          <div
+            className={cn(
+              'pointer-events-none rounded bg-background/75 px-1.5 py-1 text-[11px] leading-tight tabular-nums backdrop-blur-[2px]',
+              positionToneClass,
+            )}
+            data-slot="cluster-chart-position-hud"
+          >
+            {positionHudLine}
           </div>
         ) : null}
       </div>
