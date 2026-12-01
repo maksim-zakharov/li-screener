@@ -126,10 +126,14 @@ const MOEX_NAMED_PERPETUAL_OI = new Set([
   'TRXUSDF',
 ])
 
-/** Чтение токена OI-сервиса. */
+/** Чтение токена OI-сервиса: localStorage → VITE_OI_SERVICE_TOKEN (сборка). */
 export function getOiServiceToken(): string | null {
-  const token = localStorage.getItem(OI_SERVICE_TOKEN_STORAGE_KEY)?.trim()
-  return token || null
+  const fromStorage = localStorage.getItem(OI_SERVICE_TOKEN_STORAGE_KEY)?.trim()
+  if (fromStorage) {
+    return fromStorage
+  }
+  const fromEnv = import.meta.env.VITE_OI_SERVICE_TOKEN?.trim()
+  return fromEnv || null
 }
 
 /** Сохранение токена OI-сервиса. */

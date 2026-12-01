@@ -96,9 +96,10 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
               onChange={(event) => setOiTokenDraft(event.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              Сохраняется в <code className="text-foreground">localStorage.oiServiceToken</code>.
-              В десктопе — запросы к apim.moex.com через Tauri; в Vite DEV — через proxy{' '}
-              <code className="text-foreground">/oi-api</code>.
+              Приоритет: <code className="text-foreground">localStorage.oiServiceToken</code>, иначе{' '}
+              <code className="text-foreground">VITE_OI_SERVICE_TOKEN</code> из{' '}
+              <code className="text-foreground">.env</code> (вшивается в Tauri-сборку). В десктопе —
+              запросы через Tauri; в Vite DEV — proxy <code className="text-foreground">/oi-api</code>.
             </p>
           </div>
         </DialogBody>

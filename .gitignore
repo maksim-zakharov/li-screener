@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 
+# Secrets (Vite вшивает VITE_* в бандл)
+.env
+.env.*.local
+!.env.example
+
 # Tauri / desktop artifacts
 src-tauri/target/
 src-tauri/gen/
