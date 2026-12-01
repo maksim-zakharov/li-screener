@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from 'react'
+import dayjs from 'dayjs'
 import {
   CandlestickSeries,
   ColorType,
   LineSeries,
   LineStyle,
+  TickMarkType,
   createChart,
   type CandlestickData,
   type IChartApi,
   type ISeriesApi,
   type LineData,
+  type Time,
   type UTCTimestamp,
 } from 'lightweight-charts'
 import {
@@ -47,11 +50,46 @@ const SERIES_COLORS = {
   fizShort: '#16a34a',
   yurLong: '#3b82f6',
   yurShort: '#1d4ed8',
-  total: '#f59e0b',
 } as const
 
 /** Интервал обновления последнего OI. */
 const OI_POLL_INTERVAL_MS = 5_000
+
+/** Unix sec → dayjs в локальной таймзоне браузера. */
+function toLocalChartTime(time: Time): dayjs.Dayjs | null {
+  if (typeof time !== 'number') {
+    return null
+  }
+  return dayjs.unix(time)
+}
+
+/** Подпись кроссхейра в локальном времени. */
+function formatOiChartCrosshairTime(time: Time): string {
+  const date = toLocalChartTime(time)
+  return date ? date.format('DD.MM.YYYY HH:mm') : ''
+}
+
+/** Подпись деления оси времени в локальном времени. */
+function formatOiChartTickMark(time: Time, tickMarkType: TickMarkType): string | null {
+  const date = toLocalChartTime(time)
+  if (!date) {
+    return null
+  }
+  switch (tickMarkType) {
+    case TickMarkType.Year:
+      return date.format('YYYY')
+    case TickMarkType.Month:
+      return date.format('MMM')
+    case TickMarkType.DayOfMonth:
+      return date.format('DD.MM')
+    case TickMarkType.Time:
+      return date.format('HH:mm')
+    case TickMarkType.TimeWithSeconds:
+      return date.format('HH:mm:ss')
+    default:
+      return date.format('DD.MM HH:mm')
+  }
+}
 
 /** Сколько дней истории свечей тянуть под ТФ. */
 function candleLookbackDays(tf: OiChartTf): number {
@@ -93,13 +131,11 @@ export function OpenInterestPage() {
     fizShort: ISeriesApi<'Line'> | null
     yurLong: ISeriesApi<'Line'> | null
     yurShort: ISeriesApi<'Line'> | null
-    total: ISeriesApi<'Line'> | null
   }>({
     fizLong: null,
     fizShort: null,
     yurLong: null,
     yurShort: null,
-    total: null,
   })
 
   useEffect(() => {
@@ -273,10 +309,16 @@ export function OpenInterestPage() {
       rightPriceScale: {
         borderColor: 'rgba(255,255,255,0.12)',
       },
+      localization: {
+        locale: 'ru-RU',
+        timeFormatter: formatOiChartCrosshairTime,
+      },
       timeScale: {
         borderColor: 'rgba(255,255,255,0.12)',
         timeVisible: true,
         secondsVisible: false,
+        tickMarkFormatter: (time: Time, tickMarkType: TickMarkType) =>
+          formatOiChartTickMark(time, tickMarkType),
       },
       crosshair: {
         vertLine: { color: 'rgba(255,255,255,0.2)' },
@@ -297,10 +339,17 @@ export function OpenInterestPage() {
       0,
     )
 
+    // Отдельная панель под каждый OI (без суммы).
+    chart.addPane()
+    chart.addPane()
+    chart.addPane()
     chart.addPane()
     const panes = chart.panes()
-    panes[0]?.setStretchFactor(0.62)
-    panes[1]?.setStretchFactor(0.38)
+    panes[0]?.setStretchFactor(0.4)
+    panes[1]?.setStretchFactor(0.15)
+    panes[2]?.setStretchFactor(0.15)
+    panes[3]?.setStretchFactor(0.15)
+    panes[4]?.setStretchFactor(0.15)
 
     const fizLong = chart.addSeries(
       LineSeries,
@@ -321,7 +370,7 @@ export function OpenInterestPage() {
         title: 'Физ Short',
         priceScaleId: 'right',
       },
-      1,
+      2,
     )
     const yurLong = chart.addSeries(
       LineSeries,
@@ -331,7 +380,7 @@ export function OpenInterestPage() {
         title: 'Юр Long',
         priceScaleId: 'right',
       },
-      1,
+      3,
     )
     const yurShort = chart.addSeries(
       LineSeries,
@@ -342,22 +391,12 @@ export function OpenInterestPage() {
         title: 'Юр Short',
         priceScaleId: 'right',
       },
-      1,
-    )
-    const total = chart.addSeries(
-      LineSeries,
-      {
-        color: SERIES_COLORS.total,
-        lineWidth: 2,
-        title: 'Сумма',
-        priceScaleId: 'right',
-      },
-      1,
+      4,
     )
 
     chartRef.current = chart
     candleSeriesRef.current = candlesSeries
-    oiSeriesRef.current = { fizLong, fizShort, yurLong, yurShort, total }
+    oiSeriesRef.current = { fizLong, fizShort, yurLong, yurShort }
 
     const resizeObserver = new ResizeObserver(() => {
       const width = host.clientWidth
@@ -376,7 +415,6 @@ export function OpenInterestPage() {
         fizShort: null,
         yurLong: null,
         yurShort: null,
-        total: null,
       }
     }
   }, [])
@@ -400,8 +438,8 @@ export function OpenInterestPage() {
   }, [candleHistoryEpoch])
 
   useEffect(() => {
-    const { fizLong, fizShort, yurLong, yurShort, total } = oiSeriesRef.current
-    if (!fizLong || !fizShort || !yurLong || !yurShort || !total) {
+    const { fizLong, fizShort, yurLong, yurShort } = oiSeriesRef.current
+    if (!fizLong || !fizShort || !yurLong || !yurShort) {
       return
     }
     const make = (pick: (row: OiHistoryPoint) => number): LineData<UTCTimestamp>[] =>
@@ -411,7 +449,6 @@ export function OpenInterestPage() {
     fizShort.setData(make((row) => row.fizShort))
     yurLong.setData(make((row) => row.yurLong))
     yurShort.setData(make((row) => row.yurShort))
-    total.setData(make((row) => row.value))
   }, [oiRows])
 
   useEffect(() => {
@@ -475,7 +512,6 @@ export function OpenInterestPage() {
             <span style={{ color: SERIES_COLORS.fizShort }}>Физ Short</span>
             <span style={{ color: SERIES_COLORS.yurLong }}>Юр Long</span>
             <span style={{ color: SERIES_COLORS.yurShort }}>Юр Short</span>
-            <span style={{ color: SERIES_COLORS.total }}>Сумма</span>
           </div>
           <div ref={chartWrapRef} className="min-h-0 flex-1" />
         </div>
