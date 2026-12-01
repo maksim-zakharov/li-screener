@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   CandlestickSeries,
   ColorType,
@@ -11,8 +11,19 @@ import {
   type LineData,
   type UTCTimestamp,
 } from 'lightweight-charts'
-import { fetchAlorCandles, type AlorCandleBar } from '@/api/alor-candles'
-import { fetchOiHistoryByTicker, getOiServiceToken, type OiHistoryPoint } from '@/api/oi-service'
+import {
+  fetchAlorCandles,
+  subscribeAlorCandles,
+  upsertAlorCandleBar,
+  type AlorCandleBar,
+} from '@/api/alor-candles'
+import {
+  fetchOiHistoryByTicker,
+  fetchOiRecentByTicker,
+  getOiServiceToken,
+  mergeOiHistoryPoints,
+  type OiHistoryPoint,
+} from '@/api/oi-service'
 import { Tabs } from '@/components/ui/tabs'
 import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
 import { cn } from '@/lib/utils'
@@ -38,6 +49,9 @@ const SERIES_COLORS = {
   yurShort: '#1d4ed8',
   total: '#f59e0b',
 } as const
+
+/** Интервал обновления последнего OI. */
+const OI_POLL_INTERVAL_MS = 5_000
 
 /** Сколько дней истории свечей тянуть под ТФ. */
 function candleLookbackDays(tf: OiChartTf): number {
@@ -68,9 +82,12 @@ export function OpenInterestPage() {
   const [loadingOi, setLoadingOi] = useState(false)
   const [loadingCandles, setLoadingCandles] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  /** Бамп только после REST-истории свечей (не на каждый WS-тик). */
+  const [candleHistoryEpoch, setCandleHistoryEpoch] = useState(0)
   const chartWrapRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<IChartApi | null>(null)
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
+  const shouldFitRef = useRef(true)
   const oiSeriesRef = useRef<{
     fizLong: ISeriesApi<'Line'> | null
     fizShort: ISeriesApi<'Line'> | null
@@ -86,13 +103,31 @@ export function OpenInterestPage() {
   })
 
   useEffect(() => {
+    shouldFitRef.current = true
+  }, [ticker, tf])
+
+  useEffect(() => {
     let cancelled = false
+    let pollTimer: number | undefined
     const token = getOiServiceToken()
     if (!token) {
       setOiRows([])
       setError('Добавьте токен OI-сервиса в Настройках')
       return
     }
+
+    const pollLatestOi = async () => {
+      try {
+        const latest = await fetchOiRecentByTicker(ticker, 2)
+        if (cancelled) {
+          return
+        }
+        setOiRows((prev) => mergeOiHistoryPoints(prev, latest))
+      } catch {
+        // Poll без шума в UI — история уже на графике.
+      }
+    }
+
     setLoadingOi(true)
     setError(null)
     void fetchOiHistoryByTicker(ticker)
@@ -101,6 +136,9 @@ export function OpenInterestPage() {
           return
         }
         setOiRows(result)
+        pollTimer = window.setInterval(() => {
+          void pollLatestOi()
+        }, OI_POLL_INTERVAL_MS)
       })
       .catch((err: unknown) => {
         if (cancelled) {
@@ -118,20 +156,67 @@ export function OpenInterestPage() {
 
     return () => {
       cancelled = true
+      if (pollTimer != null) {
+        window.clearInterval(pollTimer)
+      }
     }
   }, [ticker])
 
   useEffect(() => {
     let cancelled = false
+    let unsubscribe: (() => void) | undefined
+
+    const attachLiveCandles = async (history: AlorCandleBar[]) => {
+      const last = history[history.length - 1]
+      const fromSec =
+        last?.time ??
+        Math.floor(Date.now() / 1000) - Math.max(Number(tf) || 60, 60)
+      try {
+        const stop = await subscribeAlorCandles({
+          symbol: ticker,
+          tf,
+          from: fromSec,
+          onBar: (bar) => {
+            if (cancelled) {
+              return
+            }
+            const series = candleSeriesRef.current
+            if (series) {
+              series.update({
+                time: bar.time as UTCTimestamp,
+                open: bar.open,
+                high: bar.high,
+                low: bar.low,
+                close: bar.close,
+              })
+            }
+            setCandles((prev) => upsertAlorCandleBar(prev, bar))
+          },
+        })
+        if (cancelled) {
+          stop()
+          return
+        }
+        unsubscribe = stop
+      } catch (err: unknown) {
+        if (cancelled) {
+          return
+        }
+        const message = err instanceof Error ? err.message : String(err)
+        setError((prev) => prev ?? (message || 'Не удалось подписаться на свечи'))
+      }
+    }
+
     setLoadingCandles(true)
     const to = Math.floor(Date.now() / 1000)
     const from = to - candleLookbackDays(tf) * 24 * 60 * 60
     void fetchAlorCandles({ symbol: ticker, tf, from, to })
-      .then((result) => {
+      .then(async (result) => {
         if (cancelled) {
           return
         }
         setCandles(result)
+        setCandleHistoryEpoch((epoch) => epoch + 1)
         setError((prev) => {
           if (!prev) {
             return null
@@ -142,6 +227,7 @@ export function OpenInterestPage() {
           }
           return null
         })
+        await attachLiveCandles(result)
       })
       .catch((err: unknown) => {
         if (cancelled) {
@@ -159,6 +245,7 @@ export function OpenInterestPage() {
 
     return () => {
       cancelled = true
+      unsubscribe?.()
     }
   }, [ticker, tf])
 
@@ -294,23 +381,23 @@ export function OpenInterestPage() {
     }
   }, [])
 
-  const candleData = useMemo((): CandlestickData<UTCTimestamp>[] => {
-    return candles.map((bar) => ({
+  useEffect(() => {
+    const candleSeries = candleSeriesRef.current
+    if (!candleSeries || candleHistoryEpoch === 0) {
+      return
+    }
+    // Полный setData только после REST-истории. Live — series.update в WS-колбэке.
+    const data: CandlestickData<UTCTimestamp>[] = candles.map((bar) => ({
       time: bar.time as UTCTimestamp,
       open: bar.open,
       high: bar.high,
       low: bar.low,
       close: bar.close,
     }))
-  }, [candles])
-
-  useEffect(() => {
-    const candleSeries = candleSeriesRef.current
-    if (!candleSeries) {
-      return
-    }
-    candleSeries.setData(candleData)
-  }, [candleData])
+    candleSeries.setData(data)
+    // candles читаем только в момент смены epoch (батч с setCandles).
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- не на каждый WS-тик
+  }, [candleHistoryEpoch])
 
   useEffect(() => {
     const { fizLong, fizShort, yurLong, yurShort, total } = oiSeriesRef.current
@@ -325,8 +412,18 @@ export function OpenInterestPage() {
     yurLong.setData(make((row) => row.yurLong))
     yurShort.setData(make((row) => row.yurShort))
     total.setData(make((row) => row.value))
+  }, [oiRows])
+
+  useEffect(() => {
+    if (!shouldFitRef.current || loadingOi || loadingCandles) {
+      return
+    }
+    if (oiRows.length === 0 && candles.length === 0) {
+      return
+    }
     chartRef.current?.timeScale().fitContent()
-  }, [oiRows, candleData])
+    shouldFitRef.current = false
+  }, [loadingOi, loadingCandles, oiRows.length, candles.length, candleHistoryEpoch])
 
   const loading = loadingOi || loadingCandles
   const showEmpty = !loading && !error && oiRows.length === 0 && candles.length === 0

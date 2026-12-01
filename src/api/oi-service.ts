@@ -157,6 +157,44 @@ export async function fetchOiHistoryByTicker(symbol: string): Promise<OiHistoryP
   return buildOiHistoryFromFutoi(rows, parsed.moexSecid, parsed.sectype)
 }
 
+/**
+ * Свежий срез OI за последние `days` календарных дней МСК (для poll последнего поинта).
+ */
+export async function fetchOiRecentByTicker(
+  symbol: string,
+  days = 1,
+): Promise<OiHistoryPoint[]> {
+  const token = getOiServiceToken()
+  if (!token) {
+    throw new Error('Не задан токен OI-сервиса')
+  }
+  const lookbackDays = Math.max(1, Math.min(7, Math.floor(days)))
+  const parsed = parseAlorFuturesSymbol(symbol)
+  const rows = await fetchFutoiRowsForRecentDays(parsed.sectype, token, lookbackDays)
+  return buildOiHistoryFromFutoi(rows, parsed.moexSecid, parsed.sectype)
+}
+
+/** Сливает новые точки OI в историю (по `time`, новые перезаписывают). */
+export function mergeOiHistoryPoints(
+  prev: OiHistoryPoint[],
+  next: OiHistoryPoint[],
+): OiHistoryPoint[] {
+  if (next.length === 0) {
+    return prev
+  }
+  if (prev.length === 0) {
+    return next
+  }
+  const byTime = new Map<number, OiHistoryPoint>()
+  for (const point of prev) {
+    byTime.set(point.time, point)
+  }
+  for (const point of next) {
+    byTime.set(point.time, point)
+  }
+  return [...byTime.values()].sort((a, b) => a.time - b.time)
+}
+
 function formatMoexFuturesBase(base: string): string {
   const upper = base.trim().toUpperCase()
   if (upper.length === 2) {
@@ -217,23 +255,46 @@ function parseMoexPerpetualOiSymbol(symbol: string): ParsedFuturesSymbol | null 
 }
 
 async function fetchRecentFutoiRows(sectype: string, token: string): Promise<FutoiRow[]> {
-  const now = new Date()
-  const start = new Date(now.getTime() - OI_HISTORY_LOOKBACK_DAYS * 24 * 60 * 60 * 1000)
+  return fetchFutoiRowsForRecentDays(sectype, token, OI_HISTORY_LOOKBACK_DAYS)
+}
+
+/** FUTOI за N последних дней по календарю Europe/Moscow. */
+async function fetchFutoiRowsForRecentDays(
+  sectype: string,
+  token: string,
+  lookbackDays: number,
+): Promise<FutoiRow[]> {
   const rows: FutoiRow[] = []
   let pagesLeft = OI_MAX_PAGES
+  const dates = listMskDatesDescending(lookbackDays)
 
-  for (
-    let day = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    day >= new Date(start.getFullYear(), start.getMonth(), start.getDate()) && pagesLeft > 0;
-    day.setDate(day.getDate() - 1)
-  ) {
-    const date = formatDate(day)
+  for (const date of dates) {
+    if (pagesLeft <= 0) {
+      break
+    }
     const pageRows = await fetchFutoiRowsForDate(sectype, date, token, pagesLeft)
     rows.push(...pageRows.rows)
     pagesLeft -= pageRows.usedPages
   }
 
   return rows
+}
+
+/** YYYY-MM-DD за последние `days` дней МСК, от сегодня к прошлому. */
+function listMskDatesDescending(days: number): string[] {
+  const count = Math.max(1, days)
+  const out: string[] = []
+  const formatter = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Europe/Moscow',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  })
+  for (let i = 0; i < count; i++) {
+    const ms = Date.now() - i * 24 * 60 * 60 * 1000
+    out.push(formatter.format(new Date(ms)))
+  }
+  return out
 }
 
 /** GET JSON: в Tauri — через Rust (CORS/TLS), иначе browser fetch. */
@@ -473,9 +534,3 @@ function finiteOrZero(value: unknown): number {
   return Number.isFinite(n) ? n : 0
 }
 
-function formatDate(date: Date): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, '0')
-  const d = String(date.getDate()).padStart(2, '0')
-  return `${y}-${m}-${d}`
-}

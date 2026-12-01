@@ -1,3 +1,4 @@
+import { Exchange, Format } from 'alor-api'
 import { ensureAlorAccessToken, getAlorRefreshToken } from '@/api/alor-client'
 
 /** Свеча OHLC в формате lightweight-charts (time — unix sec). */
@@ -48,26 +49,86 @@ export async function fetchAlorCandles(params: {
 
   const toMs = params.to * 1000
   return (result.history ?? [])
-    .map((candle) => {
-      const raw = Number(candle.time)
-      const timeMs = raw < 1e12 ? raw * 1000 : raw
-      return {
-        time: Math.floor(timeMs / 1000),
-        open: Number(candle.open),
-        high: Number(candle.high),
-        low: Number(candle.low),
-        close: Number(candle.close),
-        volume: Number(candle.volume ?? 0),
-      }
-    })
-    .filter(
-      (bar) =>
-        Number.isFinite(bar.time) &&
-        bar.time * 1000 <= toMs &&
-        Number.isFinite(bar.open) &&
-        Number.isFinite(bar.high) &&
-        Number.isFinite(bar.low) &&
-        Number.isFinite(bar.close),
-    )
+    .map((candle) => mapAlorCandlePayload(candle))
+    .filter((bar): bar is AlorCandleBar => bar != null && bar.time * 1000 <= toMs)
     .sort((a, b) => a.time - b.time)
+}
+
+/**
+ * Live-подписка на свечи Alor (WS). `from` — unix sec, чтобы не лить всю историю.
+ * Возвращает unsubscribe.
+ */
+export async function subscribeAlorCandles(params: {
+  /** Тикер без биржи (SI-12.26). */
+  symbol: string
+  /** ТФ Alor. */
+  tf: AlorCandleTf
+  /** from unix sec (обычно время последней свечи истории). */
+  from: number
+  /** Колбэк на обновление/новую свечу. */
+  onBar: (bar: AlorCandleBar) => void
+}): Promise<() => void> {
+  if (!getAlorRefreshToken()) {
+    throw new Error('Не задан токен Alor в Настройках')
+  }
+  const api = await ensureAlorAccessToken()
+  return api.subscriptions.candles(
+    {
+      code: params.symbol,
+      exchange: Exchange.MOEX,
+      format: Format.Simple,
+      tf: params.tf as never,
+      from: params.from,
+    },
+    (data) => {
+      const bar = mapAlorCandlePayload(data as Record<string, unknown>)
+      if (!bar) {
+        return
+      }
+      params.onBar(bar)
+    },
+  )
+}
+
+/** Upsert свечи в массив (по `time`, только ≥ последней). */
+export function upsertAlorCandleBar(
+  prev: AlorCandleBar[],
+  bar: AlorCandleBar,
+): AlorCandleBar[] {
+  if (prev.length === 0) {
+    return [bar]
+  }
+  const last = prev[prev.length - 1]!
+  if (bar.time < last.time) {
+    return prev
+  }
+  if (bar.time === last.time) {
+    const next = prev.slice()
+    next[next.length - 1] = bar
+    return next
+  }
+  return [...prev, bar]
+}
+
+function mapAlorCandlePayload(candle: Record<string, unknown>): AlorCandleBar | null {
+  const raw = Number(candle.time)
+  const timeMs = raw < 1e12 ? raw * 1000 : raw
+  const bar: AlorCandleBar = {
+    time: Math.floor(timeMs / 1000),
+    open: Number(candle.open),
+    high: Number(candle.high),
+    low: Number(candle.low),
+    close: Number(candle.close),
+    volume: Number(candle.volume ?? 0),
+  }
+  if (
+    !(bar.time > 0) ||
+    !Number.isFinite(bar.open) ||
+    !Number.isFinite(bar.high) ||
+    !Number.isFinite(bar.low) ||
+    !Number.isFinite(bar.close)
+  ) {
+    return null
+  }
+  return bar
 }
