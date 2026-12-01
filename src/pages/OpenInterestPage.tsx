@@ -176,9 +176,19 @@ export function OpenInterestPage() {
   useEffect(() => {
     let cancelled = false
     let pollTimer: number | undefined
+
+    const clearOiPanels = () => {
+      setOiRows([])
+      const { fizLong, fizShort, yurLong, yurShort } = oiSeriesRef.current
+      fizLong?.setData([])
+      fizShort?.setData([])
+      yurLong?.setData([])
+      yurShort?.setData([])
+    }
+
     const token = getOiServiceToken()
     if (!token) {
-      setOiRows([])
+      clearOiPanels()
       setError('Добавьте токен OI-сервиса в Настройках')
       return
     }
@@ -195,6 +205,8 @@ export function OpenInterestPage() {
       }
     }
 
+    // Сразу сбрасываем панели прошлого тикера, пока грузится новый.
+    clearOiPanels()
     setLoadingOi(true)
     setError(null)
     void fetchOiHistoryByTicker(ticker)
