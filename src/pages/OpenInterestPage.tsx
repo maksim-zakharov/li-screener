@@ -3,14 +3,13 @@ import dayjs from 'dayjs'
 import {
   CandlestickSeries,
   ColorType,
-  LineSeries,
-  LineStyle,
+  HistogramSeries,
   TickMarkType,
   createChart,
   type CandlestickData,
+  type HistogramData,
   type IChartApi,
   type ISeriesApi,
-  type LineData,
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts'
@@ -53,8 +52,34 @@ const SERIES_COLORS = {
   yurShort: '#1d4ed8',
 } as const
 
+/** Цвет отрицательной дельты ОИ на гистограмме. */
+const OI_DELTA_DOWN_COLOR = '#ef4444'
+
 /** Интервал обновления последнего OI. */
 const OI_POLL_INTERVAL_MS = 5_000
+
+/**
+ * Гистограмма дельты ОИ: каждый столбик = текущее − предыдущее.
+ * Первая точка без предыдущего значения пропускается.
+ */
+function toOiDeltaHistogram(
+  rows: readonly OiHistoryPoint[],
+  pick: (row: OiHistoryPoint) => number,
+  upColor: string,
+): HistogramData<UTCTimestamp>[] {
+  const out: HistogramData<UTCTimestamp>[] = []
+  for (let i = 1; i < rows.length; i += 1) {
+    const prev = pick(rows[i - 1]!)
+    const curr = pick(rows[i]!)
+    const delta = curr - prev
+    out.push({
+      time: rows[i]!.time as UTCTimestamp,
+      value: delta,
+      color: delta >= 0 ? upColor : OI_DELTA_DOWN_COLOR,
+    })
+  }
+  return out
+}
 
 /** Unix sec → dayjs в локальной таймзоне браузера. */
 function toLocalChartTime(time: Time): dayjs.Dayjs | null {
@@ -126,7 +151,7 @@ function candleLookbackDays(tf: OiChartTf): number {
   }
 }
 
-/** Страница ОИ: свечи выбранного тикера + OI как индикаторы на нижнем pane. */
+/** Страница ОИ: свечи выбранного тикера + гистограммы дельты OI на нижних pane. */
 export function OpenInterestPage() {
   const [ticker, setTicker] = useState<OiTabTicker>('SI-12.26')
   const [tf, setTf] = useState<OiChartTf>('3600')
@@ -144,10 +169,10 @@ export function OpenInterestPage() {
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const shouldFitRef = useRef(true)
   const oiSeriesRef = useRef<{
-    fizLong: ISeriesApi<'Line'> | null
-    fizShort: ISeriesApi<'Line'> | null
-    yurLong: ISeriesApi<'Line'> | null
-    yurShort: ISeriesApi<'Line'> | null
+    fizLong: ISeriesApi<'Histogram'> | null
+    fizShort: ISeriesApi<'Histogram'> | null
+    yurLong: ISeriesApi<'Histogram'> | null
+    yurShort: ISeriesApi<'Histogram'> | null
   }>({
     fizLong: null,
     fizShort: null,
@@ -395,43 +420,41 @@ export function OpenInterestPage() {
     panes[4]?.setStretchFactor(0.15)
 
     const fizLong = chart.addSeries(
-      LineSeries,
+      HistogramSeries,
       {
         color: SERIES_COLORS.fizLong,
-        lineWidth: 2,
-        title: 'Физ Long',
+        base: 0,
+        title: 'Δ Физ Long',
         priceScaleId: 'right',
       },
       1,
     )
     const fizShort = chart.addSeries(
-      LineSeries,
+      HistogramSeries,
       {
         color: SERIES_COLORS.fizShort,
-        lineWidth: 2,
-        lineStyle: LineStyle.Dashed,
-        title: 'Физ Short',
+        base: 0,
+        title: 'Δ Физ Short',
         priceScaleId: 'right',
       },
       2,
     )
     const yurLong = chart.addSeries(
-      LineSeries,
+      HistogramSeries,
       {
         color: SERIES_COLORS.yurLong,
-        lineWidth: 2,
-        title: 'Юр Long',
+        base: 0,
+        title: 'Δ Юр Long',
         priceScaleId: 'right',
       },
       3,
     )
     const yurShort = chart.addSeries(
-      LineSeries,
+      HistogramSeries,
       {
         color: SERIES_COLORS.yurShort,
-        lineWidth: 2,
-        lineStyle: LineStyle.Dashed,
-        title: 'Юр Short',
+        base: 0,
+        title: 'Δ Юр Short',
         priceScaleId: 'right',
       },
       4,
@@ -499,13 +522,11 @@ export function OpenInterestPage() {
     if (!fizLong || !fizShort || !yurLong || !yurShort) {
       return
     }
-    const make = (pick: (row: OiHistoryPoint) => number): LineData<UTCTimestamp>[] =>
-      oiRows.map((row) => ({ time: row.time as UTCTimestamp, value: pick(row) }))
 
-    fizLong.setData(make((row) => row.fizLong))
-    fizShort.setData(make((row) => row.fizShort))
-    yurLong.setData(make((row) => row.yurLong))
-    yurShort.setData(make((row) => row.yurShort))
+    fizLong.setData(toOiDeltaHistogram(oiRows, (row) => row.fizLong, SERIES_COLORS.fizLong))
+    fizShort.setData(toOiDeltaHistogram(oiRows, (row) => row.fizShort, SERIES_COLORS.fizShort))
+    yurLong.setData(toOiDeltaHistogram(oiRows, (row) => row.yurLong, SERIES_COLORS.yurLong))
+    yurShort.setData(toOiDeltaHistogram(oiRows, (row) => row.yurShort, SERIES_COLORS.yurShort))
   }, [oiRows])
 
   useEffect(() => {
@@ -564,11 +585,12 @@ export function OpenInterestPage() {
 
         <div className="flex h-full min-h-0 flex-col gap-2">
           <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-            <span className="text-foreground/80">Свечи · OI:</span>
+            <span className="text-foreground/80">Свечи · Δ OI (к пред. точке):</span>
             <span style={{ color: SERIES_COLORS.fizLong }}>Физ Long</span>
             <span style={{ color: SERIES_COLORS.fizShort }}>Физ Short</span>
             <span style={{ color: SERIES_COLORS.yurLong }}>Юр Long</span>
             <span style={{ color: SERIES_COLORS.yurShort }}>Юр Short</span>
+            <span style={{ color: OI_DELTA_DOWN_COLOR }}>отрицательная Δ</span>
           </div>
           <div ref={chartWrapRef} className="min-h-0 flex-1" />
         </div>

@@ -44,7 +44,9 @@ export function AppHeader({ items = DEFAULT_NAV_ITEMS }: AppHeaderProps) {
   const [settingsOpen, setSettingsOpen] = useState(false)
 
   useEffect(() => {
-    document.documentElement.style.setProperty(APP_CHROME_OFFSET_VAR, APP_CHROME_OFFSET_DEFAULT)
+    // Tauri title bar добавляет `--tauri-titlebar-h` (см. TauriTitleBar).
+    const offset = `calc(${APP_CHROME_OFFSET_DEFAULT} + var(--tauri-titlebar-h, 0px))`
+    document.documentElement.style.setProperty(APP_CHROME_OFFSET_VAR, offset)
     return () => {
       document.documentElement.style.removeProperty(APP_CHROME_OFFSET_VAR)
     }

@@ -3,5 +3,17 @@
   "identifier": "default",
   "description": "Основное окно LI Screener",
   "windows": ["*"],
-  "permissions": ["core:default", "allow-fetch-moex-oi"]
+  "permissions": [
+    "core:default",
+    "core:window:default",
+    "core:window:allow-close",
+    "core:window:allow-minimize",
+    "core:window:allow-maximize",
+    "core:window:allow-unmaximize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-is-maximized",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-title",
+    "allow-fetch-moex-oi"
+  ]
 }
