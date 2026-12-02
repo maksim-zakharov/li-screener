@@ -544,8 +544,8 @@ export function OpenInterestPage() {
   const showEmpty = !loading && !error && oiRows.length === 0 && candles.length === 0
 
   return (
-    <div className="flex h-[calc(100vh-var(--app-chrome-offset,3.5rem))] min-h-0 flex-col gap-2 px-3 pt-3 pb-0">
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">
+    <div className="flex h-[calc(100vh-var(--app-chrome-offset,3.5rem))] min-h-0 flex-col gap-2 pt-3 pb-0">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3">
         <Tabs value={ticker} onValueChange={(value) => setTicker(value as OiTabTicker)}>
           <UnderlineTabsList>
             {OI_TABS.map((tab) => (
@@ -576,15 +576,15 @@ export function OpenInterestPage() {
         </div>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-hidden rounded-md border bg-card p-3">
-        {loading ? <div className="mb-2 text-sm text-muted-foreground">Загрузка…</div> : null}
-        {!loading && error ? <div className="mb-2 text-sm text-destructive">{error}</div> : null}
+      <div className="min-h-0 flex-1 overflow-hidden">
+        {loading ? <div className="mb-2 px-3 text-sm text-muted-foreground">Загрузка…</div> : null}
+        {!loading && error ? <div className="mb-2 px-3 text-sm text-destructive">{error}</div> : null}
         {showEmpty ? (
-          <div className="mb-2 text-sm text-muted-foreground">Нет данных по свечам / открытому интересу</div>
+          <div className="mb-2 px-3 text-sm text-muted-foreground">Нет данных по свечам / открытому интересу</div>
         ) : null}
 
         <div className="flex h-full min-h-0 flex-col gap-2">
-          <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
+          <div className="flex flex-wrap gap-3 px-3 text-xs text-muted-foreground">
             <span className="text-foreground/80">Свечи · Δ OI (к пред. точке):</span>
             <span style={{ color: SERIES_COLORS.fizLong }}>Физ Long</span>
             <span style={{ color: SERIES_COLORS.fizShort }}>Физ Short</span>
