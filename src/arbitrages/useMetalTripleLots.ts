@@ -1,22 +1,26 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   isEdFxTriple,
+  isUcnyFxTriple,
   resolveEdFuturesCode,
   resolveEdFxTripleLotRatios,
   resolveMetalFuturesCode,
   resolveMetalTripleKind,
   resolveMetalTripleLotRatios,
+  resolveUcnyFuturesCode,
+  resolveUcnyFxTripleLotRatios,
   type ArbPair,
 } from '@/arbitrages/arb-pairs'
 import { fetchMoexIssLast } from '@/arbitrages/moex-iss-last'
 
-/** Обновление LAST металла / ED. */
+/** Обновление LAST металла / ED / UCNY. */
 const POLL_MS = 30_000
 
 /**
  * Динамические лотности:
  * - GLD/SLV тройники — от LAST GOLD/SILV;
- * - EURRUBF/USDRUBF/ED — USDRUBF от LAST ED;
+ * - EUR/USD/ED — средняя USD-нога от LAST ED;
+ * - SI/CNY/UCNY — средняя CNY-нога от LAST UCNY;
  * - иначе исходные lotRatios пары.
  */
 export function useMetalTripleLots(
@@ -31,7 +35,7 @@ export function useMetalTripleLots(
   metalUsdPrice: number | null
   /** Тикер металла (только metal-тройник) */
   metalCode: string | null
-  /** LAST котируемого драйвера (металл или ED) */
+  /** LAST котируемого драйвера (металл / ED / UCNY) */
   quotePrice: number | null
   /** Тикер драйвера лотности */
   quoteCode: string | null
@@ -43,9 +47,15 @@ export function useMetalTripleLots(
   const metalKind = useMemo(() => resolveMetalTripleKind(codes), [codes])
   const metalCode = useMemo(() => resolveMetalFuturesCode(codes), [codes])
   const edTriple = useMemo(() => isEdFxTriple(codes), [codes])
+  const ucnyTriple = useMemo(() => isUcnyFxTriple(codes), [codes])
   const edCode = useMemo(() => (edTriple ? resolveEdFuturesCode(codes) : null), [codes, edTriple])
-  const quoteCode = metalCode ?? edCode
-  const quoteLabel = metalCode != null ? 'Металл' : edCode != null ? 'ED' : null
+  const ucnyCode = useMemo(
+    () => (ucnyTriple ? resolveUcnyFuturesCode(codes) : null),
+    [codes, ucnyTriple],
+  )
+  const quoteCode = metalCode ?? edCode ?? ucnyCode
+  const quoteLabel =
+    metalCode != null ? 'Металл' : edCode != null ? 'ED' : ucnyCode != null ? 'UCNY' : null
 
   const [quotePrice, setQuotePrice] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
@@ -100,11 +110,14 @@ export function useMetalTripleLots(
     if (edTriple) {
       return resolveEdFxTripleLotRatios(quotePrice)
     }
+    if (ucnyTriple) {
+      return resolveUcnyFxTripleLotRatios(quotePrice)
+    }
     return {
       lotRatios: pair.lotRatios,
       defaultBaseLots: pair.defaultBaseLots,
     }
-  }, [edTriple, metalKind, pair.defaultBaseLots, pair.lotRatios, quotePrice])
+  }, [edTriple, metalKind, pair.defaultBaseLots, pair.lotRatios, quotePrice, ucnyTriple])
 
   return {
     lotRatios: resolved.lotRatios,

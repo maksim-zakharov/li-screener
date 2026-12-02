@@ -124,29 +124,66 @@ function metalTriplePair(ticker: string, description: string): ArbPair {
   }
 }
 
+/** EUR-нога тройника ED (€1000): EURRUBF / EU-*. */
+function isEurFxLeg(code: string): boolean {
+  return code === 'EURRUBF' || /^EU-\d/i.test(code)
+}
+
+/** USD-нога тройника ED ($1000): USDRUBF / SI-*. */
+function isUsdFxLeg(code: string): boolean {
+  return code === 'USDRUBF' || /^SI-\d/i.test(code)
+}
+
+/** CNY-нога тройника UCNY (¥1000): CNYRUBF / CNY-*. */
+function isCnyFxLeg(code: string): boolean {
+  return code === 'CNYRUBF' || /^CNY-\d/i.test(code)
+}
+
 /** Тикер ED из ног (ED-12.26 / ED-3.27). */
 export function resolveEdFuturesCode(codes: readonly string[]): string | null {
   return codes.find((c) => /^ED-\d/i.test(c)) ?? null
 }
 
+/** Тикер UCNY из ног (UCNY-12.26). */
+export function resolveUcnyFuturesCode(codes: readonly string[]): string | null {
+  return codes.find((c) => /^UCNY-\d/i.test(c)) ?? null
+}
+
 /**
- * Тройник EURRUBF / USDRUBF / ED (порядок ног важен).
- * Как EU/SI/EURUSD в калькуляторе: USDRUBF = LAST(ED).
+ * Тройник EUR / USD / ED (порядок ног важен).
+ * Как EU/SI/EURUSD в калькуляторе: средняя USD-нога = LAST(ED).
+ * Примеры: EURRUBF/USDRUBF/ED, EURRUBF/SI/ED, EU/USDRUBF/ED.
  */
 export function isEdFxTriple(codes: readonly string[]): boolean {
   if (codes.length !== 3) {
     return false
   }
   return (
-    codes[0] === 'EURRUBF' &&
-    codes[1] === 'USDRUBF' &&
-    resolveEdFuturesCode(codes) != null
+    isEurFxLeg(codes[0]!) &&
+    isUsdFxLeg(codes[1]!) &&
+    resolveEdFuturesCode([codes[2]!]) != null
   )
 }
 
 /**
- * Лотности EURRUBF/USDRUBF/ED от LAST ED (EURUSD).
- * 1 EURRUBF (€1000) ↔ edPrice USDRUBF ($1000) ↔ 1 ED.
+ * Тройник USD / CNY / UCNY (порядок ног важен).
+ * Как SI/CNY/USDCNH: средняя CNY-нога = LAST(UCNY).
+ * Примеры: SI/CNYRUBF/UCNY, USDRUBF/CNY/UCNY.
+ */
+export function isUcnyFxTriple(codes: readonly string[]): boolean {
+  if (codes.length !== 3) {
+    return false
+  }
+  return (
+    isUsdFxLeg(codes[0]!) &&
+    isCnyFxLeg(codes[1]!) &&
+    resolveUcnyFuturesCode([codes[2]!]) != null
+  )
+}
+
+/**
+ * Лотности EUR/USD/ED от LAST ED (EURUSD).
+ * 1 EUR (€1000) ↔ edPrice USD ($1000) ↔ 1 ED.
  */
 export function resolveEdFxTripleLotRatios(
   edPrice: number | null | undefined,
@@ -155,9 +192,33 @@ export function resolveEdFxTripleLotRatios(
   return { lotRatios: [1, usdLots, 1], defaultBaseLots: 1 }
 }
 
-/** Тройник EUR/USD: USDRUBF пересчитывается от LAST ED. */
+/**
+ * Лотности USD/CNY/UCNY от LAST UCNY (USDCNY).
+ * 1 SI|USDRUBF ($1000) ↔ ucnyPrice CNY (¥1000) ↔ 1 UCNY.
+ */
+export function resolveUcnyFxTripleLotRatios(
+  ucnyPrice: number | null | undefined,
+): { lotRatios: number[]; defaultBaseLots: number } {
+  const cnyLots = ucnyPrice != null && ucnyPrice > 0 ? ucnyPrice : 0
+  return { lotRatios: [1, cnyLots, 1], defaultBaseLots: 1 }
+}
+
+/** Тройник EUR/USD: средняя нога пересчитывается от LAST ED. */
 function edFxTriplePair(ticker: string, description: string): ArbPair {
   const { lotRatios, defaultBaseLots } = resolveEdFxTripleLotRatios(null)
+  return {
+    id: ticker,
+    ticker,
+    label: ticker.replace(/\*/g, '×').replace(/\//g, ' / '),
+    description,
+    lotRatios,
+    defaultBaseLots,
+  }
+}
+
+/** Тройник SI/CNY: средняя нога пересчитывается от LAST UCNY. */
+function ucnyFxTriplePair(ticker: string, description: string): ArbPair {
+  const { lotRatios, defaultBaseLots } = resolveUcnyFxTripleLotRatios(null)
   return {
     id: ticker,
     ticker,
@@ -197,6 +258,14 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   ratioPair('EURRUBF/CNYRUBF', 'EUR / CNY · вечные', [1, 8], 1),
   edFxTriplePair('EURRUBF/USDRUBF/ED-12.26', 'EUR ₽ / USD ₽ vs ED · USDRUBF = LAST(ED)'),
   edFxTriplePair('EURRUBF/USDRUBF/ED-3.27', 'EUR ₽ / USD ₽ vs ED · H27 · USDRUBF = LAST(ED)'),
+  edFxTriplePair('EURRUBF/SI-12.26/ED-12.26', 'EUR ₽ / SI vs ED · SI = LAST(ED)'),
+  edFxTriplePair('EURRUBF/SI-3.27/ED-3.27', 'EUR ₽ / SI vs ED · H27 · SI = LAST(ED)'),
+  edFxTriplePair('EU-12.26/USDRUBF/ED-12.26', 'EU / USD ₽ vs ED · USDRUBF = LAST(ED)'),
+  edFxTriplePair('EU-3.27/USDRUBF/ED-3.27', 'EU / USD ₽ vs ED · H27 · USDRUBF = LAST(ED)'),
+  ucnyFxTriplePair('SI-12.26/CNYRUBF/UCNY-12.26', 'SI / CNY ₽ vs UCNY · CNYRUBF = LAST(UCNY)'),
+  ucnyFxTriplePair('SI-3.27/CNYRUBF/UCNY-3.27', 'SI / CNY ₽ vs UCNY · H27 · CNYRUBF = LAST(UCNY)'),
+  ucnyFxTriplePair('USDRUBF/CNY-12.26/UCNY-12.26', 'USD ₽ / CNY vs UCNY · CNY = LAST(UCNY)'),
+  ucnyFxTriplePair('USDRUBF/CNY-3.27/UCNY-3.27', 'USD ₽ / CNY vs UCNY · H27 · CNY = LAST(UCNY)'),
   calendarPair('GLDRUBF/GL-12.26', 'Золото · вечный vs квартал'),
   calendarPair('GLDRUBF/GL-3.27', 'Золото · вечный vs квартал · H27'),
   metalTriplePair('GLDRUBF*31.1/USDRUBF/GOLD-12.26', 'Золото ₽ → $/oz vs GOLD'),

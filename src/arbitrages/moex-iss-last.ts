@@ -7,6 +7,7 @@ const CACHE_TTL_MS = 30_000
 const ALOR_ROOT_TO_ISS: Record<string, string> = {
   GOLD: 'GD',
   SILV: 'SV',
+  UCNY: 'UC',
 }
 
 /** Месяц экспирации → буква FORTS. */
