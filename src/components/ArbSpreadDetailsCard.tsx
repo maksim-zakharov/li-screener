@@ -114,16 +114,17 @@ export function ArbSpreadDetailsCard({
   const stopPnl = signedLevelPnl(currentSpread, stopLevel, pointValueRub, 'stop')
 
   const ratioLabel = metalLots.lotRatios.map((r) => formatRatio(r)).join(' : ')
-  const metalPriceLabel =
-    metalLots.metalCode != null
-      ? metalLots.metalUsdPrice != null
-        ? `${metalLots.metalCode} ${metalLots.metalUsdPrice.toLocaleString('ru-RU', {
-            maximumFractionDigits: 2,
+  const quotePriceLabel =
+    metalLots.quoteCode != null
+      ? metalLots.quotePrice != null
+        ? `${metalLots.quoteCode} ${metalLots.quotePrice.toLocaleString('ru-RU', {
+            maximumFractionDigits: 4,
           })}`
         : metalLots.loading
-          ? `${metalLots.metalCode} …`
+          ? `${metalLots.quoteCode} …`
           : null
       : null
+  const quoteTitle = metalLots.quoteLabel ?? 'Котировка'
 
   return (
     <div
@@ -142,10 +143,10 @@ export function ArbSpreadDetailsCard({
             Соотношение лотов:{' '}
             <span className="tabular-nums text-foreground">{ratioLabel}</span>
           </span>
-          {metalPriceLabel ? (
+          {quotePriceLabel ? (
             <span>
-              Металл:{' '}
-              <span className="tabular-nums text-foreground">{metalPriceLabel}</span>
+              {quoteTitle}:{' '}
+              <span className="tabular-nums text-foreground">{quotePriceLabel}</span>
             </span>
           ) : null}
           <span>

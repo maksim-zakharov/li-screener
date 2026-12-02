@@ -1,4 +1,4 @@
-/** LAST фьючерса FORTS с MOEX ISS (для цены GOLD/SILV в тройниках). */
+/** LAST фьючерса FORTS с MOEX ISS (GOLD/SILV/ED в тройниках). */
 
 const MOEX_ISS_ORIGIN = 'https://iss.moex.com'
 const CACHE_TTL_MS = 30_000

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   ARB_PAIRS,
   arbPairLegCodes,
+  resolveLegLots,
   type ArbPair,
 } from '@/arbitrages/arb-pairs'
 import { formatArbNumber } from '@/arbitrages/arb-quote'
@@ -15,6 +16,7 @@ import {
   type ArbPositionLeg,
   type ArbPositionSide,
 } from '@/arbitrages/arb-positions'
+import { useMetalTripleLots } from '@/arbitrages/useMetalTripleLots'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -83,6 +85,18 @@ export function AddArbPositionDialog({
   const [stopLoss, setStopLoss] = useState('')
   const [error, setError] = useState<string | null>(null)
 
+  const selectedPair = useMemo(() => resolvePair(ticker) ?? initialPair, [initialPair, ticker])
+  const selectedCodes = useMemo(() => arbPairLegCodes(selectedPair), [selectedPair])
+  const dynamicLots = useMetalTripleLots(selectedPair, selectedCodes)
+  const effectivePair = useMemo(
+    () => ({
+      ...selectedPair,
+      lotRatios: dynamicLots.lotRatios,
+      defaultBaseLots: dynamicLots.defaultBaseLots,
+    }),
+    [dynamicLots.defaultBaseLots, dynamicLots.lotRatios, selectedPair],
+  )
+
   useEffect(() => {
     if (!open) {
       return
@@ -105,6 +119,29 @@ export function AddArbPositionDialog({
     setStopLoss('')
     setError(null)
   }, [open, defaultTicker, editingPosition])
+
+  /** Для новых позиций подставляем qty после прихода LAST ED/металла. */
+  useEffect(() => {
+    if (!open || editingPosition != null) {
+      return
+    }
+    if (dynamicLots.quoteCode == null || dynamicLots.quotePrice == null) {
+      return
+    }
+    const qtys = resolveLegLots(effectivePair, effectivePair.defaultBaseLots)
+    setLegs((prev) =>
+      prev.map((leg, index) => ({
+        ...leg,
+        qty: String(qtys[index] ?? leg.qty),
+      })),
+    )
+  }, [
+    dynamicLots.quoteCode,
+    dynamicLots.quotePrice,
+    editingPosition,
+    effectivePair,
+    open,
+  ])
 
   const onTickerChange = (nextTicker: string) => {
     setTicker(nextTicker)

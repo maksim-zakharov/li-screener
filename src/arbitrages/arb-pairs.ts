@@ -124,6 +124,50 @@ function metalTriplePair(ticker: string, description: string): ArbPair {
   }
 }
 
+/** Тикер ED из ног (ED-12.26 / ED-3.27). */
+export function resolveEdFuturesCode(codes: readonly string[]): string | null {
+  return codes.find((c) => /^ED-\d/i.test(c)) ?? null
+}
+
+/**
+ * Тройник EURRUBF / USDRUBF / ED (порядок ног важен).
+ * Как EU/SI/EURUSD в калькуляторе: USDRUBF = LAST(ED).
+ */
+export function isEdFxTriple(codes: readonly string[]): boolean {
+  if (codes.length !== 3) {
+    return false
+  }
+  return (
+    codes[0] === 'EURRUBF' &&
+    codes[1] === 'USDRUBF' &&
+    resolveEdFuturesCode(codes) != null
+  )
+}
+
+/**
+ * Лотности EURRUBF/USDRUBF/ED от LAST ED (EURUSD).
+ * 1 EURRUBF (€1000) ↔ edPrice USDRUBF ($1000) ↔ 1 ED.
+ */
+export function resolveEdFxTripleLotRatios(
+  edPrice: number | null | undefined,
+): { lotRatios: number[]; defaultBaseLots: number } {
+  const usdLots = edPrice != null && edPrice > 0 ? edPrice : 0
+  return { lotRatios: [1, usdLots, 1], defaultBaseLots: 1 }
+}
+
+/** Тройник EUR/USD: USDRUBF пересчитывается от LAST ED. */
+function edFxTriplePair(ticker: string, description: string): ArbPair {
+  const { lotRatios, defaultBaseLots } = resolveEdFxTripleLotRatios(null)
+  return {
+    id: ticker,
+    ticker,
+    label: ticker.replace(/\*/g, '×').replace(/\//g, ' / '),
+    description,
+    lotRatios,
+    defaultBaseLots,
+  }
+}
+
 /** Id списка арбитражей в UI. */
 export type ArbListId = 'forex' | 'stocks'
 
@@ -151,8 +195,8 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   ratioPair('SI-3.27/CNY-3.27', 'SI / CNY · H27', [40, 267], 40),
   ratioPair('USDRUBF/CNYRUBF', 'USD / CNY · вечные', [1, 6.6683], 1),
   ratioPair('EURRUBF/CNYRUBF', 'EUR / CNY · вечные', [1, 8], 1),
-  ratioPair('EURRUBF/USDRUBF/ED-12.26', 'EUR ₽ / USD ₽ vs ED', [1, 1, 1], 1),
-  ratioPair('EURRUBF/USDRUBF/ED-3.27', 'EUR ₽ / USD ₽ vs ED · H27', [1, 1, 1], 1),
+  edFxTriplePair('EURRUBF/USDRUBF/ED-12.26', 'EUR ₽ / USD ₽ vs ED · USDRUBF = LAST(ED)'),
+  edFxTriplePair('EURRUBF/USDRUBF/ED-3.27', 'EUR ₽ / USD ₽ vs ED · H27 · USDRUBF = LAST(ED)'),
   calendarPair('GLDRUBF/GL-12.26', 'Золото · вечный vs квартал'),
   calendarPair('GLDRUBF/GL-3.27', 'Золото · вечный vs квартал · H27'),
   metalTriplePair('GLDRUBF*31.1/USDRUBF/GOLD-12.26', 'Золото ₽ → $/oz vs GOLD'),

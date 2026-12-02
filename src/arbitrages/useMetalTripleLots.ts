@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  isEdFxTriple,
+  resolveEdFuturesCode,
+  resolveEdFxTripleLotRatios,
   resolveMetalFuturesCode,
   resolveMetalTripleKind,
   resolveMetalTripleLotRatios,
@@ -7,12 +10,14 @@ import {
 } from '@/arbitrages/arb-pairs'
 import { fetchMoexIssLast } from '@/arbitrages/moex-iss-last'
 
-/** Обновление LAST металла. */
+/** Обновление LAST металла / ED. */
 const POLL_MS = 30_000
 
 /**
- * Лотности тройника GLD/SLV от живого LAST GOLD/SILV (ISS).
- * Для не-металлических пар возвращает исходные lotRatios пары.
+ * Динамические лотности:
+ * - GLD/SLV тройники — от LAST GOLD/SILV;
+ * - EURRUBF/USDRUBF/ED — USDRUBF от LAST ED;
+ * - иначе исходные lotRatios пары.
  */
 export function useMetalTripleLots(
   pair: ArbPair,
@@ -22,21 +27,32 @@ export function useMetalTripleLots(
   lotRatios: number[]
   /** Базовый объём 1-й ноги */
   defaultBaseLots: number
-  /** LAST металла $/oz */
+  /** LAST металла $/oz (только metal-тройник) */
   metalUsdPrice: number | null
-  /** Тикер металла */
+  /** Тикер металла (только metal-тройник) */
   metalCode: string | null
+  /** LAST котируемого драйвера (металл или ED) */
+  quotePrice: number | null
+  /** Тикер драйвера лотности */
+  quoteCode: string | null
+  /** Подпись драйвера в UI */
+  quoteLabel: string | null
   /** Идёт загрузка цены */
   loading: boolean
 } {
-  const kind = useMemo(() => resolveMetalTripleKind(codes), [codes])
+  const metalKind = useMemo(() => resolveMetalTripleKind(codes), [codes])
   const metalCode = useMemo(() => resolveMetalFuturesCode(codes), [codes])
-  const [metalUsdPrice, setMetalUsdPrice] = useState<number | null>(null)
+  const edTriple = useMemo(() => isEdFxTriple(codes), [codes])
+  const edCode = useMemo(() => (edTriple ? resolveEdFuturesCode(codes) : null), [codes, edTriple])
+  const quoteCode = metalCode ?? edCode
+  const quoteLabel = metalCode != null ? 'Металл' : edCode != null ? 'ED' : null
+
+  const [quotePrice, setQuotePrice] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
-    if (!kind || !metalCode) {
-      setMetalUsdPrice(null)
+    if (!quoteCode) {
+      setQuotePrice(null)
       setLoading(false)
       return
     }
@@ -49,17 +65,17 @@ export function useMetalTripleLots(
         setLoading(true)
       }
       try {
-        const last = await fetchMoexIssLast(metalCode)
+        const last = await fetchMoexIssLast(quoteCode)
         if (cancelled) {
           return
         }
-        setMetalUsdPrice(last)
+        setQuotePrice(last)
         setLoading(false)
       } catch (err) {
         if (cancelled) {
           return
         }
-        console.warn('LAST металла ISS:', metalCode, err)
+        console.warn('LAST ISS для лотностей:', quoteCode, err)
         setLoading(false)
       }
     }
@@ -75,23 +91,29 @@ export function useMetalTripleLots(
         clearInterval(timer)
       }
     }
-  }, [kind, metalCode])
+  }, [quoteCode])
 
   const resolved = useMemo(() => {
-    if (!kind) {
-      return {
-        lotRatios: pair.lotRatios,
-        defaultBaseLots: pair.defaultBaseLots,
-      }
+    if (metalKind) {
+      return resolveMetalTripleLotRatios(metalKind, quotePrice)
     }
-    return resolveMetalTripleLotRatios(kind, metalUsdPrice)
-  }, [kind, metalUsdPrice, pair.defaultBaseLots, pair.lotRatios])
+    if (edTriple) {
+      return resolveEdFxTripleLotRatios(quotePrice)
+    }
+    return {
+      lotRatios: pair.lotRatios,
+      defaultBaseLots: pair.defaultBaseLots,
+    }
+  }, [edTriple, metalKind, pair.defaultBaseLots, pair.lotRatios, quotePrice])
 
   return {
     lotRatios: resolved.lotRatios,
     defaultBaseLots: resolved.defaultBaseLots,
-    metalUsdPrice,
-    metalCode,
-    loading: Boolean(kind) && loading && metalUsdPrice == null,
+    metalUsdPrice: metalKind ? quotePrice : null,
+    metalCode: metalKind ? metalCode : null,
+    quotePrice,
+    quoteCode,
+    quoteLabel,
+    loading: Boolean(quoteCode) && loading && quotePrice == null,
   }
 }
