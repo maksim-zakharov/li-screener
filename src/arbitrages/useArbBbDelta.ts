@@ -1,0 +1,78 @@
+import { useEffect, useMemo, useState } from 'react'
+import {
+  ARB_BB_HISTORY_REFRESH_MS,
+  fetchArbBbBands,
+} from '@/arbitrages/arb-bb-history'
+import type { ArbPair } from '@/arbitrages/arb-pairs'
+import type { ArbQuoteRow } from '@/arbitrages/arb-quote'
+import {
+  resolveBollingerDelta,
+  type BollingerBand,
+} from '@/arbitrages/bollinger'
+import { getAlorRefreshToken } from '@/api/alor-client'
+
+/** Строка BB для списка арбитражей. */
+export interface ArbBbDeltaRow {
+  /** Последняя полоса по закрытым 15m */
+  band: BollingerBand | null
+  /** Дельта к upper/lower от live last; null внутри полос */
+  delta: number | null
+}
+
+/**
+ * BB(200, 2) 15m по спреду: история раз в 15 мин, дельта — от live quotes.
+ */
+export function useArbBbDelta(
+  pairs: ArbPair[],
+  quotes: Record<string, ArbQuoteRow>,
+): Record<string, ArbBbDeltaRow> {
+  const tickersKey = useMemo(() => pairs.map((p) => p.ticker).join('|'), [pairs])
+  const [bandsByTicker, setBandsByTicker] = useState<Record<string, BollingerBand | null>>({})
+
+  useEffect(() => {
+    if (!getAlorRefreshToken() || pairs.length === 0) {
+      setBandsByTicker({})
+      return
+    }
+
+    let cancelled = false
+    let timer: ReturnType<typeof setInterval> | undefined
+
+    const load = async () => {
+      try {
+        const next = await fetchArbBbBands(pairs)
+        if (!cancelled) {
+          setBandsByTicker(next)
+        }
+      } catch (error) {
+        console.warn('BB15m refresh:', error)
+      }
+    }
+
+    void load()
+    timer = setInterval(() => {
+      void load()
+    }, ARB_BB_HISTORY_REFRESH_MS)
+
+    return () => {
+      cancelled = true
+      if (timer) {
+        clearInterval(timer)
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- пары по tickersKey
+  }, [tickersKey])
+
+  return useMemo(() => {
+    const out: Record<string, ArbBbDeltaRow> = {}
+    for (const pair of pairs) {
+      const band = bandsByTicker[pair.ticker] ?? null
+      const last = quotes[pair.ticker]?.last ?? null
+      out[pair.ticker] = {
+        band,
+        delta: resolveBollingerDelta(last, band),
+      }
+    }
+    return out
+  }, [bandsByTicker, pairs, quotes])
+}
