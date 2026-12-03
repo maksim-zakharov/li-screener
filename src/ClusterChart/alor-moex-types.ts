@@ -8,6 +8,11 @@ export interface AlorMoexAlltrade {
   side: 'buy' | 'sell'
   timestamp: number
   existing?: boolean
+  /**
+   * Открытый интерес после сделки (фьючерсы FORTS).
+   * У акций обычно `0` / отсутствует.
+   */
+  oi?: number
 }
 
 /** TWAP-паттерн с alor-server. */

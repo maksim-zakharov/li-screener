@@ -15,6 +15,11 @@ export interface ClusterChartTrade {
   quoteQty: number;
   /** Сторона тейкера */
   side: ClusterChartTradeSide;
+  /**
+   * Открытый интерес после сделки (Alor alltrades `oi`).
+   * Только фьючерсы; для дельты OI на панели.
+   */
+  oi?: number;
 }
 
 /** Строка ценовой лестницы (Y-ось кластерного графика). */

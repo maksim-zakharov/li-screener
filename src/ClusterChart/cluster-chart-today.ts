@@ -1,7 +1,7 @@
-﻿import type { AlorMoexAlltrade } from '@/ClusterChart/alor-moex-types';
-import type { ClusterChartColumn } from '@/ClusterChart/cluster-chart-build';
-import { sliceClusterChartVisibleColumns } from '@/ClusterChart/cluster-chart-draw';
-import type { ClusterChartTrade } from '@/ClusterChart/cluster-chart-types';
+import type { AlorMoexAlltrade } from '@/ClusterChart/alor-moex-types';
+import type { ClusterChartColumn } from './cluster-chart-build';
+import { sliceClusterChartVisibleColumns } from './cluster-chart-draw';
+import type { ClusterChartTrade } from './cluster-chart-types';
 
 /** Значение day в query/UI для live-режима Alor. */
 export const CLUSTER_CHART_TODAY_DAY = 'today';
@@ -15,8 +15,14 @@ export const CLUSTER_CHART_TODAY_PREFETCH_COLUMNS = 8;
  */
 export const CLUSTER_CHART_TODAY_PREFETCH_VISIBLE_RATIO = 1.25;
 
-/** Макс. длина одного REST-запроса окна (safety). */
-export const CLUSTER_CHART_TODAY_MAX_WINDOW_MS = 2 * 60 * 60_000;
+/**
+ * Потолок длины одного REST-чанка (не всего дня): пагинация newest-first.
+ * Общее окно «сегодня» — с начала дня MSK, без лимита.
+ */
+export const CLUSTER_CHART_TODAY_FETCH_CHUNK_MAX_MS = 2 * 60 * 60_000;
+
+/** @deprecated Используй CLUSTER_CHART_TODAY_FETCH_CHUNK_MAX_MS */
+export const CLUSTER_CHART_TODAY_MAX_WINDOW_MS = CLUSTER_CHART_TODAY_FETCH_CHUNK_MAX_MS;
 
 /** Базовый размер чанка REST при инкрементальной подгрузке «сегодня», ms. */
 export const CLUSTER_CHART_TODAY_FETCH_CHUNK_MS = 5 * 60_000;
@@ -34,7 +40,7 @@ export function resolveClusterChartFetchChunkMs(
   const bucket = Number.isFinite(bucketMs) && bucketMs > 0 ? bucketMs : 60_000;
   const base = Number.isFinite(fallbackMs) && fallbackMs > 0 ? fallbackMs : CLUSTER_CHART_TODAY_FETCH_CHUNK_MS;
   const byCandles = bucket * CLUSTER_CHART_TODAY_FETCH_MIN_CANDLES;
-  return Math.min(CLUSTER_CHART_TODAY_MAX_WINDOW_MS, Math.max(base, byCandles));
+  return Math.min(CLUSTER_CHART_TODAY_FETCH_CHUNK_MAX_MS, Math.max(base, byCandles));
 }
 
 /**
@@ -120,6 +126,10 @@ export function mapAlorAlltradeToClusterChartTrade(
     side,
   };
   if (id != null) out.id = id;
+  const oi = Number(trade.oi);
+  if (Number.isFinite(oi) && oi > 0) {
+    out.oi = oi;
+  }
   return out;
 }
 
@@ -174,10 +184,10 @@ export function resolveClusterChartTodayNeededWindow(options: {
   );
   const padMs = prefetch * bucketMs;
 
+  // Пустой график / первый seed: весь день MSK → now (чанки newest-first).
   if (!options.columns.length) {
-    const span = Math.min(CLUSTER_CHART_TODAY_MAX_WINDOW_MS, (visible + prefetch) * bucketMs);
     return {
-      fromMs: Math.max(dayStartMs, nowMs - span),
+      fromMs: dayStartMs,
       toMs: nowMs,
     };
   }
@@ -195,6 +205,7 @@ export function resolveClusterChartTodayNeededWindow(options: {
     nowMs;
 
   // Всегда держим слева ≥1.25 экрана; у края / overscroll — ещё запас.
+  // Без потолка по длине: догружаем до dayStart при пане влево.
   const histScroll = Math.max(0, Math.floor(options.scrollFromEnd));
   const dataCount = Math.max(1, visible - Math.max(0, -Math.floor(options.scrollFromEnd)));
   const loadedMaxScroll = Math.max(0, options.columns.length - dataCount);
@@ -203,15 +214,8 @@ export function resolveClusterChartTodayNeededWindow(options: {
   const leftPad =
     (nearLeftEdge || overscrollCols > 0 ? padMs * 1.5 : padMs) + overscrollCols * bucketMs;
 
-  let fromMs = Math.max(dayStartMs, firstVisible - leftPad);
-  let toMs = Math.min(nowMs, Math.max(lastVisible + bucketMs, nowMs));
-
-  if (toMs - fromMs > CLUSTER_CHART_TODAY_MAX_WINDOW_MS) {
-    // Сжимаем к видимому центру, чтобы не тянуть весь день одним запросом.
-    const mid = (firstVisible + lastVisible) / 2;
-    fromMs = Math.max(dayStartMs, mid - CLUSTER_CHART_TODAY_MAX_WINDOW_MS / 2);
-    toMs = Math.min(nowMs, fromMs + CLUSTER_CHART_TODAY_MAX_WINDOW_MS);
-  }
+  const fromMs = Math.max(dayStartMs, firstVisible - leftPad);
+  const toMs = Math.min(nowMs, Math.max(lastVisible + bucketMs, nowMs));
 
   return { fromMs, toMs };
 }
@@ -251,24 +255,67 @@ export function clusterChartTradeDedupeKey(trade: ClusterChartTrade): string {
 }
 
 /**
+ * Результат merge с явным списком реально добавленных сделок (для инкремента колонок).
+ */
+export interface ClusterChartTradesMergeResult {
+  /** Итоговый буфер (тот же ref, что `prev`, если ничего не добавили) */
+  trades: readonly ClusterChartTrade[];
+  /** Новые сделки в порядке incoming (уже после дедупа) */
+  added: readonly ClusterChartTrade[];
+}
+
+/**
+ * Мержит сделки (дедуп по id Alor или time+price+qty+side).
+ * Без новых — возвращает тот же `prev` (referential equality → без лишнего rebuild).
+ * Live-append: если все новые ≥ последней, не сортив весь массив.
+ */
+export function mergeClusterChartTradesDetailed(
+  prev: readonly ClusterChartTrade[],
+  incoming: readonly ClusterChartTrade[],
+): ClusterChartTradesMergeResult {
+  if (!incoming.length) {
+    return { trades: prev, added: [] };
+  }
+  if (!prev.length) {
+    const sorted = incoming.slice().sort((a, b) => a.timeMs - b.timeMs);
+    return { trades: sorted, added: sorted };
+  }
+  const seen = new Set(prev.map(clusterChartTradeDedupeKey));
+  const added: ClusterChartTrade[] = [];
+  for (const trade of incoming) {
+    const key = clusterChartTradeDedupeKey(trade);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    added.push(trade);
+  }
+  if (!added.length) {
+    return { trades: prev, added: [] };
+  }
+
+  const lastPrevMs = prev[prev.length - 1]?.timeMs ?? 0;
+  let canAppend = true;
+  for (let i = 0; i < added.length; i++) {
+    const t = added[i]!;
+    const prevMs = i === 0 ? lastPrevMs : added[i - 1]!.timeMs;
+    if (t.timeMs < prevMs) {
+      canAppend = false;
+      break;
+    }
+  }
+  if (canAppend) {
+    return { trades: prev.concat(added), added };
+  }
+  const out = prev.concat(added);
+  out.sort((a, b) => a.timeMs - b.timeMs);
+  return { trades: out, added };
+}
+
+/**
  * Мержит сделки (дедуп по id Alor или time+price+qty+side).
  */
 export function mergeClusterChartTrades(
   prev: readonly ClusterChartTrade[],
   incoming: readonly ClusterChartTrade[],
 ): ClusterChartTrade[] {
-  if (!incoming.length) return prev.slice();
-  if (!prev.length) {
-    return incoming.slice().sort((a, b) => a.timeMs - b.timeMs);
-  }
-  const seen = new Set(prev.map(clusterChartTradeDedupeKey));
-  const out = prev.slice();
-  for (const trade of incoming) {
-    const key = clusterChartTradeDedupeKey(trade);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    out.push(trade);
-  }
-  out.sort((a, b) => a.timeMs - b.timeMs);
-  return out;
+  return mergeClusterChartTradesDetailed(prev, incoming).trades as ClusterChartTrade[];
 }

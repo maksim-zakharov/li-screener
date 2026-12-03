@@ -166,14 +166,14 @@ export function collectClusterChartPositionFills(
 function resolveClusterChartSizeHitPrice(
   hit: Pick<AlorServerSizeHit, 'minPrice' | 'maxPrice'>,
 ): number {
-  const loRaw = hit.minPrice
-  const hiRaw = hit.maxPrice
-  const lo = typeof loRaw === 'number' && Number.isFinite(loRaw) ? loRaw : 0
-  const hi = typeof hiRaw === 'number' && Number.isFinite(hiRaw) ? hiRaw : 0
-  if (lo > 0 && hi > 0) return (lo + hi) / 2
-  if (hi > 0) return hi
-  if (lo > 0) return lo
-  return 0
+  const loRaw = hit.minPrice;
+  const hiRaw = hit.maxPrice;
+  const lo = typeof loRaw === 'number' && Number.isFinite(loRaw) ? loRaw : 0;
+  const hi = typeof hiRaw === 'number' && Number.isFinite(hiRaw) ? hiRaw : 0;
+  if (lo > 0 && hi > 0) return (lo + hi) / 2;
+  if (hi > 0) return hi;
+  if (lo > 0) return lo;
+  return 0;
 }
 
 /**

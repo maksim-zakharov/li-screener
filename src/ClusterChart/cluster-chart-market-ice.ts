@@ -1,4 +1,4 @@
-﻿import type { ReplayAlgoChartMarker } from '@/ClusterChart/replay-algo-types';
+import type { ReplayAlgoChartMarker } from '@/ClusterChart/replay-algo-types';
 import { withAlpha } from '@/ClusterChart/deps/components/tw-chart-theme';
 import { readCssVar } from '@/ClusterChart/deps/lib/css-color';
 import {
@@ -12,8 +12,8 @@ import {
   usesMoexTapeIceDetection,
   type MoexTapeIceLevel,
 } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-tape-ice-detection';
-import type { ClusterChartIcebergLevel } from '@/ClusterChart/use-cluster-chart-icebergs';
-import type { ClusterChartTrade } from '@/ClusterChart/cluster-chart-types';
+import type { ClusterChartIcebergLevel } from './use-cluster-chart-icebergs';
+import type { ClusterChartTrade } from './cluster-chart-types';
 
 /** Окно агрегации сделок для «айса по рынку» (как лента). */
 export const CLUSTER_CHART_MARKET_ICE_AGGREGATE_MS = SCALPING_ORDERBOOK_TRADES_AGGREGATE_MS;

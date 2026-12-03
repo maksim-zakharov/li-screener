@@ -1,4 +1,4 @@
-﻿import { normalizeClusterChartMinVolumeFilterInput } from '@/ClusterChart/cluster-chart-min-volume-filter';
+import { normalizeClusterChartMinVolumeFilterInput } from './cluster-chart-min-volume-filter';
 
 /** localStorage: карта фильтра мин. объёма айс по тикеру. */
 const BY_SYMBOL_KEY = 'cluster-chart-ice-min-volume-by-symbol';

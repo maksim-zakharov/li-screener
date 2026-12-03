@@ -1,4 +1,4 @@
-﻿import type { AlorServerSizeHit } from '@/ClusterChart/alor-moex-types';
+import type { AlorServerSizeHit } from '@/ClusterChart/alor-moex-types';
 import {
   buildEventTimeLargeTradeChartMarkers,
   type ReplayAlgoChartMarker,
@@ -26,8 +26,10 @@ import { resolveTwChartThemeColors, withAlpha } from '@/ClusterChart/deps/compon
 import { readCssVar } from '@/ClusterChart/deps/lib/css-color';
 import { stockLotSize } from '@/ClusterChart/deps/ScalpingMoexTwaps/stock-lotsizes';
 import { largeTradeColorBaseline } from '@/ClusterChart/deps/ScalpingMoexTwaps/twap-filters';
-import type { ClusterChartColumn } from '@/ClusterChart/cluster-chart-build';
-import type { ClusterChartTrade } from '@/ClusterChart/cluster-chart-types';
+import { SCALPING_PRINT_AGGREGATE_MS } from '@/ClusterChart/deps/Scalping/scalping-print-aggregate-ms';
+import type { ClusterChartColumn } from './cluster-chart-build';
+import type { ClusterChartTrade } from './cluster-chart-types';
+
 
 /** Радиус круга L/S на кластерном графике, px. */
 export const CLUSTER_CHART_LARGE_TRADE_RADIUS_PX = 8;
@@ -129,27 +131,72 @@ export function passesClusterChartLargeTradeVolume(
 
 /**
  * Крупные сделки из загруженных принтов графика (история / сегодня).
+ * Склейка как лента: бакет {@link SCALPING_PRINT_AGGREGATE_MS} × сторона, затем порог объёма.
  */
 export function buildClusterChartSizeHitsFromTrades(
   ticker: string,
   trades: readonly ClusterChartTrade[],
   minVolume: number,
+  aggregateMs: number = SCALPING_PRINT_AGGREGATE_MS,
 ): AlorServerSizeHit[] {
   if (!ticker.trim() || !trades.length) return [];
-  const out: AlorServerSizeHit[] = [];
+  const windowMs =
+    Number.isFinite(aggregateMs) && aggregateMs > 0 ? aggregateMs : SCALPING_PRINT_AGGREGATE_MS;
+  interface Bucket {
+    timeMs: number;
+    side: 'buy' | 'sell';
+    qty: number;
+    quoteQty: number;
+    minPrice: number;
+    maxPrice: number;
+    count: number;
+  }
+  const buckets = new Map<string, Bucket>();
   for (const trade of trades) {
-    if (!passesClusterChartLargeTradeVolume(trade, ticker, minVolume)) continue;
+    if (!(trade.timeMs > 0) || !(trade.qty > 0) || !(trade.price > 0)) continue;
+    if (trade.side !== 'buy' && trade.side !== 'sell') continue;
+    const bucket = Math.floor(trade.timeMs / windowMs) * windowMs;
+    const key = `${bucket}|${trade.side}`;
+    const quoteQty =
+      Number.isFinite(trade.quoteQty) && trade.quoteQty > 0
+        ? trade.quoteQty
+        : trade.qty * trade.price;
+    const existing = buckets.get(key);
+    if (!existing) {
+      buckets.set(key, {
+        timeMs: bucket,
+        side: trade.side,
+        qty: trade.qty,
+        quoteQty,
+        minPrice: trade.price,
+        maxPrice: trade.price,
+        count: 1,
+      });
+      continue;
+    }
+    existing.qty += trade.qty;
+    existing.quoteQty += quoteQty;
+    existing.count += 1;
+    if (trade.price < existing.minPrice) existing.minPrice = trade.price;
+    if (trade.price > existing.maxPrice) existing.maxPrice = trade.price;
+  }
+  const out: AlorServerSizeHit[] = [];
+  for (const cluster of buckets.values()) {
+    const avgPrice = cluster.qty > 0 ? cluster.quoteQty / cluster.qty : cluster.maxPrice;
+    if (!passesClusterChartLargeTradeVolume({ qty: cluster.qty, price: avgPrice }, ticker, minVolume)) {
+      continue;
+    }
     out.push({
       symbol: ticker,
-      timeMs: trade.timeMs,
-      side: trade.side,
-      qty: trade.qty,
-      minPrice: trade.price,
-      maxPrice: trade.price,
-      count: 1,
+      timeMs: cluster.timeMs,
+      side: cluster.side,
+      qty: cluster.qty,
+      minPrice: cluster.minPrice,
+      maxPrice: cluster.maxPrice,
+      count: cluster.count,
     });
   }
-  return out;
+  return out.sort((a, b) => a.timeMs - b.timeMs || String(a.side).localeCompare(String(b.side)));
 }
 
 /**
@@ -404,7 +451,7 @@ export function hitTestClusterChartLargeTrade(
 }
 
 /**
- * Подпись market-ice у кружка A: Всего / Прострел / Айс.
+ * Подпись market-ice у кружка A: Всего / Дисконт / Айс.
  * Шорт — над кружком, лонг — под кружком.
  */
 function drawClusterChartMarketIceCaption(
@@ -429,7 +476,7 @@ function drawClusterChartMarketIceCaption(
     { text: `Всего ${formatMarkVolume(total)}`, color: muted },
   ];
   if (sweep > 0) {
-    lines.push({ text: `– ${formatMarkVolume(sweep)} Прострел`, color: strikeColor });
+    lines.push({ text: `– ${formatMarkVolume(sweep)} Дисконт`, color: strikeColor });
   }
   if (iceFill > 0) {
     lines.push({ text: `– ${formatMarkVolume(iceFill)} Айс`, color: iceColor });
@@ -458,7 +505,7 @@ function drawClusterChartMarketIceCaption(
 
 /**
  * Рисует круги L/S/A: лонг под колонкой, шорт над колонкой.
- * У A — подпись Всего/Прострел/Айс над (шорт) или под (лонг) кружком.
+ * У A — подпись Всего/Дисконт/Айс над (шорт) или под (лонг) кружком.
  * @returns hit-targets для тултипа
  */
 export function drawClusterChartLargeTradeMarkers(

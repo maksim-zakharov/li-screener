@@ -1,7 +1,7 @@
-﻿import {
+import {
   CLUSTER_CHART_BUCKET_MS,
   normalizeClusterChartBucketMs,
-} from '@/ClusterChart/cluster-chart-build';
+} from './cluster-chart-build';
 
 /** Карта «тикер → bucketMs». */
 export type ClusterChartBucketMsBySymbol = Record<string, number>;

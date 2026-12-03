@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -10,7 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { normalizeClusterChartTwapMinVolumePerMinInput } from '@/ClusterChart/cluster-chart-twap-filter';
+import { normalizeClusterChartTwapMinVolumePerMinInput } from './cluster-chart-twap-filter';
 
 /** Значения настроек панели TWAP. */
 export interface ClusterChartTwapSettingsValues {

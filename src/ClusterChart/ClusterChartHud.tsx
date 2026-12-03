@@ -1,4 +1,4 @@
-﻿import React, { useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { ChartEmbedTfToolbar } from '@/ClusterChart/deps/components/ChartEmbedTfToolbar';
 import { Button } from '@/components/ui/button';
@@ -154,7 +154,7 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
             value={String(bucketMs)}
             disabled={disabled}
             aria-label="Таймфрейм кластеров"
-            onChange={(value: string) => {
+            onChange={(value) => {
               const next = Number(value);
               if (Number.isFinite(next) && next > 0) onBucketMsChange(next);
             }}

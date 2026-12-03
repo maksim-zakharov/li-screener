@@ -1,4 +1,4 @@
-﻿import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -214,7 +214,7 @@ export const ClusterChartSettingsDialog: React.FC<ClusterChartSettingsDialogProp
               </Label>
               <span className="text-[11px] text-muted-foreground">
                 Continuation: шорт с диапазоном → ask-айс / лонг → bid-айс (перезаряд сразу после,
-                цена айса внутри прострела)
+                цена айса внутри дисконта)
               </span>
             </div>
             <Switch

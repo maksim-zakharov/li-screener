@@ -1,3 +1,8 @@
+import {
+  isFuturesTicker,
+  isMoexCalendarSpreadTicker,
+  isMoexPerpetualForOpenInterest,
+} from './cluster-chart-tickers';
 import type { ClusterChartTrade } from './cluster-chart-types';
 
 /** Доступные ТФ столбика кластеров (подпись как у графика стакана + длительность бакета). */
@@ -95,6 +100,9 @@ export const CLUSTER_CHART_MIN_COL_WIDTH = 24;
 /** Высота панели объёма под кластерами (как Volume на графике), px. */
 export const CLUSTER_CHART_VOLUME_H = 56;
 
+/** Высота панели дельты OI (гистограмма), px. */
+export const CLUSTER_CHART_OI_H = 48;
+
 /** Высота одной дорожки Gantt TWAP, px. */
 export const CLUSTER_CHART_TWAP_LANE_H = 19;
 
@@ -148,6 +156,8 @@ export function resolveClusterChartTwapLanesFromHeight(heightPx: number): number
 export interface ClusterChartFooterStack {
   /** Высота объёма */
   volumeH: number;
+  /** Высота панели OI delta */
+  oiH: number;
   /** Высота TWAP */
   twapH: number;
   /** Высота позиции */
@@ -158,6 +168,8 @@ export interface ClusterChartFooterStack {
   footerH: number;
   /** Offset верха volume */
   volumeTopOffset: number;
+  /** Offset верха OI */
+  oiTopOffset: number;
   /** Offset верха TWAP */
   twapTopOffset: number;
   /** Offset верха позиции */
@@ -166,36 +178,96 @@ export interface ClusterChartFooterStack {
   timeTopOffset: number;
 }
 
+/** Опции стека footer кластерного графика. */
+export interface ClusterChartFooterStackOptions {
+  /**
+   * Панель ΔOI. По умолчанию true (для тестов / явного include).
+   * Для спота передавайте false — см. {@link clusterChartSymbolShowsOiPanel}.
+   */
+  showOi?: boolean;
+}
+
 /**
- * Offsets footer: volume → TWAP → time.
+ * Нужна ли панель OI для тикера: срочный / вечный фьючерс MOEX.
+ */
+export function clusterChartSymbolShowsOiPanel(symbol: string): boolean {
+  const t = symbol.trim().replace(/^MOEX:/i, '');
+  if (!t) return false;
+  return (
+    isFuturesTicker(t) ||
+    isMoexCalendarSpreadTicker(t) ||
+    isMoexPerpetualForOpenInterest(t)
+  );
+}
+
+/**
+ * Offsets footer: volume → [OI] → TWAP → time.
  * Позиция — в {@link ClusterChartPositionDock} (таймлайн + таблица), не canvas-гантт.
  */
 export function resolveClusterChartFooterStack(
   twapH: number = CLUSTER_CHART_TWAP_GANTT_H,
+  options?: ClusterChartFooterStackOptions,
 ): ClusterChartFooterStack {
   const twap =
     Number.isFinite(twapH) && twapH > 0 ? twapH : CLUSTER_CHART_TWAP_GANTT_H;
   const volumeH = CLUSTER_CHART_VOLUME_H;
+  const showOi = options?.showOi !== false;
+  const oiH = showOi ? CLUSTER_CHART_OI_H : 0;
   const positionH = 0;
   const timeH = CLUSTER_CHART_TIME_AXIS_H;
   return {
     volumeH,
+    oiH,
     twapH: twap,
     positionH,
     timeH,
-    footerH: volumeH + twap + positionH + timeH,
+    footerH: volumeH + oiH + twap + positionH + timeH,
     volumeTopOffset: 0,
-    twapTopOffset: volumeH,
-    positionTopOffset: volumeH + twap,
-    timeTopOffset: volumeH + twap + positionH,
+    oiTopOffset: volumeH,
+    twapTopOffset: volumeH + oiH,
+    positionTopOffset: volumeH + oiH + twap,
+    timeTopOffset: volumeH + oiH + twap + positionH,
   };
 }
 
 /**
- * Суммарная высота нижней зоны (объём + TWAP + время).
+ * Суммарная высота нижней зоны (объём + опционально OI + TWAP + время).
  */
-export function resolveClusterChartFooterH(twapH: number = CLUSTER_CHART_TWAP_GANTT_H): number {
-  return resolveClusterChartFooterStack(twapH).footerH;
+export function resolveClusterChartFooterH(
+  twapH: number = CLUSTER_CHART_TWAP_GANTT_H,
+  options?: ClusterChartFooterStackOptions,
+): number {
+  return resolveClusterChartFooterStack(twapH, options).footerH;
+}
+
+/**
+ * Дельта OI столбика относительно предыдущего (lastOi − prev.lastOi).
+ * null — нет данных для гистограммы.
+ */
+export function resolveClusterChartColumnOiDelta(
+  columns: readonly ClusterChartColumn[],
+  index: number,
+): number | null {
+  if (index < 1 || index >= columns.length) return null;
+  const cur = columns[index]?.lastOi;
+  const prev = columns[index - 1]?.lastOi;
+  if (!(typeof cur === 'number' && Number.isFinite(cur) && cur > 0)) return null;
+  if (!(typeof prev === 'number' && Number.isFinite(prev) && prev > 0)) return null;
+  return cur - prev;
+}
+
+/**
+ * Макс. |ΔOI| по колонкам — шкала гистограммы.
+ */
+export function resolveClusterChartMaxAbsOiDelta(columns: readonly ClusterChartColumn[]): number {
+  let maxAbs = 0;
+  for (let i = 1; i < columns.length; i += 1) {
+    const delta = resolveClusterChartColumnOiDelta(columns, i);
+    if (delta == null) continue;
+    const abs = Math.abs(delta);
+    if (abs > maxAbs) maxAbs = abs;
+  }
+  return maxAbs;
 }
 
 /** Суммарная высота нижней зоны по умолчанию, px. */
@@ -233,6 +305,11 @@ export interface ClusterChartColumn {
   high: number;
   /** Мин. цена */
   low: number;
+  /**
+   * OI последней сделки бакета с `oi > 0`.
+   * Дельта панели = lastOi − lastOi предыдущего бакета.
+   */
+  lastOi?: number;
 }
 
 /** Ширина полоски OHLC слева от ячеек, px. */
@@ -282,45 +359,150 @@ export function buildClusterChartColumns(
 
   const byBucket = new Map<number, ClusterChartColumn>();
 
-  for (const trade of trades) {
-    if (!(trade.timeMs <= untilMs)) continue;
-    if (!(Number.isFinite(trade.price) && trade.price > 0)) continue;
-    if (!(Number.isFinite(trade.qty) && trade.qty > 0)) continue;
-    const bucketStartMs = clusterChartBucketStartMs(trade.timeMs, bucketMs);
-    if (!(bucketStartMs > 0)) continue;
-    let column = byBucket.get(bucketStartMs);
-    if (!column) {
-      column = {
-        bucketStartMs,
-        cells: new Map(),
-        totalBuy: 0,
-        totalSell: 0,
-        open: trade.price,
-        close: trade.price,
-        high: trade.price,
-        low: trade.price,
-      };
-      byBucket.set(bucketStartMs, column);
-    } else {
-      column.close = trade.price;
-      if (trade.price > column.high) column.high = trade.price;
-      if (trade.price < column.low) column.low = trade.price;
-    }
-    const tickKey = Math.round(trade.price / tick);
-    let cell = column.cells.get(tickKey);
-    if (!cell) {
-      cell = { buyQty: 0, sellQty: 0 };
-      column.cells.set(tickKey, cell);
-    }
-    const qty = trade.qty;
-    if (trade.side === 'sell') {
-      cell.sellQty += qty;
-      column.totalSell += qty;
-    } else {
-      cell.buyQty += qty;
-      column.totalBuy += qty;
+  // Не сканируем древние сделки вне окна maxColumns (полный день на SI — сотни тысяч тиков).
+  let startIdx = 0;
+  if (trades.length && Number.isFinite(untilMs) && untilMs < Number.POSITIVE_INFINITY) {
+    const lastMs = Math.min(untilMs, trades[trades.length - 1]?.timeMs ?? untilMs);
+    const fromMs = lastMs - maxColumns * bucketMs;
+    startIdx = findFirstClusterChartTradeIndexAtOrAfter(trades, fromMs);
+  } else if (trades.length) {
+    const lastMs = trades[trades.length - 1]?.timeMs ?? 0;
+    if (lastMs > 0) {
+      const fromMs = lastMs - maxColumns * bucketMs;
+      startIdx = findFirstClusterChartTradeIndexAtOrAfter(trades, fromMs);
     }
   }
+
+  for (let i = startIdx; i < trades.length; i++) {
+    const trade = trades[i]!;
+    if (!(trade.timeMs <= untilMs)) continue;
+    applyTradeToClusterColumnMap(byBucket, trade, tick, bucketMs);
+  }
+
+  return [...byBucket.values()]
+    .sort((a, b) => a.bucketStartMs - b.bucketStartMs)
+    .slice(-maxColumns);
+}
+
+/**
+ * Клонирует столбик (cells + объёмы) перед мутацией в инкрементальном apply.
+ */
+function cloneClusterChartColumn(column: ClusterChartColumn): ClusterChartColumn {
+  const cells = new Map<number, { buyQty: number; sellQty: number }>();
+  for (const [key, cell] of column.cells) {
+    cells.set(key, { buyQty: cell.buyQty, sellQty: cell.sellQty });
+  }
+  const cloned: ClusterChartColumn = {
+    bucketStartMs: column.bucketStartMs,
+    cells,
+    totalBuy: column.totalBuy,
+    totalSell: column.totalSell,
+    open: column.open,
+    close: column.close,
+    high: column.high,
+    low: column.low,
+  };
+  if (column.lastOi != null) {
+    cloned.lastOi = column.lastOi;
+  }
+  return cloned;
+}
+
+/**
+ * Добавляет одну сделку в map столбиков (создаёт бакет при необходимости).
+ */
+function applyTradeToClusterColumnMap(
+  byBucket: Map<number, ClusterChartColumn>,
+  trade: ClusterChartTrade,
+  tick: number,
+  bucketMs: number,
+  cloneOnTouch?: Set<number>,
+): void {
+  if (!(Number.isFinite(trade.price) && trade.price > 0)) return;
+  if (!(Number.isFinite(trade.qty) && trade.qty > 0)) return;
+  const bucketStartMs = clusterChartBucketStartMs(trade.timeMs, bucketMs);
+  if (!(bucketStartMs > 0)) return;
+
+  let column = byBucket.get(bucketStartMs);
+  if (!column) {
+    column = {
+      bucketStartMs,
+      cells: new Map(),
+      totalBuy: 0,
+      totalSell: 0,
+      open: trade.price,
+      close: trade.price,
+      high: trade.price,
+      low: trade.price,
+    };
+    byBucket.set(bucketStartMs, column);
+    cloneOnTouch?.add(bucketStartMs);
+  } else if (cloneOnTouch && !cloneOnTouch.has(bucketStartMs)) {
+    column = cloneClusterChartColumn(column);
+    byBucket.set(bucketStartMs, column);
+    cloneOnTouch.add(bucketStartMs);
+  }
+
+  column.close = trade.price;
+  if (trade.price > column.high) column.high = trade.price;
+  if (trade.price < column.low) column.low = trade.price;
+  if (typeof trade.oi === 'number' && Number.isFinite(trade.oi) && trade.oi > 0) {
+    column.lastOi = trade.oi;
+  }
+
+  const tickKey = Math.round(trade.price / tick);
+  let cell = column.cells.get(tickKey);
+  if (!cell) {
+    cell = { buyQty: 0, sellQty: 0 };
+    column.cells.set(tickKey, cell);
+  }
+  const qty = trade.qty;
+  if (trade.side === 'sell') {
+    cell.sellQty += qty;
+    column.totalSell += qty;
+  } else {
+    cell.buyQty += qty;
+    column.totalBuy += qty;
+  }
+}
+
+/**
+ * Инкрементально дописывает сделки в уже собранные столбики (live WS).
+ * Непересечённые бакеты сохраняют прежние object-ref.
+ */
+export function applyClusterChartTradesToColumns(
+  columns: readonly ClusterChartColumn[],
+  trades: readonly ClusterChartTrade[],
+  options: {
+    /** Шаг цены */
+    tick: number;
+    /** Ширина бакета, ms */
+    bucketMs?: number;
+    /** Макс. число столбиков */
+    maxColumns?: number;
+  },
+): ClusterChartColumn[] {
+  if (!trades.length) return columns as ClusterChartColumn[];
+  const tick = options.tick;
+  if (!(Number.isFinite(tick) && tick > 0)) return columns as ClusterChartColumn[];
+  const bucketMs =
+    options.bucketMs != null && Number.isFinite(options.bucketMs) && options.bucketMs > 0
+      ? options.bucketMs
+      : CLUSTER_CHART_BUCKET_MS;
+  const maxColumns =
+    options.maxColumns != null && Number.isFinite(options.maxColumns) && options.maxColumns > 0
+      ? Math.floor(options.maxColumns)
+      : 32;
+
+  const byBucket = new Map<number, ClusterChartColumn>();
+  for (const col of columns) {
+    byBucket.set(col.bucketStartMs, col);
+  }
+  const touched = new Set<number>();
+  for (const trade of trades) {
+    applyTradeToClusterColumnMap(byBucket, trade, tick, bucketMs, touched);
+  }
+  if (!touched.size) return columns as ClusterChartColumn[];
 
   return [...byBucket.values()]
     .sort((a, b) => a.bucketStartMs - b.bucketStartMs)

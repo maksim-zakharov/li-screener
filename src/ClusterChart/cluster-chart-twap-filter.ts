@@ -1,4 +1,4 @@
-﻿import type { MoexAlgoPattern } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
+import type { MoexAlgoPattern } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
 
 /** localStorage: карта фильтров «объём в минуту» TWAP по тикеру. */
 const BY_SYMBOL_KEY = 'cluster-chart-twap-min-volume-per-min-by-symbol';

@@ -1,4 +1,4 @@
-﻿import { withAlpha } from '@/ClusterChart/deps/components/tw-chart-theme';
+import { withAlpha } from '@/ClusterChart/deps/components/tw-chart-theme';
 import { readCssVar } from '@/ClusterChart/deps/lib/css-color';
 import {
   compareScalpingOrderbookTapeClusters,
@@ -8,7 +8,7 @@ import {
   type ScalpingOrderbookTapeAnimState,
 } from '@/ClusterChart/deps/Scalping/scalping-orderbook-draw';
 import type { ScalpingOrderbookTradeCluster } from '@/ClusterChart/deps/Scalping/scalping-orderbook-types';
-import type { ClusterChartLadderRow } from '@/ClusterChart/cluster-chart-types';
+import type { ClusterChartLadderRow } from './cluster-chart-types';
 
 /** Ширина ленты принтов по умолчанию, px. */
 export const CLUSTER_CHART_TAPE_W = 140;

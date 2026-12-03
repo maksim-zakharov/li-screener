@@ -206,6 +206,8 @@ export function mapClusterChartPointerToRulerAnchor(opts: {
   scrollFromEnd: number;
   tapeW: number;
   twapH: number;
+  /** Панель ΔOI (фьючерсы) */
+  showOiPanel?: boolean;
   rowHeightPx?: number;
   centerPrice?: number | null;
   /** Зажимать в plot; иначе вне plot → null */
@@ -217,11 +219,11 @@ export function mapClusterChartPointerToRulerAnchor(opts: {
     columns,
     ladder,
     tick,
-    bucketMs: _bucketMs,
     colWidth,
     scrollFromEnd,
     tapeW,
     twapH,
+    showOiPanel = true,
     rowHeightPx,
     centerPrice,
     clampToPlot = false,
@@ -230,7 +232,7 @@ export function mapClusterChartPointerToRulerAnchor(opts: {
     return null;
   }
 
-  const footerH = resolveClusterChartFooterH(twapH);
+  const footerH = resolveClusterChartFooterH(twapH, { showOi: showOiPanel });
   const ladderHeight = Math.max(1, height - footerH);
   const { clusterW } = resolveClusterChartPaneLayout(width, tapeW);
 

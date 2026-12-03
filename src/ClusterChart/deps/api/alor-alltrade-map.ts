@@ -69,7 +69,8 @@ export function mapAlorAlltrade(raw: unknown, existing?: boolean): AlorMoexAlltr
 
   let timestamp: number;
   if (typeof tsRaw === 'number' && Number.isFinite(tsRaw) && tsRaw > 0) {
-    timestamp = tsRaw;
+    // Slim/Simple иногда отдают unix sec — поднимаем до ms.
+    timestamp = tsRaw < 1e12 ? tsRaw * 1000 : tsRaw;
   } else if (typeof timeRaw === 'string' && timeRaw) {
     const parsed = Date.parse(timeRaw);
     timestamp = Number.isFinite(parsed) ? parsed : Date.now();
@@ -84,6 +85,8 @@ export function mapAlorAlltrade(raw: unknown, existing?: boolean): AlorMoexAlltr
     trade.h === true;
 
   const id = normalizeAlorAlltradeId(trade.id);
+  const oiRaw = trade.oi;
+  const oi = typeof oiRaw === 'number' ? oiRaw : Number(oiRaw);
   const out: AlorMoexAlltrade = {
     price,
     qty,
@@ -92,6 +95,9 @@ export function mapAlorAlltrade(raw: unknown, existing?: boolean): AlorMoexAlltr
     existing: existingFlag,
   };
   if (id != null) out.id = id;
+  if (Number.isFinite(oi) && oi > 0) {
+    out.oi = oi;
+  }
   return out;
 }
 
