@@ -245,6 +245,10 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   const todaySeedReadyRef = useRef(false);
   const wsBufferRef = useRef<ClusterChartTrade[]>([]);
   const wsFlushRafRef = useRef<number | null>(null);
+  const scrollFromEndRef = useRef(scrollFromEnd);
+  const visibleColumnCountRef = useRef(visibleColumnCount);
+  scrollFromEndRef.current = scrollFromEnd;
+  visibleColumnCountRef.current = visibleColumnCount;
 
   useEffect(() => {
     setMinVolumeFilterInput(readClusterChartMinVolumeFilterForSymbol(symbol));
@@ -557,6 +561,7 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
       cancelAnimationFrame(wsFlushRafRef.current);
       wsFlushRafRef.current = null;
     }
+    setLoading(false);
     setTrades([]);
     setScrollFromEnd(0);
     setCenterPrice(null);
@@ -602,6 +607,7 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   const ensureTodayCoverage = useCallback(async () => {
     if (!symbol) return
     if (!hasAlorToken) {
+      setLoading(false)
       setError('Нет токена Alor в Настройках')
       return
     }
@@ -614,14 +620,15 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     const dayStartMs = resolveMoscowDayStartMs(nowMs);
     const needed = resolveClusterChartTodayNeededWindow({
       columns: columnsRef.current,
-      scrollFromEnd,
-      visibleColumnCount,
+      scrollFromEnd: scrollFromEndRef.current,
+      visibleColumnCount: visibleColumnCountRef.current,
       bucketMs,
       nowMs,
       dayStartMs,
     });
     const gaps = resolveClusterChartCoverageGaps(needed, coverageRef.current);
     if (!gaps.length) {
+      setLoading(false);
       if (!todaySeedReadyRef.current) {
         todaySeedReadyRef.current = true;
         if (wsBufferRef.current.length) flushWsBuffer();
@@ -687,15 +694,16 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
         void ensureTodayCoverage();
       }
     }
-  }, [symbol, hasAlorToken, scrollFromEnd, visibleColumnCount, bucketMs, flushWsBuffer])
+  }, [symbol, hasAlorToken, bucketMs, flushWsBuffer])
 
   useEffect(() => {
     resetSession()
   }, [symbol]) // eslint-disable-line react-hooks/exhaustive-deps -- сброс только при смене тикера
 
+  // scroll/visible читаются из ref внутри ensure — в deps только чтобы дернуть догрузку при пане.
   useEffect(() => {
     void ensureTodayCoverage()
-  }, [ensureTodayCoverage])
+  }, [scrollFromEnd, visibleColumnCount, ensureTodayCoverage])
 
   const bucketMsRef = useRef(bucketMs)
   bucketMsRef.current = bucketMs

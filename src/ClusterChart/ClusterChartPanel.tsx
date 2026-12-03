@@ -28,9 +28,6 @@ export const ClusterChartPanel: React.FC<ClusterChartPanelProps> = ({ symbol, cl
         </div>
       ) : null}
       <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border border-border">
-        {initialLoading || loadingMore ? (
-          <CanvasChartLoadingOverlay label={initialLoading ? 'Загрузка…' : 'Догрузка…'} />
-        ) : null}
         <ClusterChartCanvas
           className="h-full min-h-0 w-full"
           columns={session.columns}
@@ -86,7 +83,11 @@ export const ClusterChartPanel: React.FC<ClusterChartPanelProps> = ({ symbol, cl
           largeTradesAvailable={Boolean(symbol && chartTickerSupportsTwap(symbol))}
           largeTradesEnabled={session.largeTradesEnabled}
           onLargeTradesEnabledChange={session.onLargeTradesToggle}
+          loading={initialLoading}
+          loadingMore={loadingMore}
         />
+        {/* Fullscreen только пока нет колонок; фоновая догрузка — компактно в HUD. */}
+        {initialLoading ? <CanvasChartLoadingOverlay label="Загрузка…" /> : null}
       </div>
     </div>
   )
