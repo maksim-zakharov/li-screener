@@ -62,7 +62,7 @@ export function ArbitragesList({
   className,
 }: ArbitragesListProps) {
   const [query, setQuery] = useState('')
-  const [sortKey, setSortKey] = useState<SortKey>('changePercent')
+  const [sortKey, setSortKey] = useState<SortKey>('bbDelta')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const quotesFromHook = useArbQuotes(quotesProp ? [] : pairs)
   const quotes = quotesProp ?? quotesFromHook
