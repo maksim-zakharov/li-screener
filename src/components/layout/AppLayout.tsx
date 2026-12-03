@@ -1,5 +1,6 @@
 import { Outlet } from 'react-router-dom'
 import { AppHeader } from '@/components/AppHeader'
+import { cn } from '@/lib/utils'
 import { TauriTitleBar } from '@/tauri/TauriTitleBar'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 
@@ -8,7 +9,14 @@ export function AppLayout() {
   const tauriShell = isTauriShell()
 
   return (
-    <div className="flex h-svh flex-col overflow-hidden bg-background text-foreground">
+    <div
+      className={cn(
+        'flex flex-col overflow-hidden bg-background text-foreground',
+        // Web/PWA: edge-to-edge (как crypto-arbs). Иначе на iPhone h-svh короче экрана,
+        // а MobileBottomNav ещё добавляет safe-area → снизу двойной «пустой» отступ.
+        tauriShell ? 'h-svh' : 'fixed inset-0',
+      )}
+    >
       {tauriShell ? <TauriTitleBar /> : null}
       {/*
         Отдельный слой под title bar + overflow-hidden:

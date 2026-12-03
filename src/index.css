@@ -33,6 +33,7 @@ html.dark body {
 /**
  * Нижнее мобильное меню (kit `MobileBottomNav`):
  * фон карточки до Home Indicator (constant — старый iOS).
+ * Не раздуваем сверх inset: только safe-area, без доп. «воздуха».
  */
 .mobile-bottom-nav {
   background-color: var(--card);
