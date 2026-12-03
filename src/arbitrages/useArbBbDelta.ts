@@ -15,7 +15,7 @@ import { getAlorRefreshToken } from '@/api/alor-client'
 export interface ArbBbDeltaRow {
   /** Последняя полоса по закрытым 15m */
   band: BollingerBand | null
-  /** Дельта к upper/lower от live last; null внутри полос */
+  /** Дельта % к upper/lower от live last (от middle); null внутри полос */
   delta: number | null
 }
 

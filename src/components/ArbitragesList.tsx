@@ -333,7 +333,7 @@ function QuoteCells({
         {formatArbPercent(changePercent, 2)}
       </span>
       <span className={cn('text-right tabular-nums', bbClass)} title={bbTitle}>
-        {formatArbNumber(bbDelta, 3)}
+        {formatArbPercent(bbDelta, 2)}
       </span>
     </>
   )

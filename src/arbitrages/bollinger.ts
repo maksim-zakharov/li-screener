@@ -66,7 +66,10 @@ export function computeLatestBollingerBand(
 }
 
 /**
- * Дельта к полосе: выше upper → last−upper; ниже lower → last−lower; внутри → null.
+ * Дельта к полосе в % от middle:
+ * выше upper → (last−upper)/middle·100;
+ * ниже lower → (last−lower)/middle·100;
+ * внутри → null.
  */
 export function resolveBollingerDelta(
   last: number | null | undefined,
@@ -75,11 +78,14 @@ export function resolveBollingerDelta(
   if (last == null || !Number.isFinite(last) || band == null) {
     return null
   }
+  if (!(band.middle > 0) || !Number.isFinite(band.middle)) {
+    return null
+  }
   if (last > band.upper) {
-    return last - band.upper
+    return ((last - band.upper) / band.middle) * 100
   }
   if (last < band.lower) {
-    return last - band.lower
+    return ((last - band.lower) / band.middle) * 100
   }
   return null
 }
