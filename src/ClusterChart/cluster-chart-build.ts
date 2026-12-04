@@ -97,11 +97,45 @@ export const CLUSTER_CHART_MIN_COLUMNS = 1;
 /** Мин. ширина столбика при растягивании по секции, px. */
 export const CLUSTER_CHART_MIN_COL_WIDTH = 24;
 
-/** Высота панели объёма под кластерами (как Volume на графике), px. */
+/** Высота панели объёма под кластерами по умолчанию, px. */
 export const CLUSTER_CHART_VOLUME_H = 56;
 
-/** Высота панели дельты OI (гистограмма), px. */
+/** Мин. высота панели объёма (ресайз), px. */
+export const CLUSTER_CHART_VOLUME_H_MIN = 24;
+
+/** Макс. высота панели объёма (ресайз), px. */
+export const CLUSTER_CHART_VOLUME_H_MAX = 200;
+
+/** Высота панели дельты OI по умолчанию, px. */
 export const CLUSTER_CHART_OI_H = 48;
+
+/** Мин. высота панели OI (ресайз), px. */
+export const CLUSTER_CHART_OI_H_MIN = 24;
+
+/** Макс. высота панели OI (ресайз), px. */
+export const CLUSTER_CHART_OI_H_MAX = 200;
+
+/**
+ * Клампает высоту панели объёма.
+ */
+export function clampClusterChartVolumeH(heightPx: number): number {
+  if (!Number.isFinite(heightPx)) return CLUSTER_CHART_VOLUME_H;
+  return Math.min(
+    CLUSTER_CHART_VOLUME_H_MAX,
+    Math.max(CLUSTER_CHART_VOLUME_H_MIN, Math.round(heightPx)),
+  );
+}
+
+/**
+ * Клампает высоту панели OI.
+ */
+export function clampClusterChartOiH(heightPx: number): number {
+  if (!Number.isFinite(heightPx)) return CLUSTER_CHART_OI_H;
+  return Math.min(
+    CLUSTER_CHART_OI_H_MAX,
+    Math.max(CLUSTER_CHART_OI_H_MIN, Math.round(heightPx)),
+  );
+}
 
 /** Высота одной дорожки Gantt TWAP, px. */
 export const CLUSTER_CHART_TWAP_LANE_H = 19;
@@ -185,6 +219,10 @@ export interface ClusterChartFooterStackOptions {
    * Для спота передавайте false — см. {@link clusterChartSymbolShowsOiPanel}.
    */
   showOi?: boolean;
+  /** Высота панели объёма, px (ресайз). */
+  volumeH?: number;
+  /** Высота панели OI, px (ресайз; игнор при showOi=false). */
+  oiH?: number;
 }
 
 /**
@@ -210,9 +248,13 @@ export function resolveClusterChartFooterStack(
 ): ClusterChartFooterStack {
   const twap =
     Number.isFinite(twapH) && twapH > 0 ? twapH : CLUSTER_CHART_TWAP_GANTT_H;
-  const volumeH = CLUSTER_CHART_VOLUME_H;
+  const volumeH = clampClusterChartVolumeH(
+    options?.volumeH != null ? options.volumeH : CLUSTER_CHART_VOLUME_H,
+  );
   const showOi = options?.showOi !== false;
-  const oiH = showOi ? CLUSTER_CHART_OI_H : 0;
+  const oiH = showOi
+    ? clampClusterChartOiH(options?.oiH != null ? options.oiH : CLUSTER_CHART_OI_H)
+    : 0;
   const positionH = 0;
   const timeH = CLUSTER_CHART_TIME_AXIS_H;
   return {
@@ -268,6 +310,40 @@ export function resolveClusterChartMaxAbsOiDelta(columns: readonly ClusterChartC
     if (abs > maxAbs) maxAbs = abs;
   }
   return maxAbs;
+}
+
+/** Значения для лейблов панелей Vol / OI Δ (текущая или hover-колонка). */
+export interface ClusterChartPanelFocusValues {
+  /** Суммарный объём колонки */
+  volume: number;
+  /** ΔOI; null — нет данных */
+  oiDelta: number | null;
+  /** close ≥ open */
+  bull: boolean;
+}
+
+/**
+ * Объём и ΔOI для панели: hover-бакет или последняя колонка.
+ */
+export function resolveClusterChartPanelFocusValues(
+  columns: readonly ClusterChartColumn[],
+  hoverBucketMs?: number | null,
+): ClusterChartPanelFocusValues {
+  if (!columns.length) {
+    return { volume: 0, oiDelta: null, bull: true };
+  }
+  let idx = columns.length - 1;
+  if (hoverBucketMs != null && Number.isFinite(hoverBucketMs)) {
+    const found = columns.findIndex((col) => col.bucketStartMs === hoverBucketMs);
+    if (found >= 0) idx = found;
+  }
+  const col = columns[idx];
+  if (!col) return { volume: 0, oiDelta: null, bull: true };
+  return {
+    volume: Math.floor(col.totalBuy + col.totalSell),
+    oiDelta: resolveClusterChartColumnOiDelta(columns, idx),
+    bull: col.close >= col.open,
+  };
 }
 
 /** Суммарная высота нижней зоны по умолчанию, px. */

@@ -11,8 +11,10 @@ import {
   resolveClusterChartColumnOiDelta,
   resolveClusterChartFooterStack,
   resolveClusterChartMaxAbsOiDelta,
+  resolveClusterChartPanelFocusValues,
   resolveClusterChartTwapLanesFromHeight,
   type ClusterChartColumn,
+  type ClusterChartPanelFocusValues,
 } from './cluster-chart-build';
 import type { ClusterChartLadderRow } from './cluster-chart-types';
 import {
@@ -559,6 +561,17 @@ export function formatClusterChartQtyByMode(
 }
 
 /**
+ * Знаковое compact-число для лейбла ΔOI (+1.2K / −850 / 0).
+ */
+export function formatClusterChartSignedQty(value: number): string {
+  if (!Number.isFinite(value)) return '';
+  if (value === 0) return '0';
+  const body =
+    formatClusterChartQty(Math.abs(value)) || String(Math.floor(Math.abs(value)));
+  return value > 0 ? `+${body}` : `−${body}`;
+}
+
+/**
  * Группирует целую часть тонким пробелом (как TradingView: 83 256).
  */
 export function formatClusterChartPriceGroupedInteger(intPart: string): string {
@@ -826,6 +839,12 @@ function drawClusterChartVolumeAndTime(
     positionSegments?: readonly ClusterChartPositionSegment[];
     /** Панель ΔOI (фьючерсы) */
     showOiPanel?: boolean;
+    /** Высота панели Vol, px (ресайз) */
+    volumePanelH?: number;
+    /** Высота панели OI, px (ресайз) */
+    oiPanelH?: number;
+    /** Значения лейблов Vol / OI (hover или последняя колонка) */
+    panelFocus?: ClusterChartPanelFocusValues | null;
   },
 ): number {
   const {
@@ -844,10 +863,17 @@ function drawClusterChartVolumeAndTime(
     twapMinVolumePerMin = 0,
     twapH: twapHOpt = CLUSTER_CHART_TWAP_GANTT_H,
     showOiPanel = true,
+    volumePanelH,
+    oiPanelH,
+    panelFocus = null,
   } = opts;
   const volumeFilter =
     Number.isFinite(minVolumeFilter) && minVolumeFilter > 0 ? minVolumeFilter : 0;
-  const stack = resolveClusterChartFooterStack(twapHOpt, { showOi: showOiPanel });
+  const stack = resolveClusterChartFooterStack(twapHOpt, {
+    showOi: showOiPanel,
+    volumeH: volumePanelH,
+    oiH: oiPanelH,
+  });
   const { volumeH, oiH, twapH, timeH } = stack;
   const twapMaxLanes = resolveClusterChartTwapLanesFromHeight(twapH);
   const volumeTop = ladderHeight + stack.volumeTopOffset;
@@ -857,10 +883,19 @@ function drawClusterChartVolumeAndTime(
   const tlLeft = Number.isFinite(timelineLeft) ? timelineLeft : left;
   const tlWidth =
     Number.isFinite(timelineWidth) && timelineWidth > 0 ? timelineWidth : width;
+  const focus = panelFocus ?? resolveClusterChartPanelFocusValues(columns);
 
   // Фон volume/twap/pos не заливаем — виден общий фон кадра; таймлайн — на всю ширину панели.
   ctx.fillStyle = theme.bg;
   ctx.fillRect(tlLeft, timeTop, tlWidth, timeH);
+
+  // Разделитель кластеры / Vol — отдельная панель, как у OI.
+  ctx.strokeStyle = theme.grid;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(tlLeft, volumeTop + 0.5);
+  ctx.lineTo(tlLeft + tlWidth, volumeTop + 0.5);
+  ctx.stroke();
 
   const maxVol = resolveClusterChartMaxVolume(columns);
 
@@ -883,12 +918,32 @@ function drawClusterChartVolumeAndTime(
     ctx.fillRect(x, yVolTop, barW, vh);
   }
 
+  const panelFont = '12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+  ctx.font = panelFont;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  const volTitle = 'Vol';
+  const volValue =
+    formatClusterChartQty(focus.volume) ||
+    (focus.volume > 0 ? String(Math.floor(focus.volume)) : '0');
+  ctx.fillStyle = withAlpha(theme.muted, 0.9);
+  ctx.fillText(volTitle, tlLeft + 2, volumeTop + 2);
+  const volTitleW = ctx.measureText(`${volTitle} `).width;
+  ctx.fillStyle = withAlpha(focus.bull ? theme.bid : theme.ask, 0.95);
+  ctx.fillText(volValue, tlLeft + 2 + volTitleW, volumeTop + 2);
+
   if (oiH > 0) {
     // Панель ΔOI: гистограмма от нулевой линии (рост вверх / падение вниз).
     const maxAbsOi = resolveClusterChartMaxAbsOiDelta(columns);
     const oiZeroY = oiTop + oiH / 2;
-    ctx.strokeStyle = withAlpha(theme.grid, 0.85);
+    // Разделитель Vol / OI.
+    ctx.strokeStyle = theme.grid;
     ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(tlLeft, oiTop + 0.5);
+    ctx.lineTo(tlLeft + tlWidth, oiTop + 0.5);
+    ctx.stroke();
+    ctx.strokeStyle = withAlpha(theme.grid, 0.85);
     ctx.beginPath();
     ctx.moveTo(tlLeft, oiZeroY + 0.5);
     ctx.lineTo(tlLeft + tlWidth, oiZeroY + 0.5);
@@ -909,20 +964,32 @@ function drawClusterChartVolumeAndTime(
         }
       }
     }
-    ctx.fillStyle = withAlpha(theme.muted, 0.9);
-    ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+    ctx.font = panelFont;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    ctx.fillText('OI Δ', tlLeft + 2, oiTop + 2);
-
-    // Разделитель volume / OI.
-    ctx.strokeStyle = theme.grid;
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(tlLeft, oiTop + 0.5);
-    ctx.lineTo(tlLeft + tlWidth, oiTop + 0.5);
-    ctx.stroke();
+    const oiTitle = 'OI Δ';
+    ctx.fillStyle = withAlpha(theme.muted, 0.9);
+    ctx.fillText(oiTitle, tlLeft + 2, oiTop + 2);
+    if (focus.oiDelta != null) {
+      const oiValue = formatClusterChartSignedQty(focus.oiDelta);
+      if (oiValue) {
+        const oiTitleW = ctx.measureText(`${oiTitle} `).width;
+        ctx.fillStyle = withAlpha(
+          focus.oiDelta >= 0 ? theme.bid : theme.ask,
+          0.95,
+        );
+        ctx.fillText(oiValue, tlLeft + 2 + oiTitleW, oiTop + 2);
+      }
+    }
   }
+
+  // Разделитель Vol|OI / TWAP.
+  ctx.strokeStyle = theme.grid;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(tlLeft, twapTop + 0.5);
+  ctx.lineTo(tlLeft + tlWidth, twapTop + 0.5);
+  ctx.stroke();
 
   drawClusterChartTwapGantt(ctx, {
     left: tlLeft,
@@ -1039,6 +1106,12 @@ export function drawClusterColumns(
     icebergHitsOut?: ClusterChartIcebergPaintHit[];
     /** Панель ΔOI (фьючерсы) */
     showOiPanel?: boolean;
+    /** Высота панели Vol, px (ресайз) */
+    volumePanelH?: number;
+    /** Высота панели OI, px (ресайз) */
+    oiPanelH?: number;
+    /** Значения лейблов Vol / OI (hover или последняя колонка) */
+    panelFocus?: ClusterChartPanelFocusValues | null;
   },
 ): number {
   const {
@@ -1066,6 +1139,9 @@ export function drawClusterColumns(
     hoveredIcebergEpisodeKey = null,
     icebergHitsOut,
     showOiPanel = true,
+    volumePanelH,
+    oiPanelH,
+    panelFocus = null,
   } = opts;
   if (icebergHitsOut) icebergHitsOut.length = 0;
   const volumeFilter =
@@ -1405,6 +1481,9 @@ export function drawClusterColumns(
       twapH,
       positionSegments,
       showOiPanel,
+      volumePanelH,
+      oiPanelH,
+      panelFocus,
     });
   }
   return resolveClusterChartMaxVolume(visible);
@@ -1430,6 +1509,10 @@ export function drawClusterChartPriceAxis(
     twapH?: number;
     /** Панель ΔOI (фьючерсы) */
     showOiPanel?: boolean;
+    /** Высота панели Vol, px (ресайз) */
+    volumePanelH?: number;
+    /** Высота панели OI, px (ресайз) */
+    oiPanelH?: number;
   },
 ): void {
   const {
@@ -1443,9 +1526,15 @@ export function drawClusterChartPriceAxis(
     centerPrice,
     twapH: twapHOpt = CLUSTER_CHART_TWAP_GANTT_H,
     showOiPanel = true,
+    volumePanelH,
+    oiPanelH,
   } = opts;
   if (!(width > 0) || !ladder.length) return;
-  const stack = resolveClusterChartFooterStack(twapHOpt, { showOi: showOiPanel });
+  const stack = resolveClusterChartFooterStack(twapHOpt, {
+    showOi: showOiPanel,
+    volumeH: volumePanelH,
+    oiH: oiPanelH,
+  });
   const { twapH, timeH, footerH } = stack;
   const rowLayout = resolveClusterChartRowLayout(
     ladderHeight,
@@ -1485,12 +1574,18 @@ export function drawClusterChartPriceAxis(
     );
   }
 
-  // Подписи TWAP / Live; шкалу Vol не рисуем. Pos — в доке под графиком.
+  // Подписи Vol / OI / TWAP / Live на оси. Pos — в доке под графиком.
   const volumeTop = ladderHeight;
   ctx.font = CLUSTER_CHART_PRICE_AXIS_FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = CLUSTER_CHART_PRICE_AXIS_TEXT;
+  if (stack.volumeH > 0) {
+    ctx.fillText('Vol', labelX, volumeTop + stack.volumeTopOffset + stack.volumeH / 2, labelMaxW);
+  }
+  if (stack.oiH > 0) {
+    ctx.fillText('OI Δ', labelX, volumeTop + stack.oiTopOffset + stack.oiH / 2, labelMaxW);
+  }
   ctx.fillText('TWAP', labelX, volumeTop + stack.twapTopOffset + twapH / 2, labelMaxW);
   // Live — кликабельно (см. hitTestClusterChartLiveLabel).
   ctx.fillStyle = theme.bid;
@@ -1513,10 +1608,27 @@ export function hitTestClusterChartLiveLabel(opts: {
   twapH?: number;
   /** Панель ΔOI (фьючерсы) */
   showOiPanel?: boolean;
+  /** Высота панели Vol, px */
+  volumePanelH?: number;
+  /** Высота панели OI, px */
+  oiPanelH?: number;
 }): boolean {
-  const { x, y, cssWidth, cssHeight, twapH, showOiPanel = true } = opts;
+  const {
+    x,
+    y,
+    cssWidth,
+    cssHeight,
+    twapH,
+    showOiPanel = true,
+    volumePanelH,
+    oiPanelH,
+  } = opts;
   if (!(cssWidth > 0) || !(cssHeight > 0)) return false;
-  const stack = resolveClusterChartFooterStack(twapH, { showOi: showOiPanel });
+  const stack = resolveClusterChartFooterStack(twapH, {
+    showOi: showOiPanel,
+    volumeH: volumePanelH,
+    oiH: oiPanelH,
+  });
   const axisLeft = cssWidth - CLUSTER_CHART_PRICE_AXIS_W;
   const timeTop = cssHeight - stack.timeH;
   if (x < axisLeft || x > cssWidth) return false;
@@ -1934,6 +2046,10 @@ export function drawClusterChartCrosshair(
     twapH?: number;
     /** Панель ΔOI (фьючерсы) */
     showOiPanel?: boolean;
+    /** Высота панели Vol, px */
+    volumePanelH?: number;
+    /** Высота панели OI, px */
+    oiPanelH?: number;
   },
 ): void {
   const {
@@ -1948,12 +2064,18 @@ export function drawClusterChartCrosshair(
     timeLabel,
     twapH: twapHOpt = CLUSTER_CHART_TWAP_GANTT_H,
     showOiPanel = true,
+    volumePanelH,
+    oiPanelH,
   } = opts;
   if (!(x >= 0 && y >= 0 && x < width && y < height)) return;
 
   const axisW = CLUSTER_CHART_PRICE_AXIS_W;
   const crossColor = theme.fg;
-  const stack = resolveClusterChartFooterStack(twapHOpt, { showOi: showOiPanel });
+  const stack = resolveClusterChartFooterStack(twapHOpt, {
+    showOi: showOiPanel,
+    volumeH: volumePanelH,
+    oiH: oiPanelH,
+  });
   const lineBottom = ladderHeight + stack.timeTopOffset;
 
   ctx.save();
@@ -2087,6 +2209,10 @@ export function paintClusterChart(
     icebergHitsOut?: ClusterChartIcebergPaintHit[];
     /** Панель ΔOI (фьючерсы) */
     showOiPanel?: boolean;
+    /** Высота панели Vol, px (ресайз) */
+    volumePanelH?: number;
+    /** Высота панели OI, px (ресайз) */
+    oiPanelH?: number;
   },
 ): boolean {
   const {
@@ -2121,13 +2247,19 @@ export function paintClusterChart(
     hoveredIcebergEpisodeKey = null,
     icebergHitsOut,
     showOiPanel = true,
+    volumePanelH,
+    oiPanelH,
   } = opts;
   if (largeTradeHitsOut) largeTradeHitsOut.length = 0;
   if (icebergHitsOut) icebergHitsOut.length = 0;
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, width, height);
 
-  const stack = resolveClusterChartFooterStack(twapHOpt, { showOi: showOiPanel });
+  const stack = resolveClusterChartFooterStack(twapHOpt, {
+    showOi: showOiPanel,
+    volumeH: volumePanelH,
+    oiH: oiPanelH,
+  });
   const { twapH, footerH } = stack;
   const ladderHeight = Math.max(1, height - footerH);
   const pane = resolveClusterChartPaneLayout(width, preferredTapeW);
@@ -2163,6 +2295,21 @@ export function paintClusterChart(
     columnCount: columns.length,
   });
   const drawnColW = visible.length > 0 ? Math.max(1, Math.floor(drawWidth / visible.length)) : slotW;
+
+  const hoverColumn =
+    crosshair != null
+      ? resolveClusterChartHoverColumn({
+          x: crosshair.x,
+          columns,
+          clusterW,
+          colWidth: colW,
+          scrollFromEnd,
+        })
+      : null;
+  const panelFocus = resolveClusterChartPanelFocusValues(
+    columns,
+    hoverColumn?.bucketStartMs ?? null,
+  );
 
   // Фон ленты — до сетки и кластеров.
   if (tapeW > 0) {
@@ -2213,6 +2360,9 @@ export function paintClusterChart(
     hoveredIcebergEpisodeKey,
     icebergHitsOut,
     showOiPanel,
+    volumePanelH,
+    oiPanelH,
+    panelFocus,
   });
   ctx.restore();
 
@@ -2283,6 +2433,8 @@ export function paintClusterChart(
     centerPrice,
     twapH,
     showOiPanel,
+    volumePanelH,
+    oiPanelH,
   });
 
   // Уровни Alt+H на шкале цены (как showPrice у horzline на свечном графике).
@@ -2389,6 +2541,8 @@ export function paintClusterChart(
       timeLabel,
       twapH,
       showOiPanel,
+      volumePanelH,
+      oiPanelH,
     });
   }
 

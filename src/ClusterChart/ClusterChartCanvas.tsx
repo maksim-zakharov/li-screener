@@ -34,10 +34,14 @@ import {
 } from '@/ClusterChart/deps/canvas-chart';
 import {
   CLUSTER_CHART_MIN_COL_WIDTH,
+  CLUSTER_CHART_OI_H,
   CLUSTER_CHART_TIME_AXIS_H,
   CLUSTER_CHART_TWAP_LANES_DEFAULT,
   CLUSTER_CHART_TWAP_RESIZE_HIT_PX,
+  CLUSTER_CHART_VOLUME_H,
+  clampClusterChartOiH,
   clampClusterChartTwapLanes,
+  clampClusterChartVolumeH,
   clusterChartSymbolShowsOiPanel,
   normalizeClusterChartBucketMs,
   resolveClusterChartFooterH,
@@ -183,6 +187,14 @@ export interface ClusterChartCanvasProps {
   twapLanes?: number;
   /** Ресайз высоты панели TWAP (drag верхней границы) */
   onTwapLanesChange?: (lanes: number) => void;
+  /** Высота панели Vol, px */
+  volumePanelH?: number;
+  /** Ресайз высоты панели Vol */
+  onVolumePanelHChange?: (heightPx: number) => void;
+  /** Высота панели OI, px */
+  oiPanelH?: number;
+  /** Ресайз высоты панели OI */
+  onOiPanelHChange?: (heightPx: number) => void;
   /** Сегменты позиции (legacy canvas; не рисуются — док ниже) */
   positionSegments?: readonly ClusterChartPositionSegment[];
   /** Компактная строка PnL для HUD */
@@ -354,6 +366,10 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   twapMinVolumePerMin = 0,
   twapLanes = CLUSTER_CHART_TWAP_LANES_DEFAULT,
   onTwapLanesChange,
+  volumePanelH = CLUSTER_CHART_VOLUME_H,
+  onVolumePanelHChange,
+  oiPanelH = CLUSTER_CHART_OI_H,
+  onOiPanelHChange,
   positionSegments = [],
   positionRow = null,
   symbol = '',
@@ -396,6 +412,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   const twapPatternsRef = useRef(twapPatterns);
   const twapMinVolumePerMinRef = useRef(twapMinVolumePerMin);
   const twapLanesRef = useRef(clampClusterChartTwapLanes(twapLanes));
+  const volumePanelHRef = useRef(clampClusterChartVolumeH(volumePanelH));
+  const oiPanelHRef = useRef(clampClusterChartOiH(oiPanelH));
   const showOiPanelRef = useRef(clusterChartSymbolShowsOiPanel(symbol));
   const positionSegmentsRef = useRef(positionSegments);
   const largeTradeMarkersRef = useRef(largeTradeMarkers);
@@ -415,6 +433,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   const onPriceRowHRef = useRef(onPriceRowHChange);
   const onTapeWRef = useRef(onTapeWChange);
   const onTwapLanesRef = useRef(onTwapLanesChange);
+  const onVolumePanelHRef = useRef(onVolumePanelHChange);
+  const onOiPanelHRef = useRef(onOiPanelHChange);
   const onVisibleWindowRef = useRef(onVisibleWindowChange);
   /** Цена под курсором (для Alt+H). */
   const lastCrosshairPriceRef = useRef<number | null>(null);
@@ -436,8 +456,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   const rulerStateRef = useRef<ClusterChartRulerState | null>(null);
   /** Ресайз ленты за разделитель кластеры|лента. */
   const tapeResizeDragRef = useRef(false);
-  /** Ресайз высоты TWAP за верхнюю границу панели. */
-  const twapResizeDragRef = useRef(false);
+  /** Ресайз footer-панели: volume | oi | twap. */
+  const footerPanelResizeDragRef = useRef<'volume' | 'oi' | 'twap' | null>(null);
   /** Активен ли pan плота (для курсора L/S). */
   const plotDraggingRef = useRef(false);
   const drawRef = useRef<() => boolean>(() => false);
@@ -466,6 +486,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   twapPatternsRef.current = twapPatterns;
   twapMinVolumePerMinRef.current = twapMinVolumePerMin;
   twapLanesRef.current = clampClusterChartTwapLanes(twapLanes);
+  volumePanelHRef.current = clampClusterChartVolumeH(volumePanelH);
+  oiPanelHRef.current = clampClusterChartOiH(oiPanelH);
   showOiPanelRef.current = clusterChartSymbolShowsOiPanel(symbol);
   positionSegmentsRef.current = positionSegments;
   largeTradeMarkersRef.current = largeTradeMarkers;
@@ -477,6 +499,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   onPriceRowHRef.current = onPriceRowHChange;
   onTapeWRef.current = onTapeWChange;
   onTwapLanesRef.current = onTwapLanesChange;
+  onVolumePanelHRef.current = onVolumePanelHChange;
+  onOiPanelHRef.current = onOiPanelHChange;
   onVisibleWindowRef.current = onVisibleWindowChange;
   loadingRef.current = loading;
 
@@ -518,36 +542,91 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
       return Math.abs(x - tapeLeft) <= CLUSTER_CHART_TAPE_RESIZE_HIT_PX;
     };
 
-    const footerOpts = () => ({ showOi: showOiPanelRef.current });
+    const footerOpts = () => ({
+      showOi: showOiPanelRef.current,
+      volumeH: volumePanelHRef.current,
+      oiH: oiPanelHRef.current,
+    });
     const resolveFooterH = () =>
       resolveClusterChartFooterH(
         resolveClusterChartTwapGanttH(twapLanesRef.current),
         footerOpts(),
       );
 
-    const twapResizeHitAt = (clientX: number, clientY: number): boolean => {
-      if (!onTwapLanesRef.current) return false;
+    const resolveFooterStackAt = (cssHeight: number) => {
+      const twapH = resolveClusterChartTwapGanttH(twapLanesRef.current);
+      const stack = resolveClusterChartFooterStack(twapH, footerOpts());
+      const base = Math.max(1, cssHeight) - stack.footerH;
+      return {
+        twapH,
+        stack,
+        volumeTop: base + stack.volumeTopOffset,
+        oiTop: base + stack.oiTopOffset,
+        twapTop: base + stack.twapTopOffset,
+      };
+    };
+
+    const footerPanelResizeHitAt = (
+      clientX: number,
+      clientY: number,
+    ): 'volume' | 'oi' | 'twap' | null => {
       const rect = wrap.getBoundingClientRect();
       const x = clientX - rect.left;
       const y = clientY - rect.top;
-      if (x < 0 || x >= rect.width || y < 0 || y >= rect.height) return false;
-      const twapH = resolveClusterChartTwapGanttH(twapLanesRef.current);
-      const stack = resolveClusterChartFooterStack(twapH, footerOpts());
-      const twapTop = Math.max(1, rect.height) - stack.footerH + stack.twapTopOffset;
-      return Math.abs(y - twapTop) <= CLUSTER_CHART_TWAP_RESIZE_HIT_PX;
+      if (x < 0 || x >= rect.width || y < 0 || y >= rect.height) return null;
+      const { stack, volumeTop, oiTop, twapTop } = resolveFooterStackAt(rect.height);
+      const hit = CLUSTER_CHART_TWAP_RESIZE_HIT_PX;
+      if (onTwapLanesRef.current && Math.abs(y - twapTop) <= hit) return 'twap';
+      if (
+        showOiPanelRef.current &&
+        onOiPanelHRef.current &&
+        stack.oiH > 0 &&
+        Math.abs(y - oiTop) <= hit
+      ) {
+        return 'oi';
+      }
+      if (onVolumePanelHRef.current && Math.abs(y - volumeTop) <= hit) return 'volume';
+      return null;
     };
 
-    const applyTwapLanesFromPointer = (clientY: number) => {
-      if (!onTwapLanesRef.current) return;
+    const applyFooterPanelResizeFromPointer = (
+      kind: 'volume' | 'oi' | 'twap',
+      clientY: number,
+    ) => {
       const rect = wrap.getBoundingClientRect();
       const y = clientY - rect.top;
-      // Верхняя граница TWAP = y → высота панели до оси времени.
-      const nextH =
-        Math.max(1, Math.floor(rect.height)) - CLUSTER_CHART_TIME_AXIS_H - y;
-      const nextLanes = resolveClusterChartTwapLanesFromHeight(nextH);
-      if (nextLanes === twapLanesRef.current) return;
-      twapLanesRef.current = nextLanes;
-      onTwapLanesRef.current(nextLanes);
+      const cssH = Math.max(1, Math.floor(rect.height));
+      const twapH = resolveClusterChartTwapGanttH(twapLanesRef.current);
+      const stack = resolveClusterChartFooterStack(twapH, footerOpts());
+
+      if (kind === 'twap') {
+        if (!onTwapLanesRef.current) return;
+        const nextH = cssH - CLUSTER_CHART_TIME_AXIS_H - y;
+        const nextLanes = resolveClusterChartTwapLanesFromHeight(nextH);
+        if (nextLanes === twapLanesRef.current) return;
+        twapLanesRef.current = nextLanes;
+        onTwapLanesRef.current(nextLanes);
+        drawRef.current();
+        return;
+      }
+
+      if (kind === 'oi') {
+        if (!onOiPanelHRef.current || !showOiPanelRef.current) return;
+        const nextH = cssH - twapH - CLUSTER_CHART_TIME_AXIS_H - y;
+        const clamped = clampClusterChartOiH(nextH);
+        if (clamped === oiPanelHRef.current) return;
+        oiPanelHRef.current = clamped;
+        onOiPanelHRef.current(clamped);
+        drawRef.current();
+        return;
+      }
+
+      if (!onVolumePanelHRef.current) return;
+      const nextH = cssH - stack.oiH - twapH - CLUSTER_CHART_TIME_AXIS_H - y;
+      const clamped = clampClusterChartVolumeH(nextH);
+      if (clamped === volumePanelHRef.current) return;
+      volumePanelHRef.current = clamped;
+      onVolumePanelHRef.current(clamped);
       drawRef.current();
     };
 
@@ -822,6 +901,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
         twapMinVolumePerMin: twapMinVolumePerMinRef.current,
         twapH,
         showOiPanel: showOiPanelRef.current,
+        volumePanelH: volumePanelHRef.current,
+        oiPanelH: oiPanelHRef.current,
         positionSegments: positionSegmentsRef.current,
         largeTradeMarkers: largeTradeMarkersRef.current,
         largeTradeZones: largeTradeZonesRef.current,
@@ -919,7 +1000,11 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
       const cssW = Math.max(1, Math.floor(rect.width));
       const cssH = Math.max(1, Math.floor(rect.height));
       const twapH = resolveClusterChartTwapGanttH(twapLanesRef.current);
-      const footerH = resolveClusterChartFooterH(twapH, { showOi: showOiPanelRef.current });
+      const footerH = resolveClusterChartFooterH(twapH, {
+        showOi: showOiPanelRef.current,
+        volumeH: volumePanelHRef.current,
+        oiH: oiPanelHRef.current,
+      });
       const ladderH = Math.max(1, cssH - footerH);
       const baseTick = tickRef.current > 0 ? tickRef.current : 1;
       const priceZoom = resolveClusterChartPriceZoom({
@@ -966,6 +1051,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
         tapeW: tapeWRef.current,
         twapH: ctx.twapH,
         showOiPanel: showOiPanelRef.current,
+        volumePanelH: volumePanelHRef.current,
+        oiPanelH: oiPanelHRef.current,
         rowHeightPx: ctx.rowHeightPx,
         centerPrice: ctx.centerPrice,
         clampToPlot,
@@ -1033,7 +1120,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
       },
       resolveCursor: ({ dragMode, zone, x, y }) => {
         if (rulerStateRef.current != null) return 'crosshair';
-        if (twapResizeDragRef.current) return 'row-resize';
+        if (footerPanelResizeDragRef.current != null) return 'row-resize';
         if (tapeResizeDragRef.current) return 'col-resize';
         if (dragMode == null) {
           const rect = wrap.getBoundingClientRect();
@@ -1045,11 +1132,13 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
               cssHeight: rect.height,
               twapH: resolveClusterChartTwapGanttH(twapLanesRef.current),
               showOiPanel: showOiPanelRef.current,
+              volumePanelH: volumePanelHRef.current,
+              oiPanelH: oiPanelHRef.current,
             })
           ) {
             return 'pointer';
           }
-          if (onTwapLanesRef.current && twapResizeHitAt(rect.left + x, rect.top + y)) {
+          if (footerPanelResizeHitAt(rect.left + x, rect.top + y) != null) {
             return 'row-resize';
           }
           if (onTapeWRef.current && tapeResizeHitAt(rect.left + x, rect.top + y)) {
@@ -1141,6 +1230,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
               cssHeight: rect.height,
               twapH: resolveClusterChartTwapGanttH(twapLanesRef.current),
               showOiPanel: showOiPanelRef.current,
+              volumePanelH: volumePanelHRef.current,
+              oiPanelH: oiPanelHRef.current,
             })
           ) {
             event.preventDefault();
@@ -1165,16 +1256,17 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
             drawRef.current();
             return true;
           }
-          if (onTwapLanesRef.current && twapResizeHitAt(rect.left + x, rect.top + y)) {
+          const footerResizeKind = footerPanelResizeHitAt(rect.left + x, rect.top + y);
+          if (footerResizeKind != null) {
             event.preventDefault();
-            twapResizeDragRef.current = true;
+            footerPanelResizeDragRef.current = footerResizeKind;
             setPinnedMarkTooltip(null);
             try {
               wrap.setPointerCapture(event.pointerId);
             } catch {
               // ignore
             }
-            applyTwapLanesFromPointer(rect.top + y);
+            applyFooterPanelResizeFromPointer(footerResizeKind, rect.top + y);
             wrap.style.cursor = 'row-resize';
             return true;
           }
@@ -1271,8 +1363,11 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
         },
         onPointerMove: (x, y) => {
           const rect = wrap.getBoundingClientRect();
-          if (twapResizeDragRef.current) {
-            applyTwapLanesFromPointer(rect.top + y);
+          if (footerPanelResizeDragRef.current != null) {
+            applyFooterPanelResizeFromPointer(
+              footerPanelResizeDragRef.current,
+              rect.top + y,
+            );
             wrap.style.cursor = 'row-resize';
             return;
           }
@@ -1293,8 +1388,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
           updateCrosshair(rect.left + x, rect.top + y);
         },
         onPointerUp: (event) => {
-          if (twapResizeDragRef.current || tapeResizeDragRef.current) {
-            twapResizeDragRef.current = false;
+          if (footerPanelResizeDragRef.current != null || tapeResizeDragRef.current) {
+            footerPanelResizeDragRef.current = null;
             tapeResizeDragRef.current = false;
             if (event) {
               try {
@@ -1311,7 +1406,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
           if (
             plotDraggingRef.current ||
             tapeResizeDragRef.current ||
-            twapResizeDragRef.current ||
+            footerPanelResizeDragRef.current != null ||
             rulerStateRef.current != null
           ) {
             return;
@@ -1414,6 +1509,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
     twapPatterns,
     twapMinVolumePerMin,
     twapLanes,
+    volumePanelH,
+    oiPanelH,
     positionSegments,
     largeTradeMarkers,
     largeTradeZones,

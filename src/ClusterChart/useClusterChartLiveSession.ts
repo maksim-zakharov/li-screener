@@ -28,10 +28,14 @@ import {
 } from './cluster-chart-bucket-ms';
 import {
   buildClusterChartColumns,
+  clampClusterChartOiH,
   clampClusterChartTwapLanes,
+  clampClusterChartVolumeH,
   CLUSTER_CHART_BUCKET_MS,
   CLUSTER_CHART_COL_WIDTH,
+  CLUSTER_CHART_OI_H,
   CLUSTER_CHART_TWAP_LANES_DEFAULT,
+  CLUSTER_CHART_VOLUME_H,
   normalizeClusterChartBucketMs,
   resolveClusterChartMaxColumns,
   type ClusterChartColumn,
@@ -101,6 +105,12 @@ const CLUSTER_CHART_MARKET_ICES_ENABLED_KEY = 'cluster-chart-market-ices-enabled
 /** localStorage: число дорожек TWAP. */
 const CLUSTER_CHART_TWAP_LANES_KEY = 'cluster-chart-twap-lanes';
 
+/** localStorage: высота панели Vol, px. */
+const CLUSTER_CHART_VOLUME_H_KEY = 'cluster-chart-volume-h';
+
+/** localStorage: высота панели OI, px. */
+const CLUSTER_CHART_OI_H_KEY = 'cluster-chart-oi-h';
+
 /**
  * Читает сохранённую ширину ленты.
  */
@@ -168,6 +178,34 @@ function readClusterChartTwapLanes(): number {
   }
 }
 
+/**
+ * Читает высоту панели Vol.
+ */
+function readClusterChartVolumeH(): number {
+  try {
+    const raw = localStorage.getItem(CLUSTER_CHART_VOLUME_H_KEY);
+    if (raw == null) return CLUSTER_CHART_VOLUME_H;
+    const n = Number(raw);
+    return Number.isFinite(n) ? clampClusterChartVolumeH(n) : CLUSTER_CHART_VOLUME_H;
+  } catch {
+    return CLUSTER_CHART_VOLUME_H;
+  }
+}
+
+/**
+ * Читает высоту панели OI.
+ */
+function readClusterChartOiH(): number {
+  try {
+    const raw = localStorage.getItem(CLUSTER_CHART_OI_H_KEY);
+    if (raw == null) return CLUSTER_CHART_OI_H;
+    const n = Number(raw);
+    return Number.isFinite(n) ? clampClusterChartOiH(n) : CLUSTER_CHART_OI_H;
+  } catch {
+    return CLUSTER_CHART_OI_H;
+  }
+}
+
 export interface UseClusterChartLiveSessionParams {
   /** Тикер MOEX */
   symbol: string
@@ -231,6 +269,8 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     [twapMinVolumePerMinInput],
   );
   const [twapLanes, setTwapLanes] = useState(readClusterChartTwapLanes);
+  const [volumePanelH, setVolumePanelH] = useState(readClusterChartVolumeH);
+  const [oiPanelH, setOiPanelH] = useState(readClusterChartOiH);
   const bookIcebergPrices = useClusterChartIcebergPrices({
     symbol,
     enabled: icesEnabled,
@@ -344,6 +384,22 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
       // ignore
     }
   }, [twapLanes]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLUSTER_CHART_VOLUME_H_KEY, String(volumePanelH));
+    } catch {
+      // ignore
+    }
+  }, [volumePanelH]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLUSTER_CHART_OI_H_KEY, String(oiPanelH));
+    } catch {
+      // ignore
+    }
+  }, [oiPanelH]);
 
   const onIcesEnabledChange = useCallback((enabled: boolean) => {
     setIcesEnabled(enabled);
@@ -798,6 +854,10 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     twapMinVolumePerMin,
     twapLanes,
     onTwapLanesChange: setTwapLanes,
+    volumePanelH,
+    onVolumePanelHChange: setVolumePanelH,
+    oiPanelH,
+    onOiPanelHChange: setOiPanelH,
     positionSegments,
     positionRow,
     symbol,
