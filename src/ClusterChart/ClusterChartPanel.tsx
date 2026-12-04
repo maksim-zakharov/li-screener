@@ -27,7 +27,7 @@ export const ClusterChartPanel: React.FC<ClusterChartPanelProps> = ({ symbol, cl
           {session.error}
         </div>
       ) : null}
-      <div className="relative min-h-0 flex-1 overflow-hidden rounded-md border border-border">
+      <div className="relative min-h-0 flex-1 overflow-hidden">
         <ClusterChartCanvas
           className="h-full min-h-0 w-full"
           columns={session.columns}

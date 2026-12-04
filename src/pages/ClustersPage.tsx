@@ -21,11 +21,11 @@ export function ClustersPage() {
   const [symbol, setSymbol] = useState<ClusterTabSymbol>('CNYRUB_TOM')
 
   return (
-    <div className="flex h-[calc(100vh-var(--app-chrome-offset,3.5rem))] min-h-0 flex-col gap-2 px-3 pt-3 pb-0">
+    <div className="flex h-[calc(100vh-var(--app-chrome-offset,3.5rem))] min-h-0 flex-col gap-2 pt-3 pb-0">
       <Tabs
         value={symbol}
         onValueChange={(v) => setSymbol(v as ClusterTabSymbol)}
-        className="shrink-0"
+        className="shrink-0 px-3"
       >
         <UnderlineTabsList>
           {CLUSTER_TAB_SYMBOLS.map((tab) => (
