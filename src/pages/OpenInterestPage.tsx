@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import dayjs from 'dayjs'
 import {
   CandlestickSeries,
@@ -10,6 +10,7 @@ import {
   type HistogramData,
   type IChartApi,
   type ISeriesApi,
+  type MouseEventParams,
   type Time,
   type UTCTimestamp,
 } from 'lightweight-charts'
@@ -21,11 +22,13 @@ import {
   type AlorCandleBar,
 } from '@/api/alor-candles'
 import {
+  aggregateOiHistoryForChartTf,
   fetchOiHistoryBeforeByTicker,
   fetchOiHistoryByTicker,
   fetchOiRecentByTicker,
   getOiServiceToken,
   mergeOiHistoryPoints,
+  shouldAggregateOiForChartTf,
   type OiHistoryPoint,
 } from '@/api/oi-service'
 import { fetchMoexSecurityMinstep } from '@/ClusterChart/cluster-chart-moex-meta'
@@ -159,6 +162,23 @@ function candleLookbackDays(tf: OiChartTf): number {
   }
 }
 
+/** Лейблы индикаторов OI на панелях. */
+const OI_PANE_LEGENDS = [
+  { key: 'fizLong' as const, label: 'ОИ Δ Физ Long', color: SERIES_COLORS.fizLong },
+  { key: 'fizShort' as const, label: 'ОИ Δ Физ Short', color: SERIES_COLORS.fizShort },
+  { key: 'yurLong' as const, label: 'ОИ Δ Юр Long', color: SERIES_COLORS.yurLong },
+  { key: 'yurShort' as const, label: 'ОИ Δ Юр Short', color: SERIES_COLORS.yurShort },
+]
+
+/** Формат дельты ОИ в легенде. */
+function formatOiLegendValue(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) {
+    return '—'
+  }
+  return value.toLocaleString('ru-RU', { maximumFractionDigits: 0, signDisplay: 'exceptZero' })
+}
+
+
 /** Страница ОИ: свечи выбранного тикера + гистограммы дельты OI на нижних pane. */
 export function OpenInterestPage() {
   const [ticker, setTicker] = useState<OiTabTicker>('SI-12.26')
@@ -197,11 +217,31 @@ export function OpenInterestPage() {
     yurLong: null,
     yurShort: null,
   })
+  /** Value-элементы легенд OI-панелей (overlay поверх графика). */
+  const paneLegendValueRefs = useRef<Record<(typeof OI_PANE_LEGENDS)[number]['key'], HTMLSpanElement | null>>({
+    fizLong: null,
+    fizShort: null,
+    yurLong: null,
+    yurShort: null,
+  })
+  /** Обновление лейблов pane (кроссхейр / после setData). */
+  const updatePaneLegendsRef = useRef<(param?: MouseEventParams<Time>) => void>(() => undefined)
 
   candlesRef.current = candles
   oiRowsRef.current = oiRows
   tickerRef.current = ticker
   tfRef.current = tf
+
+  /** На ТФ > 1ч FUTOI (5м) агрегируем под времена свечей. */
+  const chartOiRows = useMemo(
+    () =>
+      aggregateOiHistoryForChartTf(
+        oiRows,
+        tf,
+        candles.map((bar) => bar.time),
+      ),
+    [oiRows, tf, candles],
+  )
 
   useEffect(() => {
     shouldFitRef.current = true
@@ -318,6 +358,7 @@ export function OpenInterestPage() {
                 low: bar.low,
                 close: bar.close,
               })
+              updatePaneLegendsRef.current()
             }
             setCandles((prev) => upsertAlorCandleBar(prev, bar))
           },
@@ -449,7 +490,6 @@ export function OpenInterestPage() {
       {
         color: SERIES_COLORS.fizLong,
         base: 0,
-        title: 'Δ Физ Long',
         priceScaleId: 'right',
       },
       1,
@@ -459,7 +499,6 @@ export function OpenInterestPage() {
       {
         color: SERIES_COLORS.fizShort,
         base: 0,
-        title: 'Δ Физ Short',
         priceScaleId: 'right',
       },
       2,
@@ -469,7 +508,6 @@ export function OpenInterestPage() {
       {
         color: SERIES_COLORS.yurLong,
         base: 0,
-        title: 'Δ Юр Long',
         priceScaleId: 'right',
       },
       3,
@@ -479,11 +517,52 @@ export function OpenInterestPage() {
       {
         color: SERIES_COLORS.yurShort,
         base: 0,
-        title: 'Δ Юр Short',
         priceScaleId: 'right',
       },
       4,
     )
+
+    const updatePaneLegends = (param?: MouseEventParams<Time>) => {
+      const oiSeries = {
+        fizLong,
+        fizShort,
+        yurLong,
+        yurShort,
+      }
+      for (const item of OI_PANE_LEGENDS) {
+        const valueEl = paneLegendValueRefs.current[item.key]
+        const series = oiSeries[item.key]
+        if (!valueEl) {
+          continue
+        }
+        const fromCrosshair = param?.seriesData.get(series)
+        let value: number | null = null
+        let barColor: string | null = null
+        if (fromCrosshair && 'value' in fromCrosshair) {
+          value = Number(fromCrosshair.value)
+          if ('color' in fromCrosshair && typeof fromCrosshair.color === 'string') {
+            barColor = fromCrosshair.color
+          }
+        } else {
+          const last = series.lastValueData(true)
+          if (!last.noData) {
+            value = last.price
+            barColor = last.color
+          }
+        }
+        valueEl.textContent = formatOiLegendValue(value)
+        valueEl.style.color =
+          value == null || !Number.isFinite(value)
+            ? 'rgba(255,255,255,0.55)'
+            : (barColor ?? (value >= 0 ? item.color : OI_DELTA_DOWN_COLOR))
+      }
+    }
+
+    updatePaneLegendsRef.current = updatePaneLegends
+    chart.subscribeCrosshairMove((param) => {
+      updatePaneLegends(param)
+    })
+    updatePaneLegends()
 
     chartRef.current = chart
     candleSeriesRef.current = candlesSeries
@@ -507,6 +586,7 @@ export function OpenInterestPage() {
         yurLong: null,
         yurShort: null,
       }
+      updatePaneLegendsRef.current = () => undefined
     }
   }, [])
 
@@ -538,6 +618,7 @@ export function OpenInterestPage() {
       close: bar.close,
     }))
     candleSeries.setData(data)
+    updatePaneLegendsRef.current()
     // candles читаем только в момент смены epoch (батч с setCandles).
     // eslint-disable-next-line react-hooks/exhaustive-deps -- не на каждый WS-тик
   }, [candleHistoryEpoch])
@@ -548,22 +629,23 @@ export function OpenInterestPage() {
       return
     }
 
-    fizLong.setData(toOiDeltaHistogram(oiRows, (row) => row.fizLong, SERIES_COLORS.fizLong))
-    fizShort.setData(toOiDeltaHistogram(oiRows, (row) => row.fizShort, SERIES_COLORS.fizShort))
-    yurLong.setData(toOiDeltaHistogram(oiRows, (row) => row.yurLong, SERIES_COLORS.yurLong))
-    yurShort.setData(toOiDeltaHistogram(oiRows, (row) => row.yurShort, SERIES_COLORS.yurShort))
-  }, [oiRows])
+    fizLong.setData(toOiDeltaHistogram(chartOiRows, (row) => row.fizLong, SERIES_COLORS.fizLong))
+    fizShort.setData(toOiDeltaHistogram(chartOiRows, (row) => row.fizShort, SERIES_COLORS.fizShort))
+    yurLong.setData(toOiDeltaHistogram(chartOiRows, (row) => row.yurLong, SERIES_COLORS.yurLong))
+    yurShort.setData(toOiDeltaHistogram(chartOiRows, (row) => row.yurShort, SERIES_COLORS.yurShort))
+    updatePaneLegendsRef.current()
+  }, [chartOiRows])
 
   useEffect(() => {
     if (!shouldFitRef.current || loadingOi || loadingCandles) {
       return
     }
-    if (oiRows.length === 0 && candles.length === 0) {
+    if (chartOiRows.length === 0 && candles.length === 0) {
       return
     }
     chartRef.current?.timeScale().fitContent()
     shouldFitRef.current = false
-  }, [loadingOi, loadingCandles, oiRows.length, candles.length, candleHistoryEpoch])
+  }, [loadingOi, loadingCandles, chartOiRows.length, candles.length, candleHistoryEpoch])
 
   /**
    * Догрузка свечей и OI при панорамировании влево (мало баров слева от видимого окна).
@@ -575,12 +657,21 @@ export function OpenInterestPage() {
       return
     }
 
-    const applyOiSeriesData = (rows: readonly OiHistoryPoint[]) => {
+    const applyOiSeriesData = (
+      rows: readonly OiHistoryPoint[],
+      candleBars: readonly AlorCandleBar[],
+    ) => {
+      const display = aggregateOiHistoryForChartTf(
+        rows,
+        tfRef.current,
+        candleBars.map((bar) => bar.time),
+      )
       const { fizLong, fizShort, yurLong, yurShort } = oiSeriesRef.current
-      fizLong?.setData(toOiDeltaHistogram(rows, (row) => row.fizLong, SERIES_COLORS.fizLong))
-      fizShort?.setData(toOiDeltaHistogram(rows, (row) => row.fizShort, SERIES_COLORS.fizShort))
-      yurLong?.setData(toOiDeltaHistogram(rows, (row) => row.yurLong, SERIES_COLORS.yurLong))
-      yurShort?.setData(toOiDeltaHistogram(rows, (row) => row.yurShort, SERIES_COLORS.yurShort))
+      fizLong?.setData(toOiDeltaHistogram(display, (row) => row.fizLong, SERIES_COLORS.fizLong))
+      fizShort?.setData(toOiDeltaHistogram(display, (row) => row.fizShort, SERIES_COLORS.fizShort))
+      yurLong?.setData(toOiDeltaHistogram(display, (row) => row.yurLong, SERIES_COLORS.yurLong))
+      yurShort?.setData(toOiDeltaHistogram(display, (row) => row.yurShort, SERIES_COLORS.yurShort))
+      updatePaneLegendsRef.current()
     }
 
     const shouldLoadOlderHistory = (): boolean => {
@@ -702,9 +793,11 @@ export function OpenInterestPage() {
           madeProgress = true
         }
 
-        if (nextOi !== prevOi) {
-          applyOiSeriesData(nextOi)
-          setOiRows(nextOi)
+        if (nextOi !== prevOi || (barsAdded > 0 && shouldAggregateOiForChartTf(currentTf))) {
+          applyOiSeriesData(nextOi, nextCandles)
+          if (nextOi !== prevOi) {
+            setOiRows(nextOi)
+          }
           madeProgress = true
         }
       } catch {
@@ -771,16 +864,31 @@ export function OpenInterestPage() {
           <div className="mb-2 px-3 text-sm text-muted-foreground">Нет данных по свечам / открытому интересу</div>
         ) : null}
 
-        <div className="flex h-full min-h-0 flex-col gap-2">
-          <div className="flex flex-wrap gap-3 px-3 text-xs text-muted-foreground">
-            <span className="text-foreground/80">Свечи · Δ OI (к пред. точке):</span>
-            <span style={{ color: SERIES_COLORS.fizLong }}>Физ Long</span>
-            <span style={{ color: SERIES_COLORS.fizShort }}>Физ Short</span>
-            <span style={{ color: SERIES_COLORS.yurLong }}>Юр Long</span>
-            <span style={{ color: SERIES_COLORS.yurShort }}>Юр Short</span>
-            <span style={{ color: OI_DELTA_DOWN_COLOR }}>отрицательная Δ</span>
+        <div className="relative h-full min-h-0">
+          <div ref={chartWrapRef} className="absolute inset-0" />
+          {/* Overlay: stretch как у pane (0.4 + 4×0.15), лейблы только на OI. */}
+          <div className="pointer-events-none absolute inset-0 z-[1] flex flex-col">
+            <div className="min-h-0" style={{ flex: '0.4 1 0%' }} />
+            {OI_PANE_LEGENDS.map((item) => (
+              <div
+                key={item.key}
+                className="relative min-h-0"
+                style={{ flex: '0.15 1 0%' }}
+              >
+                <div className="absolute left-2 top-1 flex items-baseline gap-1.5 text-[11px] leading-none">
+                  <span className="font-medium text-muted-foreground">{item.label}</span>
+                  <span
+                    ref={(el) => {
+                      paneLegendValueRefs.current[item.key] = el
+                    }}
+                    className="font-semibold tabular-nums text-white/55"
+                  >
+                    —
+                  </span>
+                </div>
+              </div>
+            ))}
           </div>
-          <div ref={chartWrapRef} className="min-h-0 flex-1" />
         </div>
       </div>
     </div>

@@ -231,6 +231,125 @@ export function mergeOiHistoryPoints(
   return [...byTime.values()].sort((a, b) => a.time - b.time)
 }
 
+/** Нативный шаг FUTOI AlgoPack, сек. */
+const FUTOI_NATIVE_PERIOD_SEC = 300
+
+/**
+ * Нужна ли агрегация FUTOI под ТФ свечей.
+ * FUTOI всегда ~5м — на любом более крупном ТФ агрегируем.
+ */
+export function shouldAggregateOiForChartTf(tf: string): boolean {
+  if (tf === 'D' || tf === 'W' || tf === 'M') {
+    return true
+  }
+  const sec = Number(tf)
+  return Number.isFinite(sec) && sec > FUTOI_NATIVE_PERIOD_SEC
+}
+
+/**
+ * Агрегирует снимки OI под времена свечей выбранного ТФ.
+ * В каждом баре — последний снимок в полуинтервале [candle[i], candle[i+1]);
+ * если в баре пусто — перенос предыдущего значения (дельта 0).
+ * Без свечей — bucket по периоду ТФ (для `D` — календарный день МСК).
+ */
+export function aggregateOiHistoryForChartTf(
+  points: readonly OiHistoryPoint[],
+  tf: string,
+  candleTimes: readonly number[] = [],
+): OiHistoryPoint[] {
+  if (points.length === 0 || !shouldAggregateOiForChartTf(tf)) {
+    return points.length === 0 ? [] : [...points]
+  }
+  if (candleTimes.length > 0) {
+    return aggregateOiToCandleTimes(points, candleTimes)
+  }
+  const periodSec = oiChartTfPeriodSec(tf)
+  if (periodSec == null) {
+    return [...points]
+  }
+  return aggregateOiByPeriod(points, periodSec, tf === 'D' || tf === 'W' || tf === 'M')
+}
+
+/** Секунды бара для числового ТФ Alor; для D/W/M — сутки. */
+function oiChartTfPeriodSec(tf: string): number | null {
+  if (tf === 'D' || tf === 'W' || tf === 'M') {
+    return 86_400
+  }
+  const sec = Number(tf)
+  if (!Number.isFinite(sec) || sec <= 0) {
+    return null
+  }
+  return sec
+}
+
+/** Последний OI в каждом свечном баре; time = open свечи. */
+function aggregateOiToCandleTimes(
+  points: readonly OiHistoryPoint[],
+  candleTimes: readonly number[],
+): OiHistoryPoint[] {
+  const times = candleTimes.filter((t) => Number.isFinite(t) && t > 0).slice().sort((a, b) => a - b)
+  if (times.length === 0) {
+    return []
+  }
+  const out: OiHistoryPoint[] = []
+  let oiIdx = 0
+  let carry: OiHistoryPoint | null = null
+
+  while (oiIdx < points.length && points[oiIdx]!.time < times[0]!) {
+    carry = points[oiIdx]!
+    oiIdx += 1
+  }
+
+  for (let c = 0; c < times.length; c += 1) {
+    const start = times[c]!
+    const end = c + 1 < times.length ? times[c + 1]! : Number.POSITIVE_INFINITY
+    let lastInBar: OiHistoryPoint | null = null
+    while (oiIdx < points.length && points[oiIdx]!.time < end) {
+      const point = points[oiIdx]!
+      if (point.time >= start) {
+        lastInBar = point
+      } else {
+        carry = point
+      }
+      oiIdx += 1
+    }
+    const source = lastInBar ?? carry
+    if (source) {
+      out.push({ ...source, time: start })
+      carry = source
+    }
+  }
+  return out
+}
+
+/**
+ * Bucket по периоду: оставляем последний снимок, time = начало бакета.
+ * `mskDay` — граница суток по МСК (+03:00).
+ */
+function aggregateOiByPeriod(
+  points: readonly OiHistoryPoint[],
+  periodSec: number,
+  mskDay: boolean,
+): OiHistoryPoint[] {
+  const byBucket = new Map<number, OiHistoryPoint>()
+  for (const point of points) {
+    const bucket = mskDay ? mskDayStartUnix(point.time) : Math.floor(point.time / periodSec) * periodSec
+    const prev = byBucket.get(bucket)
+    if (!prev || point.time >= prev.time) {
+      byBucket.set(bucket, { ...point, time: bucket })
+    }
+  }
+  return [...byBucket.values()].sort((a, b) => a.time - b.time)
+}
+
+/** Unix sec начала календарного дня МСК. */
+function mskDayStartUnix(unixSec: number): number {
+  const mskOffsetSec = 3 * 3600
+  const msk = unixSec + mskOffsetSec
+  const day = Math.floor(msk / 86_400)
+  return day * 86_400 - mskOffsetSec
+}
+
 function formatMoexFuturesBase(base: string): string {
   const upper = base.trim().toUpperCase()
   if (upper.length === 2) {
