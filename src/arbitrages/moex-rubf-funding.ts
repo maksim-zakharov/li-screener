@@ -83,6 +83,52 @@ export function calcMoexRubfFundingPaymentRub(
   return -sideSign * perLot * lots
 }
 
+/**
+ * Сторона ноги в композите: лонг спреда = лонг 1-й ноги, шорт остальных.
+ */
+export function resolveArbCompositeLegSide(
+  positionSide: 'buy' | 'sell',
+  legIndex: number,
+): 'long' | 'short' {
+  const firstLong = positionSide === 'buy'
+  if (legIndex === 0) {
+    return firstLong ? 'long' : 'short'
+  }
+  return firstLong ? 'short' : 'long'
+}
+
+/**
+ * Ожидаемый нетто-фандинг позиции (*RUBF-ноги) на её лотность, ₽.
+ * Нет *RUBF / нет ставки → null.
+ */
+export function calcArbPositionExpectedFundingRub(
+  legs: ReadonlyArray<{ code: string; qty: number }>,
+  positionSide: 'buy' | 'sell',
+  fundingPerLotByCode: Readonly<Record<string, number | null | undefined>>,
+): number | null {
+  let total = 0
+  let hasRubf = false
+  let hasKnownRate = false
+  for (let i = 0; i < legs.length; i += 1) {
+    const leg = legs[i]!
+    if (!isMoexRubfTicker(leg.code)) {
+      continue
+    }
+    hasRubf = true
+    const perLot = fundingPerLotByCode[leg.code]
+    if (perLot == null || !Number.isFinite(perLot)) {
+      continue
+    }
+    hasKnownRate = true
+    const legSide = resolveArbCompositeLegSide(positionSide, i)
+    total += calcMoexRubfFundingPaymentRub(perLot, legSide, leg.qty)
+  }
+  if (!hasRubf || !hasKnownRate) {
+    return null
+  }
+  return total
+}
+
 function buildSwaprateUrl(ticker: string): string {
   const params = new URLSearchParams({
     'iss.meta': 'off',

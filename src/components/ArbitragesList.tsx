@@ -17,6 +17,14 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 
 /** Колонки сортировки списка. */
 type SortKey = 'ticker' | 'last' | 'change' | 'changePercent' | 'bbDelta'
@@ -128,7 +136,7 @@ export function ArbitragesList({
         className,
       )}
     >
-      <div className="flex shrink-0 gap-2 border-b border-[rgba(166,189,213,0.2)] px-3 py-2">
+      <div className="flex shrink-0 gap-2 px-3 py-2">
         <Select value={listId} onValueChange={(value) => onListChange(value as ArbListId)}>
           <SelectTrigger size="sm" aria-label="Список арбитражей" className="w-[108px] shrink-0">
             <SelectValue />
@@ -151,90 +159,89 @@ export function ArbitragesList({
         />
       </div>
 
-      <div
-        className="grid shrink-0 grid-cols-[minmax(0,1.35fr)_minmax(0,0.8fr)_minmax(0,0.65fr)_minmax(0,0.7fr)_minmax(0,0.75fr)] gap-1 border-b border-[rgba(166,189,213,0.15)] px-3 py-1.5 text-[11px] text-muted-foreground"
-        role="row"
+      <Table
+        wrapperClassName="min-h-0 flex-1 overflow-auto"
+        aria-label="Арбитражи"
       >
-        <SortHeader
-          label="Инструмент"
-          sortKey="ticker"
-          activeKey={sortKey}
-          dir={sortDir}
-          align="left"
-          onClick={onSortClick}
-        />
-        <SortHeader
-          label="Посл. цена"
-          sortKey="last"
-          activeKey={sortKey}
-          dir={sortDir}
-          align="right"
-          onClick={onSortClick}
-        />
-        <SortHeader
-          label="Изм."
-          sortKey="change"
-          activeKey={sortKey}
-          dir={sortDir}
-          align="right"
-          onClick={onSortClick}
-        />
-        <SortHeader
-          label="Изм. %"
-          sortKey="changePercent"
-          activeKey={sortKey}
-          dir={sortDir}
-          align="right"
-          onClick={onSortClick}
-        />
-        <SortHeader
-          label="Δ BB15m"
-          sortKey="bbDelta"
-          activeKey={sortKey}
-          dir={sortDir}
-          align="right"
-          onClick={onSortClick}
-        />
-      </div>
-
-      <ul className="min-h-0 flex-1 overflow-y-auto py-0.5" role="listbox" aria-label="Арбитражи">
-        {sortedPairs.length === 0 ? (
-          <li className="px-3 py-4 text-center text-xs text-muted-foreground">Ничего не найдено</li>
-        ) : (
-          sortedPairs.map((pair) => {
-            const active = pair.ticker === selectedTicker
-            const quote = quotes[pair.ticker]
-            const bb = bbByTicker[pair.ticker]
-            return (
-              <li key={pair.id}>
-                <button
-                  type="button"
+        <TableHeader className="sticky top-0 z-10 bg-tmp-17181e">
+          <TableRow>
+            <SortHeader
+              label="Инструмент"
+              sortKey="ticker"
+              activeKey={sortKey}
+              dir={sortDir}
+              align="left"
+              onClick={onSortClick}
+            />
+            <SortHeader
+              label="Посл. цена"
+              sortKey="last"
+              activeKey={sortKey}
+              dir={sortDir}
+              align="right"
+              onClick={onSortClick}
+            />
+            <SortHeader
+              label="Изм."
+              sortKey="change"
+              activeKey={sortKey}
+              dir={sortDir}
+              align="right"
+              onClick={onSortClick}
+            />
+            <SortHeader
+              label="Изм. %"
+              sortKey="changePercent"
+              activeKey={sortKey}
+              dir={sortDir}
+              align="right"
+              onClick={onSortClick}
+            />
+            <SortHeader
+              label="Δ BB15m"
+              sortKey="bbDelta"
+              activeKey={sortKey}
+              dir={sortDir}
+              align="right"
+              onClick={onSortClick}
+            />
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {sortedPairs.length === 0 ? (
+            <TableRow>
+              <TableCell colSpan={5} className="text-center text-muted-foreground">
+                Ничего не найдено
+              </TableCell>
+            </TableRow>
+          ) : (
+            sortedPairs.map((pair) => {
+              const active = pair.ticker === selectedTicker
+              const quote = quotes[pair.ticker]
+              const bb = bbByTicker[pair.ticker]
+              return (
+                <TableRow
+                  key={pair.id}
                   role="option"
                   aria-selected={active}
-                  className={cn(
-                    'grid w-full cursor-pointer grid-cols-[minmax(0,1.35fr)_minmax(0,0.8fr)_minmax(0,0.65fr)_minmax(0,0.7fr)_minmax(0,0.75fr)] gap-1 px-3 py-1.5 text-left text-[13px] transition-colors',
-                    active
-                      ? 'bg-[rgba(41,98,255,0.12)] outline outline-1 outline-[#2962ff] -outline-offset-1'
-                      : 'hover:bg-[rgba(255,255,255,0.04)]',
-                  )}
+                  data-state={active ? 'selected' : undefined}
+                  className="cursor-pointer"
                   onClick={() => onSelect(pair)}
                 >
-                  <span
-                    className={cn(
-                      'truncate font-medium',
-                      active ? 'text-foreground' : 'text-[rgb(209,212,220)]',
-                    )}
-                    title={pair.ticker}
-                  >
+                  <TableCell className="max-w-[180px] truncate font-medium" title={pair.ticker}>
                     {pair.ticker}
-                  </span>
-                  <QuoteCells quote={quote} bbDelta={bb?.delta ?? null} bbTitle={formatBbTitle(bb?.band ?? null)} />
-                </button>
-              </li>
-            )
-          })
-        )}
-      </ul>
+                  </TableCell>
+                  <QuoteCells
+                    quote={quote}
+                    bbDelta={bb?.delta ?? null}
+                    bbTitle={formatBbTitle(bb?.band ?? null)}
+                  />
+                </TableRow>
+              )
+            })
+          )}
+        </TableBody>
+      </Table>
 
       {showDetails && selected ? (
         <ArbSpreadDetailsCard
@@ -266,19 +273,17 @@ function SortHeader({ label, sortKey, activeKey, dir, align, onClick }: SortHead
   const marker = active ? (dir === 'asc' ? ' ↑' : ' ↓') : ''
 
   return (
-    <button
-      type="button"
+    <TableHead
       className={cn(
-        'cursor-pointer select-none transition-colors hover:text-foreground',
-        align === 'right' ? 'w-full text-right' : 'text-left',
-        active ? 'text-foreground' : 'text-muted-foreground',
+        align === 'right' ? 'text-right' : 'text-left',
+        active ? 'text-foreground' : undefined,
       )}
       onClick={() => onClick(sortKey)}
       aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
     >
       {label}
       {marker}
-    </button>
+    </TableHead>
   )
 }
 
@@ -314,27 +319,31 @@ function QuoteCells({
   const last = quote?.last ?? null
   const change = quote?.change ?? null
   const changePercent = quote?.changePercent ?? null
-  const dir = change == null || change === 0 ? 0 : change > 0 ? 1 : -1
-  const dirClass =
-    dir > 0 ? 'text-[#22ab94]' : dir < 0 ? 'text-[#f23645]' : 'text-[rgb(209,212,220)]'
-  const bbDir = bbDelta == null || bbDelta === 0 ? 0 : bbDelta > 0 ? 1 : -1
-  const bbClass =
-    bbDir > 0 ? 'text-[#22ab94]' : bbDir < 0 ? 'text-[#f23645]' : 'text-[rgb(209,212,220)]'
+  const dirClass = toneClass(change)
+  const bbClass = toneClass(bbDelta)
 
   return (
     <>
-      <span className={cn('text-right tabular-nums', dirClass)}>
+      <TableCell className={cn('text-right tabular-nums', dirClass)}>
         {formatArbNumber(last, 3)}
-      </span>
-      <span className={cn('text-right tabular-nums', dirClass)}>
+      </TableCell>
+      <TableCell className={cn('text-right tabular-nums', dirClass)}>
         {formatArbNumber(change, 3)}
-      </span>
-      <span className={cn('text-right tabular-nums', dirClass)}>
+      </TableCell>
+      <TableCell className={cn('text-right tabular-nums', dirClass)}>
         {formatArbPercent(changePercent, 2)}
-      </span>
-      <span className={cn('text-right tabular-nums', bbClass)} title={bbTitle}>
+      </TableCell>
+      <TableCell className={cn('text-right tabular-nums', bbClass)} title={bbTitle}>
         {formatArbPercent(bbDelta, 2)}
-      </span>
+      </TableCell>
     </>
   )
+}
+
+/** profit/loss класс по знаку числа. */
+function toneClass(value: number | null | undefined): string {
+  if (value == null || value === 0 || !Number.isFinite(value)) {
+    return ''
+  }
+  return value > 0 ? 'profitCell' : 'lossCell'
 }

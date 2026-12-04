@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Calculator, LineChart, Table2 } from 'lucide-react'
+import { ArrowLeftRight, Briefcase, Calculator, LineChart } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import {
   ARB_PAIRS,
@@ -23,7 +23,7 @@ import { useIsMobile } from '@/useIsMobile'
 const TICKER_QUERY = 'ticker'
 
 /** Вкладки мобильного меню арбитражей. */
-type ArbMobileTab = 'chart' | 'table' | 'calculator'
+type ArbMobileTab = 'chart' | 'table' | 'positions' | 'calculator'
 
 /**
  * Пара по ticker/id из query; неизвестный → default.
@@ -37,7 +37,7 @@ function resolvePairFromQuery(raw: string | null): ArbPair {
 }
 
 /**
- * Арбитражи: десктоп — график + список; мобилка — табы График / Таблица / Калькулятор.
+ * Арбитражи: десктоп — график + список; мобилка — табы График / Спреды / Позиции / Калькулятор.
  * Выбранный спред — в query `?ticker=…` (HashRouter: `/#/arbitrages?ticker=…`).
  */
 export function ArbitragesPage() {
@@ -135,21 +135,8 @@ export function ArbitragesPage() {
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
           {mobileTab === 'chart' ? (
-            <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-              <div className="min-h-0 min-w-0 flex-1">
-                <AlorChart symbol={selected.ticker} height="100%" showWidgetBar={false} />
-              </div>
-              <ArbPositionsPanel
-                selectedTicker={selected.ticker}
-                quotes={quotes}
-                onSelectTicker={(ticker) => {
-                  const pair = ARB_PAIRS.find((item) => item.ticker === ticker)
-                  if (pair) {
-                    onSelect(pair)
-                  }
-                }}
-                className="max-h-[42%] overflow-hidden"
-              />
+            <div className="min-h-0 min-w-0 flex-1">
+              <AlorChart symbol={selected.ticker} height="100%" showWidgetBar={false} />
             </div>
           ) : null}
           {mobileTab === 'table' ? (
@@ -164,8 +151,22 @@ export function ArbitragesPage() {
               className="w-full flex-1 border-l-0"
             />
           ) : null}
+          {mobileTab === 'positions' ? (
+            <ArbPositionsPanel
+              selectedTicker={selected.ticker}
+              quotes={quotes}
+              onSelectTicker={(ticker) => {
+                const pair = ARB_PAIRS.find((item) => item.ticker === ticker)
+                if (pair) {
+                  onSelect(pair)
+                  setMobileTab('chart')
+                }
+              }}
+              className="min-h-0 flex-1 overflow-hidden pt-1"
+            />
+          ) : null}
           {mobileTab === 'calculator' ? (
-            <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="min-h-0 flex-1 overflow-y-auto pt-1">
               <ArbSpreadDetailsCard
                 pair={selected}
                 currentSpread={quotes[selected.ticker]?.last ?? null}
@@ -183,9 +184,15 @@ export function ArbitragesPage() {
           />
           <MobileBottomNavItem
             active={mobileTab === 'table'}
-            icon={<Table2 className="h-5 w-5 shrink-0" />}
-            label="Таблица"
+            icon={<ArrowLeftRight className="h-5 w-5 shrink-0" />}
+            label="Спреды"
             onClick={() => setMobileTab('table')}
+          />
+          <MobileBottomNavItem
+            active={mobileTab === 'positions'}
+            icon={<Briefcase className="h-5 w-5 shrink-0" />}
+            label="Позиции"
+            onClick={() => setMobileTab('positions')}
           />
           <MobileBottomNavItem
             active={mobileTab === 'calculator'}

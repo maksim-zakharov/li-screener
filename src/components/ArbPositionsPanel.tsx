@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/utils'
 import { formatArbNumber, type ArbQuoteRow } from '@/arbitrages/arb-quote'
@@ -18,8 +18,14 @@ import {
   saveArbPositions,
   type ArbPosition,
   type ArbPositionPnl,
+  type ArbPositionSide,
 } from '@/arbitrages/arb-positions'
 import { calcSpreadPointValueRub } from '@/arbitrages/moex-iss-margin'
+import {
+  calcArbPositionExpectedFundingRub,
+  isMoexRubfTicker,
+} from '@/arbitrages/moex-rubf-funding'
+import { useLegFunding } from '@/arbitrages/useLegFunding'
 import { useLegMargins } from '@/arbitrages/useLegMargins'
 import { AddArbPositionDialog } from '@/components/AddArbPositionDialog'
 import { Button } from '@/components/ui/button'
@@ -41,6 +47,31 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { useIsMobile } from '@/useIsMobile'
+
+/** Строка позиции для таблицы / мобильных карточек. */
+interface ArbPositionRowView {
+  /** Позиция */
+  pos: ArbPosition
+  /** Направление */
+  side: ArbPositionSide
+  /** Средняя спреда */
+  avgSpread: number
+  /** Live last */
+  current: number | null
+  /** Live PnL */
+  pnl: ArbPositionPnl | null
+  /** Фандинг ₽ */
+  funding: number | null
+  /** TP */
+  takeProfit: number | null
+  /** SL */
+  stopLoss: number | null
+  /** PnL на TP */
+  tpPnl: ArbPositionPnl | null
+  /** PnL на SL */
+  slPnl: ArbPositionPnl | null
+}
 
 interface ArbPositionsPanelProps {
   /** Текущий спред на графике — дефолт в модалке */
@@ -54,7 +85,7 @@ interface ArbPositionsPanelProps {
 }
 
 /**
- * Таблица позиций — разметка как PositionsWidget; PnL от live last как в списке спредов.
+ * Позиции: десктоп — таблица; мобилка — карточки (лейбл+значение, 3 колонки).
  * Клик по спреду — выбор на графике; «Изменить» — диалог; «Закрыть» — подтверждение.
  */
 export function ArbPositionsPanel({
@@ -63,6 +94,7 @@ export function ArbPositionsPanel({
   onSelectTicker,
   className,
 }: ArbPositionsPanelProps) {
+  const isMobile = useIsMobile()
   const [positions, setPositions] = useState<ArbPosition[]>(() => loadArbPositions())
   const [dialogOpen, setDialogOpen] = useState(false)
   const [editingPosition, setEditingPosition] = useState<ArbPosition | null>(null)
@@ -115,7 +147,20 @@ export function ArbPositionsPanel({
     return [...codes]
   }, [positions])
 
+  const fundingCodes = useMemo(() => {
+    const codes = new Set<string>()
+    for (const pos of positions) {
+      for (const leg of pos.legs) {
+        if (isMoexRubfTicker(leg.code)) {
+          codes.add(leg.code)
+        }
+      }
+    }
+    return [...codes]
+  }, [positions])
+
   const { volumeByCode } = useLegMargins(marginCodes)
+  const { fundingPerLotByCode, loading: fundingLoading } = useLegFunding(fundingCodes)
 
   const onDialogOpenChange = useCallback((open: boolean) => {
     setDialogOpen(open)
@@ -162,7 +207,7 @@ export function ArbPositionsPanel({
     setPositions((prev) => prev.filter((row) => row.id !== id))
   }, [closingPosition])
 
-  const rows = positions.map((pos) => {
+  const rows: ArbPositionRowView[] = positions.map((pos) => {
     const side = resolvePositionSide(pos)
     const avgSpread = resolvePositionAvgSpread(pos) ?? pos.avgSpread
     const current = quotes[pos.ticker]?.last ?? null
@@ -170,13 +215,18 @@ export function ArbPositionsPanel({
     const refVolume = refLeg ? (volumeByCode[refLeg.code] ?? null) : null
     const refLots = refLeg?.qty ?? 0
     const pnl = calcPositionLivePnl(avgSpread, current, refVolume, refLots, side)
+    const funding = calcArbPositionExpectedFundingRub(
+      pos.legs,
+      side,
+      fundingPerLotByCode,
+    )
     const takeProfit = normalizeOptionalPrice(pos.takeProfit)
     const stopLoss = normalizeOptionalPrice(pos.stopLoss)
     const tpPnl =
       takeProfit != null ? calcPositionLivePnl(avgSpread, takeProfit, refVolume, refLots, side) : null
     const slPnl =
       stopLoss != null ? calcPositionLivePnl(avgSpread, stopLoss, refVolume, refLots, side) : null
-    return { pos, side, avgSpread, current, pnl, takeProfit, stopLoss, tpPnl, slPnl }
+    return { pos, side, avgSpread, current, pnl, funding, takeProfit, stopLoss, tpPnl, slPnl }
   })
 
   useEffect(() => {
@@ -210,6 +260,109 @@ export function ArbPositionsPanel({
   const rubPnls = rows.map((row) => (row.pnl?.kind === 'rub' ? row.pnl.value : null))
   const hasRubTotal = rubPnls.some((value) => value != null)
   const totalRub = rubPnls.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+  const fundingValues = rows.map((row) => row.funding)
+  const hasFundingTotal = fundingValues.some((value) => value != null)
+  const totalFunding = fundingValues.reduce<number>((sum, value) => sum + (value ?? 0), 0)
+
+  const desktopHeaderActions = (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-sm font-medium">Позиции</span>
+      <Button type="button" variant="outline" size="sm" onClick={onOpenCreate}>
+        Добавить позицию
+      </Button>
+    </div>
+  )
+
+  const dialogs = (
+    <>
+      <AddArbPositionDialog
+        open={dialogOpen}
+        onOpenChange={onDialogOpenChange}
+        defaultTicker={selectedTicker}
+        editingPosition={editingPosition}
+        onSave={onSave}
+      />
+
+      <Dialog
+        open={closingPosition != null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setClosingPosition(null)
+          }
+        }}
+      >
+        <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
+          <DialogHeader>
+            <DialogTitle>Закрыть позицию?</DialogTitle>
+            <DialogDescription>
+              Позиция по спреду{' '}
+              <span className="font-medium text-foreground">
+                {closingPosition?.ticker ?? '—'}
+              </span>{' '}
+              будет удалена из списка. Это действие нельзя отменить.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody />
+          <DialogFooter className="px-5 pb-5">
+            <Button type="button" variant="secondary" onClick={() => setClosingPosition(null)}>
+              Отмена
+            </Button>
+            <Button type="button" variant="destructive" onClick={onConfirmClose}>
+              Закрыть позицию
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  )
+
+  if (isMobile) {
+    return (
+      <section className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', className)}>
+        <div className="shrink-0 bg-card px-3 py-2">
+          <span className="text-sm font-medium">Позиции</span>
+        </div>
+        <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pt-1">
+          {rows.length === 0 ? (
+            <div className="px-3 py-8 text-center text-[12px] text-muted-foreground">Нет позиций</div>
+          ) : (
+            rows.map((row) => (
+              <ArbPositionMobileCard
+                key={row.pos.id}
+                row={row}
+                selected={row.pos.ticker === selectedTicker}
+                fundingLoading={fundingLoading}
+                onSelect={() => onSelectSpread(row.pos.ticker)}
+                onEdit={() => onOpenEdit(row.pos)}
+                onClose={() => setClosingPosition(row.pos)}
+              />
+            ))
+          )}
+          <div className="px-3 pt-1 pb-2">
+            <Button type="button" variant="default" size="lg" className="w-full" onClick={onOpenCreate}>
+              Добавить позицию
+            </Button>
+          </div>
+        </div>
+        {rows.length > 0 ? (
+          <div className="grid shrink-0 grid-cols-3 gap-2 border-t border-[rgba(166,189,213,0.15)] px-3 py-2">
+            <MobileMetric label="Позиций" value={String(rows.length)} />
+            <MobileMetric
+              label="Фандинг"
+              value={hasFundingTotal ? formatFundingRub(totalFunding) : '—'}
+              valueClassName={toneClass(hasFundingTotal ? totalFunding : null)}
+            />
+            <MobileMetric
+              label="PnL"
+              value={hasRubTotal ? formatPnlRub(totalRub) : '—'}
+              valueClassName={toneClass(hasRubTotal ? totalRub : null)}
+            />
+          </div>
+        ) : null}
+        {dialogs}
+      </section>
+    )
+  }
 
   return (
     <section className={cn('flex min-h-0 shrink-0 flex-col overflow-hidden', className)}>
@@ -217,18 +370,7 @@ export function ArbPositionsPanel({
         <TableHeader>
           <TableRow>
             <TableHead className="w-[200px] text-left" colSpan={COLUMN_COUNT}>
-              <div className="flex items-center justify-between">
-                <span>Позиции</span>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  className="h-6 text-[10px]"
-                  onClick={onOpenCreate}
-                >
-                  Добавить позицию
-                </Button>
-              </div>
+              {desktopHeaderActions}
             </TableHead>
           </TableRow>
         </TableHeader>
@@ -239,6 +381,12 @@ export function ArbPositionsPanel({
             <TableHead className="text-right">Средняя</TableHead>
             <TableHead className="text-right">Текущая</TableHead>
             <TableHead className="text-right">Лотность</TableHead>
+            <TableHead
+              className="text-right"
+              title="Индикативный фандинг *RUBF на объём позиции (нетто по ногам)"
+            >
+              Фандинг
+            </TableHead>
             <TableHead className="text-right">PnL</TableHead>
             <TableHead className="text-right">TP</TableHead>
             <TableHead className="text-right">SL</TableHead>
@@ -253,9 +401,20 @@ export function ArbPositionsPanel({
               </TableCell>
             </TableRow>
           ) : (
-            rows.map(({ pos, side, avgSpread, current, pnl, takeProfit, stopLoss, tpPnl, slPnl }) => {
-              const dir = pnl == null || pnl.value === 0 ? 0 : pnl.value > 0 ? 1 : -1
-              const dirClass = dir > 0 ? 'profitCell' : dir < 0 ? 'lossCell' : ''
+            rows.map((row) => {
+              const {
+                pos,
+                side,
+                avgSpread,
+                current,
+                pnl,
+                funding,
+                takeProfit,
+                stopLoss,
+                tpPnl,
+                slPnl,
+              } = row
+              const dirClass = toneClass(pnl?.value ?? null)
               const currentClass =
                 current == null || avgSpread === current
                   ? ''
@@ -263,7 +422,7 @@ export function ArbPositionsPanel({
                     ? 'profitCell'
                     : 'lossCell'
               const sideClass = side === 'buy' ? 'profitCell' : 'lossCell'
-
+              const fundingClass = toneClass(funding)
               const isSelected = pos.ticker === selectedTicker
 
               return (
@@ -288,6 +447,12 @@ export function ArbPositionsPanel({
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
                     {formatPositionLots(pos.legs)}
+                  </TableCell>
+                  <TableCell
+                    className={cn('text-right tabular-nums', fundingClass)}
+                    title="Фандинг *RUBF на лотность позиции"
+                  >
+                    {fundingLoading && funding == null ? '…' : formatFundingRub(funding)}
                   </TableCell>
                   <TableCell className={cn('text-right tabular-nums', dirClass)}>
                     {formatLivePnl(pnl)}
@@ -335,16 +500,20 @@ export function ArbPositionsPanel({
           <TableFooter>
             <TableRow>
               <TableCell colSpan={5} className="text-right font-medium">
-                Итого PnL
+                Итого
               </TableCell>
               <TableCell
                 className={cn(
                   'text-right font-medium tabular-nums',
-                  hasRubTotal && totalRub > 0
-                    ? 'profitCell'
-                    : hasRubTotal && totalRub < 0
-                      ? 'lossCell'
-                      : '',
+                  toneClass(hasFundingTotal ? totalFunding : null),
+                )}
+              >
+                {hasFundingTotal ? formatFundingRub(totalFunding) : '—'}
+              </TableCell>
+              <TableCell
+                className={cn(
+                  'text-right font-medium tabular-nums',
+                  toneClass(hasRubTotal ? totalRub : null),
                 )}
               >
                 {hasRubTotal ? formatPnlRub(totalRub) : '—'}
@@ -354,50 +523,164 @@ export function ArbPositionsPanel({
           </TableFooter>
         ) : null}
       </Table>
-
-      <AddArbPositionDialog
-        open={dialogOpen}
-        onOpenChange={onDialogOpenChange}
-        defaultTicker={selectedTicker}
-        editingPosition={editingPosition}
-        onSave={onSave}
-      />
-
-      <Dialog
-        open={closingPosition != null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setClosingPosition(null)
-          }
-        }}
-      >
-        <DialogContent className="sm:max-w-md" aria-describedby={undefined}>
-          <DialogHeader>
-            <DialogTitle>Закрыть позицию?</DialogTitle>
-            <DialogDescription>
-              Позиция по спреду{' '}
-              <span className="font-medium text-foreground">
-                {closingPosition?.ticker ?? '—'}
-              </span>{' '}
-              будет удалена из списка. Это действие нельзя отменить.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody />
-          <DialogFooter className="px-5 pb-5">
-            <Button type="button" variant="secondary" onClick={() => setClosingPosition(null)}>
-              Отмена
-            </Button>
-            <Button type="button" variant="destructive" onClick={onConfirmClose}>
-              Закрыть позицию
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      {dialogs}
     </section>
   )
 }
 
-const COLUMN_COUNT = 9
+interface ArbPositionMobileCardProps {
+  /** Данные строки */
+  row: ArbPositionRowView
+  /** Выбрана на графике */
+  selected: boolean
+  /** Грузится фандинг */
+  fundingLoading: boolean
+  /** Клик по карточке */
+  onSelect: () => void
+  /** Редактировать */
+  onEdit: () => void
+  /** Закрыть */
+  onClose: () => void
+}
+
+/** Мобильная карточка позиции: сетка 3× лейбл+значение. */
+function ArbPositionMobileCard({
+  row,
+  selected,
+  fundingLoading,
+  onSelect,
+  onEdit,
+  onClose,
+}: ArbPositionMobileCardProps) {
+  const {
+    pos,
+    side,
+    avgSpread,
+    current,
+    pnl,
+    funding,
+    takeProfit,
+    stopLoss,
+    tpPnl,
+    slPnl,
+  } = row
+  const currentClass =
+    current == null || avgSpread === current
+      ? undefined
+      : current > avgSpread
+        ? 'profitCell'
+        : 'lossCell'
+  const sideClass = side === 'buy' ? 'profitCell' : 'lossCell'
+
+  return (
+    <article
+      role="button"
+      tabIndex={0}
+      className={cn(
+        'cursor-pointer bg-card px-3 py-3',
+        selected && 'bg-accent/40',
+      )}
+      onClick={onSelect}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault()
+          onSelect()
+        }
+      }}
+    >
+      <div className="mb-2 truncate text-[13px] font-semibold text-foreground" title={pos.ticker}>
+        {pos.ticker}
+      </div>
+      <div className="grid grid-cols-3 gap-x-2 gap-y-2.5">
+        <MobileMetric
+          label="Напр."
+          value={formatPositionSide(side)}
+          valueClassName={sideClass}
+        />
+        <MobileMetric label="Средняя" value={formatArbNumber(avgSpread, 3)} />
+        <MobileMetric
+          label="Текущая"
+          value={formatArbNumber(current, 3)}
+          valueClassName={currentClass}
+        />
+        <MobileMetric label="Лотность" value={formatPositionLots(pos.legs)} />
+        <MobileMetric
+          label="Фандинг"
+          value={fundingLoading && funding == null ? '…' : formatFundingRub(funding)}
+          valueClassName={toneClass(funding)}
+        />
+        <MobileMetric
+          label="PnL"
+          value={formatLivePnl(pnl)}
+          valueClassName={toneClass(pnl?.value ?? null)}
+        />
+        <MobileMetric label="TP" value={renderExitLevelCell(takeProfit, tpPnl, 'tp', 'start')} />
+        <MobileMetric label="SL" value={renderExitLevelCell(stopLoss, slPnl, 'sl', 'start')} />
+      </div>
+      <div className="mt-3 flex flex-col gap-2">
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          className="w-full"
+          onClick={(event) => {
+            event.stopPropagation()
+            onEdit()
+          }}
+        >
+          Изменить
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="lg"
+          className="w-full"
+          onClick={(event) => {
+            event.stopPropagation()
+            onClose()
+          }}
+        >
+          Закрыть
+        </Button>
+      </div>
+    </article>
+  )
+}
+
+interface MobileMetricProps {
+  /** Подпись */
+  label: string
+  /** Значение */
+  value: ReactNode
+  /** Класс значения */
+  valueClassName?: string
+}
+
+/** Ячейка карточки: лейбл сверху, значение снизу (оба слева). */
+function MobileMetric({
+  label,
+  value,
+  valueClassName,
+}: MobileMetricProps) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</div>
+      <div className={cn('mt-0.5 text-left text-[12px] tabular-nums text-foreground', valueClassName)}>
+        {value}
+      </div>
+    </div>
+  )
+}
+
+/** profit/loss класс по знаку числа. */
+function toneClass(value: number | null | undefined): string {
+  if (value == null || value === 0 || !Number.isFinite(value)) {
+    return ''
+  }
+  return value > 0 ? 'profitCell' : 'lossCell'
+}
+
+const COLUMN_COUNT = 10
 
 function formatLivePnl(pnl: ArbPositionPnl | null): string {
   if (pnl == null) {
@@ -419,6 +702,18 @@ function formatPnlRub(value: number): string {
   return `${sign}${rounded.toLocaleString('ru-RU')} ₽`
 }
 
+/** Фандинг с копейками; «+» = к получению. */
+function formatFundingRub(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) {
+    return '—'
+  }
+  const sign = value > 0 ? '+' : ''
+  return `${sign}${value.toLocaleString('ru-RU', {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 0,
+  })} ₽`
+}
+
 /** Положительная цена уровня или null. */
 function normalizeOptionalPrice(value: number | null | undefined): number | null {
   if (value == null || !Number.isFinite(value) || value <= 0) {
@@ -432,6 +727,7 @@ function renderExitLevelCell(
   price: number | null,
   expectedPnl: ArbPositionPnl | null,
   kind: 'tp' | 'sl',
+  align: 'start' | 'end' = 'end',
 ) {
   if (price == null) {
     return '—'
@@ -441,7 +737,12 @@ function renderExitLevelCell(
     expectedPnl == null || expectedPnl.value === 0 ? 0 : expectedPnl.value > 0 ? 1 : -1
   const pnlClass = pnlDir > 0 ? 'profitCell' : pnlDir < 0 ? 'lossCell' : ''
   return (
-    <div className="flex flex-col items-end gap-0.5">
+    <div
+      className={cn(
+        'flex flex-col gap-0.5',
+        align === 'end' ? 'items-end' : 'items-start',
+      )}
+    >
       <span className={priceClass}>{formatArbNumber(price, 3)}</span>
       {expectedPnl != null ? (
         <span className={cn('text-[10px]', pnlClass)}>{formatLivePnl(expectedPnl)}</span>

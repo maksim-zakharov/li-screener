@@ -20,19 +20,16 @@ export interface ArbPair {
 }
 
 /** Календарный спред 1:1. */
-function calendarPair(
-  ticker: string,
-  description: string,
-): ArbPair {
-  return ratioPair(ticker, description, [1, 1], 1)
+function calendarPair(ticker: string, description = ''): ArbPair {
+  return ratioPair(ticker, [1, 1], 1, description)
 }
 
 /** Пара с заданным соотношением лотов. */
 function ratioPair(
   ticker: string,
-  description: string,
   lotRatios: number[],
   defaultBaseLots: number,
+  description = '',
 ): ArbPair {
   return {
     id: ticker,
@@ -109,7 +106,7 @@ export function resolveMetalTripleLotRatios(
  * Тройник металл ×31.1 / FX / GOLD|SILV.
  * Статичные лотности — fallback; в UI пересчёт от LAST металла.
  */
-function metalTriplePair(ticker: string, description: string): ArbPair {
+function metalTriplePair(ticker: string, description = ''): ArbPair {
   const legs = parseCompositeTicker(ticker)
   const codes = legs?.map((l) => l.code) ?? []
   const kind = resolveMetalTripleKind(codes) ?? 'gold'
@@ -204,7 +201,7 @@ export function resolveUcnyFxTripleLotRatios(
 }
 
 /** Тройник EUR/USD: средняя нога пересчитывается от LAST ED. */
-function edFxTriplePair(ticker: string, description: string): ArbPair {
+function edFxTriplePair(ticker: string, description = ''): ArbPair {
   const { lotRatios, defaultBaseLots } = resolveEdFxTripleLotRatios(null)
   return {
     id: ticker,
@@ -217,7 +214,7 @@ function edFxTriplePair(ticker: string, description: string): ArbPair {
 }
 
 /** Тройник SI/CNY: средняя нога пересчитывается от LAST UCNY. */
-function ucnyFxTriplePair(ticker: string, description: string): ArbPair {
+function ucnyFxTriplePair(ticker: string, description = ''): ArbPair {
   const { lotRatios, defaultBaseLots } = resolveUcnyFxTripleLotRatios(null)
   return {
     id: ticker,
@@ -244,38 +241,38 @@ function stockFuturePair(stock: string, futureRoot = stock): ArbPair {
  * Форекс / металлы / валютные календарные спреды FORTS.
  */
 export const ARB_FOREX_PAIRS: ArbPair[] = [
-  calendarPair('GOLD-12.26/GOLD-3.27', 'Золото · календарный спред'),
-  calendarPair('SILV-12.26/SILV-3.27', 'Серебро · календарный спред'),
-  calendarPair('ED-12.26/ED-3.27', 'EUR/USD · календарный спред'),
-  calendarPair('CNY-12.26/CNYRUBF', 'CNY · квартал vs вечный'),
-  calendarPair('CNY-3.27/CNYRUBF', 'CNY · квартал vs вечный · H27'),
-  calendarPair('SI-12.26/USDRUBF', 'SI · квартал vs USDRUBF'),
-  calendarPair('SI-3.27/USDRUBF', 'SI · квартал vs USDRUBF · H27'),
-  calendarPair('MIX-12.26/IMOEXF', 'MIX · квартал vs IMOEXF'),
-  ratioPair('SI-12.26/CNY-12.26', 'SI / CNY · квартал', [40, 267], 40),
-  ratioPair('SI-3.27/CNY-3.27', 'SI / CNY · H27', [40, 267], 40),
-  ratioPair('USDRUBF/CNYRUBF', 'USD / CNY · вечные', [1, 6.6683], 1),
-  ratioPair('EURRUBF/CNYRUBF', 'EUR / CNY · вечные', [1, 8], 1),
-  edFxTriplePair('EURRUBF/USDRUBF/ED-12.26', 'EUR ₽ / USD ₽ vs ED · USDRUBF = LAST(ED)'),
-  edFxTriplePair('EURRUBF/USDRUBF/ED-3.27', 'EUR ₽ / USD ₽ vs ED · H27 · USDRUBF = LAST(ED)'),
-  edFxTriplePair('EURRUBF/SI-12.26/ED-12.26', 'EUR ₽ / SI vs ED · SI = LAST(ED)'),
-  edFxTriplePair('EURRUBF/SI-3.27/ED-3.27', 'EUR ₽ / SI vs ED · H27 · SI = LAST(ED)'),
-  edFxTriplePair('EU-12.26/USDRUBF/ED-12.26', 'EU / USD ₽ vs ED · USDRUBF = LAST(ED)'),
-  edFxTriplePair('EU-3.27/USDRUBF/ED-3.27', 'EU / USD ₽ vs ED · H27 · USDRUBF = LAST(ED)'),
-  ucnyFxTriplePair('SI-12.26/CNYRUBF/UCNY-12.26', 'SI / CNY ₽ vs UCNY · CNYRUBF = LAST(UCNY)'),
-  ucnyFxTriplePair('SI-3.27/CNYRUBF/UCNY-3.27', 'SI / CNY ₽ vs UCNY · H27 · CNYRUBF = LAST(UCNY)'),
-  ucnyFxTriplePair('USDRUBF/CNY-12.26/UCNY-12.26', 'USD ₽ / CNY vs UCNY · CNY = LAST(UCNY)'),
-  ucnyFxTriplePair('USDRUBF/CNY-3.27/UCNY-3.27', 'USD ₽ / CNY vs UCNY · H27 · CNY = LAST(UCNY)'),
-  calendarPair('GLDRUBF/GL-12.26', 'Золото · вечный vs квартал'),
-  calendarPair('GLDRUBF/GL-3.27', 'Золото · вечный vs квартал · H27'),
-  metalTriplePair('GLDRUBF*31.1/USDRUBF/GOLD-12.26', 'Золото ₽ → $/oz vs GOLD'),
-  metalTriplePair('GLDRUBF*31.1/SI-12.26/GOLD-12.26', 'GLDRUBF / SI / GOLD'),
-  metalTriplePair('GLDRUBF*31.1/USDRUBF/GOLD-3.27', 'Золото ₽ → $/oz vs GOLD · H27'),
-  metalTriplePair('GLDRUBF*31.1/SI-3.27/GOLD-3.27', 'GLDRUBF / SI / GOLD · H27'),
-  metalTriplePair('SLVRUBF*31.1/USDRUBF/SILV-12.26', 'Серебро ₽ → $/oz vs SILV'),
-  metalTriplePair('SLVRUBF*31.1/USDRUBF/SILV-3.27', 'Серебро ₽ → $/oz vs SILV · H27'),
-  metalTriplePair('SLVRUBF*31.1/SI-12.26/SILV-12.26', 'SLVRUBF / SI / SILV'),
-  metalTriplePair('SLVRUBF*31.1/SI-3.27/SILV-3.27', 'SLVRUBF / SI / SILV · H27'),
+  calendarPair('GOLD-12.26/GOLD-3.27'),
+  calendarPair('SILV-12.26/SILV-3.27'),
+  calendarPair('ED-12.26/ED-3.27'),
+  calendarPair('CNY-12.26/CNYRUBF'),
+  calendarPair('CNY-3.27/CNYRUBF'),
+  calendarPair('SI-12.26/USDRUBF'),
+  calendarPair('SI-3.27/USDRUBF'),
+  calendarPair('MIX-12.26/IMOEXF'),
+  ratioPair('SI-12.26/CNY-12.26', [40, 267], 40),
+  ratioPair('SI-3.27/CNY-3.27', [40, 267], 40),
+  ratioPair('USDRUBF/CNYRUBF', [1, 6.6683], 1),
+  ratioPair('EURRUBF/CNYRUBF', [1, 8], 1),
+  edFxTriplePair('EURRUBF/USDRUBF/ED-12.26'),
+  edFxTriplePair('EURRUBF/USDRUBF/ED-3.27'),
+  edFxTriplePair('EURRUBF/SI-12.26/ED-12.26'),
+  edFxTriplePair('EURRUBF/SI-3.27/ED-3.27'),
+  edFxTriplePair('EU-12.26/USDRUBF/ED-12.26'),
+  edFxTriplePair('EU-3.27/USDRUBF/ED-3.27'),
+  ucnyFxTriplePair('SI-12.26/CNYRUBF/UCNY-12.26'),
+  ucnyFxTriplePair('SI-3.27/CNYRUBF/UCNY-3.27'),
+  ucnyFxTriplePair('USDRUBF/CNY-12.26/UCNY-12.26'),
+  ucnyFxTriplePair('USDRUBF/CNY-3.27/UCNY-3.27'),
+  calendarPair('GLDRUBF/GL-12.26'),
+  calendarPair('GLDRUBF/GL-3.27'),
+  metalTriplePair('GLDRUBF*31.1/USDRUBF/GOLD-12.26'),
+  metalTriplePair('GLDRUBF*31.1/SI-12.26/GOLD-12.26'),
+  metalTriplePair('GLDRUBF*31.1/USDRUBF/GOLD-3.27'),
+  metalTriplePair('GLDRUBF*31.1/SI-3.27/GOLD-3.27'),
+  metalTriplePair('SLVRUBF*31.1/USDRUBF/SILV-12.26'),
+  metalTriplePair('SLVRUBF*31.1/USDRUBF/SILV-3.27'),
+  metalTriplePair('SLVRUBF*31.1/SI-12.26/SILV-12.26'),
+  metalTriplePair('SLVRUBF*31.1/SI-3.27/SILV-3.27'),
 ]
 
 /**

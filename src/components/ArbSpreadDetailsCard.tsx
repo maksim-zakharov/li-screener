@@ -16,6 +16,15 @@ import {
 import { useLegFunding } from '@/arbitrages/useLegFunding'
 import { useLegMargins } from '@/arbitrages/useLegMargins'
 import { useMetalTripleLots } from '@/arbitrages/useMetalTripleLots'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableFooter,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
 
 /** Смещение стоп/тейк по умолчанию, % от текущего спреда. */
 const DEFAULT_STOP_TAKE_PCT = 0.1
@@ -129,7 +138,7 @@ export function ArbSpreadDetailsCard({
   return (
     <div
       className={cn(
-        'shrink-0 border-t border-[rgba(166,189,213,0.2)] bg-[rgb(19,19,23)] px-3 py-3',
+        'shrink-0 bg-[rgb(19,19,23)] px-3 py-3',
         className,
       )}
     >
@@ -137,7 +146,9 @@ export function ArbSpreadDetailsCard({
         <div className="truncate text-sm font-semibold text-foreground" title={pair.ticker}>
           {pair.ticker}
         </div>
-        <div className="text-xs text-muted-foreground">{pair.description}</div>
+        {pair.description ? (
+          <div className="text-xs text-muted-foreground">{pair.description}</div>
+        ) : null}
         <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[rgb(156,165,178)]">
           <span>
             Соотношение лотов:{' '}
@@ -176,97 +187,101 @@ export function ArbSpreadDetailsCard({
         <span className="text-[11px]">лот.</span>
       </label>
 
-      <div className="overflow-hidden rounded border border-[rgba(166,189,213,0.15)]">
-        <div className="grid grid-cols-[minmax(0,1.2fr)_0.7fr_1fr_1fr] gap-1 bg-[rgba(255,255,255,0.03)] px-2 py-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-          <span>Нога</span>
-          <span className="text-right">Лоты</span>
-          <span className="text-right">ГО, ₽</span>
-          <span className="text-right">Маржа, ₽</span>
-        </div>
-        {rows.map((row) => (
-          <div
-            key={row.code}
-            className="grid grid-cols-[minmax(0,1.2fr)_0.7fr_1fr_1fr] gap-1 border-t border-[rgba(166,189,213,0.08)] px-2 py-1.5 text-[12px]"
-          >
-            <span className="truncate font-medium text-[rgb(209,212,220)]" title={row.code}>
-              {row.code}
-            </span>
-            <span className="text-right tabular-nums text-foreground">{row.qty}</span>
-            <span className="text-right tabular-nums text-[rgb(209,212,220)]">
-              {loading && row.go == null ? '…' : formatRub(row.go)}
-            </span>
-            <span className="text-right tabular-nums text-foreground">
-              {loading && row.margin == null ? '…' : formatRub(row.margin)}
-            </span>
-          </div>
-        ))}
-        <div className="grid grid-cols-[minmax(0,1.2fr)_0.7fr_1fr_1fr] gap-1 border-t border-[rgba(166,189,213,0.2)] bg-[rgba(41,98,255,0.08)] px-2 py-1.5 text-[12px] font-semibold">
-          <span className="text-foreground">Итого ГО</span>
-          <span />
-          <span />
-          <span className="text-right tabular-nums text-foreground">
-            {waitingMargins ? '…' : formatRub(hasAnyMargin ? totalMargin : null)}
-          </span>
-        </div>
-      </div>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Нога</TableHead>
+            <TableHead className="text-right">Лоты</TableHead>
+            <TableHead className="text-right">ГО, ₽</TableHead>
+            <TableHead className="text-right">Маржа, ₽</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {rows.map((row) => (
+            <TableRow key={row.code}>
+              <TableCell className="max-w-[140px] truncate font-medium" title={row.code}>
+                {row.code}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">{row.qty}</TableCell>
+              <TableCell className="text-right tabular-nums text-muted-foreground">
+                {loading && row.go == null ? '…' : formatRub(row.go)}
+              </TableCell>
+              <TableCell className="text-right tabular-nums">
+                {loading && row.margin == null ? '…' : formatRub(row.margin)}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+        <TableFooter>
+          <TableRow>
+            <TableCell className="font-medium">Итого ГО</TableCell>
+            <TableCell />
+            <TableCell />
+            <TableCell className="text-right font-medium tabular-nums">
+              {waitingMargins ? '…' : formatRub(hasAnyMargin ? totalMargin : null)}
+            </TableCell>
+          </TableRow>
+        </TableFooter>
+      </Table>
 
       {hasRubf ? (
         <div className="mt-3 space-y-1.5">
-          <div className="text-[11px] font-medium text-[rgb(209,212,220)]">
+          <div className="text-[11px] font-medium text-foreground">
             Фандинг
             <span className="ml-1 font-normal text-muted-foreground">
               (индикативный · на объём позиции)
             </span>
           </div>
-          <div className="overflow-hidden rounded border border-[rgba(166,189,213,0.15)]">
-            <div className="grid grid-cols-[minmax(0,1.2fr)_1fr_1fr_1fr] gap-1 bg-[rgba(255,255,255,0.03)] px-2 py-1 text-[10px] uppercase tracking-wide text-muted-foreground">
-              <span>Нога</span>
-              <span className="text-right">₽/лот</span>
-              <span className="text-right">Лонг</span>
-              <span className="text-right">Шорт</span>
-            </div>
-            {rows
-              .filter((row) => isMoexRubfTicker(row.code))
-              .map((row) => {
-                const perLot = fundingPerLotByCode[row.code]
-                const longPay =
-                  perLot != null && row.qty > 0
-                    ? calcMoexRubfFundingPaymentRub(perLot, 'long', row.qty)
-                    : null
-                const shortPay =
-                  perLot != null && row.qty > 0
-                    ? calcMoexRubfFundingPaymentRub(perLot, 'short', row.qty)
-                    : null
-                return (
-                  <div
-                    key={`fund-${row.code}`}
-                    className="grid grid-cols-[minmax(0,1.2fr)_1fr_1fr_1fr] gap-1 border-t border-[rgba(166,189,213,0.08)] px-2 py-1.5 text-[12px]"
-                  >
-                    <span className="truncate font-medium text-[rgb(209,212,220)]" title={row.code}>
-                      {row.code}
-                    </span>
-                    <span className="text-right tabular-nums text-[rgb(209,212,220)]">
-                      {fundingLoading && perLot == null ? '…' : formatFundingRub(perLot)}
-                    </span>
-                    <span
-                      className={`text-right tabular-nums ${fundingToneClass(longPay)}`}
-                    >
-                      {fundingLoading && longPay == null ? '…' : formatSignedRub(longPay)}
-                    </span>
-                    <span
-                      className={`text-right tabular-nums ${fundingToneClass(shortPay)}`}
-                    >
-                      {fundingLoading && shortPay == null ? '…' : formatSignedRub(shortPay)}
-                    </span>
-                  </div>
-                )
-              })}
-          </div>
+          <Table>
+            <TableHeader>
+              <TableRow>
+                <TableHead>Нога</TableHead>
+                <TableHead className="text-right">₽/лот</TableHead>
+                <TableHead className="text-right">Лонг</TableHead>
+                <TableHead className="text-right">Шорт</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows
+                .filter((row) => isMoexRubfTicker(row.code))
+                .map((row) => {
+                  const perLot = fundingPerLotByCode[row.code]
+                  const longPay =
+                    perLot != null && row.qty > 0
+                      ? calcMoexRubfFundingPaymentRub(perLot, 'long', row.qty)
+                      : null
+                  const shortPay =
+                    perLot != null && row.qty > 0
+                      ? calcMoexRubfFundingPaymentRub(perLot, 'short', row.qty)
+                      : null
+                  return (
+                    <TableRow key={`fund-${row.code}`}>
+                      <TableCell className="max-w-[140px] truncate font-medium" title={row.code}>
+                        {row.code}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                        {fundingLoading && perLot == null ? '…' : formatFundingRub(perLot)}
+                      </TableCell>
+                      <TableCell
+                        className={cn('text-right tabular-nums', fundingToneClass(longPay))}
+                      >
+                        {fundingLoading && longPay == null ? '…' : formatSignedRub(longPay)}
+                      </TableCell>
+                      <TableCell
+                        className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
+                      >
+                        {fundingLoading && shortPay == null ? '…' : formatSignedRub(shortPay)}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+            </TableBody>
+          </Table>
           {fundingError ? (
-            <div className="text-[11px] text-[#f23645]">Не удалось загрузить фандинг: {fundingError}</div>
+            <div className="text-[11px] text-destructive">Не удалось загрузить фандинг: {fundingError}</div>
           ) : (
             <div className="text-[10px] text-muted-foreground">
-              + ставка: лонг платит / шорт получает · ISS SWAPRATE · USD/EUR до ~18:00 МСК часто 0
+              + ставка: лонг платит / шорт получает · USD/EUR до ~18:00 МСК часто 0
             </div>
           )}
         </div>
@@ -302,12 +317,8 @@ export function ArbSpreadDetailsCard({
       </div>
 
       {error ? (
-        <div className="mt-2 text-[11px] text-[#f23645]">Не удалось загрузить ГО: {error}</div>
-      ) : (
-        <div className="mt-2 text-[10px] text-muted-foreground">
-          ГО — INITIALMARGIN (₽ на 1 контракт) с MOEX ISS
-        </div>
-      )}
+        <div className="mt-2 text-[11px] text-destructive">Не удалось загрузить ГО: {error}</div>
+      ) : null}
     </div>
   )
 }
@@ -392,9 +403,9 @@ function formatFundingRub(value: number | null | undefined): string {
 
 function fundingToneClass(value: number | null): string {
   if (value == null || value === 0) {
-    return 'text-[rgb(209,212,220)]'
+    return ''
   }
-  return value > 0 ? 'text-[#22ab94]' : 'text-[#f23645]'
+  return value > 0 ? 'profitCell' : 'lossCell'
 }
 
 function formatLevel(value: number): string {
