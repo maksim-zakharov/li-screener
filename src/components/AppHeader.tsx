@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { SettingsDialog } from '@/components/SettingsDialog'
 import {
@@ -11,6 +11,8 @@ import {
   APP_CHROME_OFFSET_VAR,
 } from '@/components/ui/app-header'
 import { cn } from '@/lib/utils'
+import { isOiPageEnabled } from '@/oi-page-access'
+import { useIsMobile } from '@/useIsMobile'
 
 export { APP_CHROME_OFFSET_VAR } from '@/components/ui/app-header'
 
@@ -41,7 +43,12 @@ interface AppHeaderProps {
  */
 export function AppHeader({ items = DEFAULT_NAV_ITEMS }: AppHeaderProps) {
   const location = useLocation()
+  const isMobile = useIsMobile()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const navItems = useMemo(() => {
+    const showOi = isOiPageEnabled() && !isMobile
+    return items.filter((item) => (item.to === '/oi' ? showOi : true))
+  }, [items, isMobile])
 
   useEffect(() => {
     // Tauri title bar добавляет `--tauri-titlebar-h` (см. TauriTitleBar).
@@ -63,7 +70,7 @@ export function AppHeader({ items = DEFAULT_NAV_ITEMS }: AppHeaderProps) {
     <>
       <AppHeaderChrome>
         <AppHeaderNav>
-          {items.map((item) => (
+          {navItems.map((item) => (
             <AppHeaderNavLink key={item.to} asChild active={isItemActive(item)}>
               <Link to={item.to}>{item.label}</Link>
             </AppHeaderNavLink>
