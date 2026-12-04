@@ -1546,7 +1546,7 @@ export function drawClusterChartPriceAxis(
     volumeH: volumePanelH,
     oiH: oiPanelH,
   });
-  const { twapH, timeH, footerH } = stack;
+  const { timeH, footerH } = stack;
   const rowLayout = resolveClusterChartRowLayout(
     ladderHeight,
     ladder,
