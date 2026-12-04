@@ -132,116 +132,119 @@ export function ArbitragesList({
   return (
     <aside
       className={cn(
-        'flex min-h-0 w-[520px] shrink-0 flex-col border-l border-[rgba(166,189,213,0.2)] bg-tmp-17181e',
+        'flex min-h-0 w-[520px] shrink-0 flex-col gap-1',
         className,
       )}
     >
-      <div className="flex shrink-0 gap-2 px-3 py-2">
-        <Select value={listId} onValueChange={(value) => onListChange(value as ArbListId)}>
-          <SelectTrigger size="sm" aria-label="Список арбитражей" className="w-[108px] shrink-0">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {LIST_OPTIONS.map((option) => (
-              <SelectItem key={option.value} value={option.value}>
-                {option.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Input
-          type="search"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Поиск…"
-          aria-label="Поиск арбитражей"
-          className="h-8 min-w-0 flex-1"
-        />
-      </div>
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-none bg-card">
+        <div className="flex shrink-0 gap-2 px-3 py-2">
+          <Select value={listId} onValueChange={(value) => onListChange(value as ArbListId)}>
+            <SelectTrigger size="sm" aria-label="Список арбитражей" className="w-[108px] shrink-0">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {LIST_OPTIONS.map((option) => (
+                <SelectItem key={option.value} value={option.value}>
+                  {option.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Input
+            type="search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Поиск…"
+            aria-label="Поиск арбитражей"
+            className="h-8 min-w-0 flex-1"
+          />
+        </div>
 
-      <Table
-        wrapperClassName="min-h-0 flex-1 overflow-auto"
-        aria-label="Арбитражи"
-      >
-        <TableHeader className="sticky top-0 z-10 bg-tmp-17181e">
-          <TableRow>
-            <SortHeader
-              label="Инструмент"
-              sortKey="ticker"
-              activeKey={sortKey}
-              dir={sortDir}
-              align="left"
-              onClick={onSortClick}
-            />
-            <SortHeader
-              label="Посл. цена"
-              sortKey="last"
-              activeKey={sortKey}
-              dir={sortDir}
-              align="right"
-              onClick={onSortClick}
-            />
-            <SortHeader
-              label="Изм."
-              sortKey="change"
-              activeKey={sortKey}
-              dir={sortDir}
-              align="right"
-              onClick={onSortClick}
-            />
-            <SortHeader
-              label="Изм. %"
-              sortKey="changePercent"
-              activeKey={sortKey}
-              dir={sortDir}
-              align="right"
-              onClick={onSortClick}
-            />
-            <SortHeader
-              label="Δ BB15m"
-              sortKey="bbDelta"
-              activeKey={sortKey}
-              dir={sortDir}
-              align="right"
-              onClick={onSortClick}
-            />
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {sortedPairs.length === 0 ? (
+        <Table
+          className="rounded-none"
+          wrapperClassName="min-h-0 flex-1 overflow-auto"
+          aria-label="Арбитражи"
+        >
+          <TableHeader className="sticky top-0 z-10 bg-card">
             <TableRow>
-              <TableCell colSpan={5} className="text-center text-muted-foreground">
-                Ничего не найдено
-              </TableCell>
+              <SortHeader
+                label="Инструмент"
+                sortKey="ticker"
+                activeKey={sortKey}
+                dir={sortDir}
+                align="left"
+                onClick={onSortClick}
+              />
+              <SortHeader
+                label="Посл. цена"
+                sortKey="last"
+                activeKey={sortKey}
+                dir={sortDir}
+                align="right"
+                onClick={onSortClick}
+              />
+              <SortHeader
+                label="Изм."
+                sortKey="change"
+                activeKey={sortKey}
+                dir={sortDir}
+                align="right"
+                onClick={onSortClick}
+              />
+              <SortHeader
+                label="Изм. %"
+                sortKey="changePercent"
+                activeKey={sortKey}
+                dir={sortDir}
+                align="right"
+                onClick={onSortClick}
+              />
+              <SortHeader
+                label="Δ BB15m"
+                sortKey="bbDelta"
+                activeKey={sortKey}
+                dir={sortDir}
+                align="right"
+                onClick={onSortClick}
+              />
             </TableRow>
-          ) : (
-            sortedPairs.map((pair) => {
-              const active = pair.ticker === selectedTicker
-              const quote = quotes[pair.ticker]
-              const bb = bbByTicker[pair.ticker]
-              return (
-                <TableRow
-                  key={pair.id}
-                  role="option"
-                  aria-selected={active}
-                  data-state={active ? 'selected' : undefined}
-                  className="cursor-pointer"
-                  onClick={() => onSelect(pair)}
-                >
-                  <TableCell className="max-w-[180px] truncate font-medium" title={pair.ticker}>
-                    {pair.ticker}
-                  </TableCell>
-                  <QuoteCells
-                    quote={quote}
-                    bbDelta={bb?.delta ?? null}
-                    bbTitle={formatBbTitle(bb?.band ?? null)}
-                  />
-                </TableRow>
-              )
-            })
-          )}
-        </TableBody>
-      </Table>
+          </TableHeader>
+          <TableBody>
+            {sortedPairs.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={5} className="text-center text-muted-foreground">
+                  Ничего не найдено
+                </TableCell>
+              </TableRow>
+            ) : (
+              sortedPairs.map((pair) => {
+                const active = pair.ticker === selectedTicker
+                const quote = quotes[pair.ticker]
+                const bb = bbByTicker[pair.ticker]
+                return (
+                  <TableRow
+                    key={pair.id}
+                    role="option"
+                    aria-selected={active}
+                    data-state={active ? 'selected' : undefined}
+                    className="cursor-pointer"
+                    onClick={() => onSelect(pair)}
+                  >
+                    <TableCell className="max-w-[180px] truncate font-medium" title={pair.ticker}>
+                      {pair.ticker}
+                    </TableCell>
+                    <QuoteCells
+                      quote={quote}
+                      bbDelta={bb?.delta ?? null}
+                      bbTitle={formatBbTitle(bb?.band ?? null)}
+                    />
+                  </TableRow>
+                )
+              })
+            )}
+          </TableBody>
+        </Table>
+      </div>
 
       {showDetails && selected ? (
         <ArbSpreadDetailsCard

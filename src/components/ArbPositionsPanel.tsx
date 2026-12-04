@@ -319,7 +319,7 @@ export function ArbPositionsPanel({
   if (isMobile) {
     return (
       <section className={cn('flex min-h-0 flex-1 flex-col overflow-hidden', className)}>
-        <div className="shrink-0 bg-card px-3 py-2">
+        <div className="shrink-0 rounded-none bg-card px-3 py-2">
           <span className="text-sm font-medium">Позиции</span>
         </div>
         <div className="min-h-0 flex-1 space-y-1 overflow-y-auto pt-1">
@@ -366,7 +366,7 @@ export function ArbPositionsPanel({
 
   return (
     <section className={cn('flex min-h-0 shrink-0 flex-col overflow-hidden', className)}>
-      <Table wrapperClassName="min-h-0 flex-1 overflow-auto pt-1">
+      <Table className="rounded-none" wrapperClassName="min-h-0 flex-1 overflow-auto">
         <TableHeader>
           <TableRow>
             <TableHead className="w-[200px] text-left" colSpan={COLUMN_COUNT}>
@@ -577,7 +577,7 @@ function ArbPositionMobileCard({
       role="button"
       tabIndex={0}
       className={cn(
-        'cursor-pointer bg-card px-3 py-3',
+        'cursor-pointer rounded-none bg-card px-3 py-3',
         selected && 'bg-accent/40',
       )}
       onClick={onSelect}

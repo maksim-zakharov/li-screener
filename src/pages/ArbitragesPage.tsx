@@ -148,7 +148,7 @@ export function ArbitragesPage() {
               onListChange={onListChange}
               quotes={quotes}
               showDetails={false}
-              className="w-full flex-1 border-l-0"
+              className="w-full flex-1"
             />
           ) : null}
           {mobileTab === 'positions' ? (
@@ -162,11 +162,11 @@ export function ArbitragesPage() {
                   setMobileTab('chart')
                 }
               }}
-              className="min-h-0 flex-1 overflow-hidden pt-1"
+              className="min-h-0 flex-1 overflow-hidden"
             />
           ) : null}
           {mobileTab === 'calculator' ? (
-            <div className="min-h-0 flex-1 overflow-y-auto pt-1">
+            <div className="min-h-0 flex-1 overflow-y-auto">
               <ArbSpreadDetailsCard
                 pair={selected}
                 currentSpread={quotes[selected.ticker]?.last ?? null}
@@ -206,8 +206,8 @@ export function ArbitragesPage() {
   }
 
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div className="flex min-h-0 flex-1 gap-1">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-hidden">
         <div className="min-h-0 min-w-0 flex-1">
           <AlorChart symbol={selected.ticker} height="100%" showWidgetBar={false} />
         </div>
@@ -220,7 +220,7 @@ export function ArbitragesPage() {
               onSelect(pair)
             }
           }}
-          className="h-[220px] overflow-hidden"
+          className="h-[220px] overflow-hidden rounded-none bg-card"
         />
       </div>
       <ArbitragesList

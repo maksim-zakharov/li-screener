@@ -138,7 +138,7 @@ export function ArbSpreadDetailsCard({
   return (
     <div
       className={cn(
-        'shrink-0 bg-[rgb(19,19,23)] px-3 py-3',
+        'shrink-0 rounded-none bg-card px-3 py-3',
         className,
       )}
     >
@@ -187,7 +187,7 @@ export function ArbSpreadDetailsCard({
         <span className="text-[11px]">лот.</span>
       </label>
 
-      <Table>
+      <Table className="rounded-none">
         <TableHeader>
           <TableRow>
             <TableHead>Нога</TableHead>
@@ -232,7 +232,7 @@ export function ArbSpreadDetailsCard({
               (индикативный · на объём позиции)
             </span>
           </div>
-          <Table>
+          <Table className="rounded-none">
             <TableHeader>
               <TableRow>
                 <TableHead>Нога</TableHead>
@@ -345,7 +345,7 @@ function LevelField({ label, value, onChange, pnl, tone }: LevelFieldProps) {
         : 'text-[#f23645]'
 
   return (
-    <label className="flex flex-col gap-1 rounded border border-[rgba(166,189,213,0.15)] bg-[rgba(255,255,255,0.02)] px-2 py-1.5">
+    <label className="flex flex-col gap-1 rounded-none border border-[rgba(166,189,213,0.15)] bg-[rgba(255,255,255,0.02)] px-2 py-1.5">
       <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</span>
       <input
         type="number"
