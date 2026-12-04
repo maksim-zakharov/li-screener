@@ -15,11 +15,13 @@ import {
 } from 'lightweight-charts'
 import {
   fetchAlorCandles,
+  mergeAlorCandleBars,
   subscribeAlorCandles,
   upsertAlorCandleBar,
   type AlorCandleBar,
 } from '@/api/alor-candles'
 import {
+  fetchOiHistoryBeforeByTicker,
   fetchOiHistoryByTicker,
   fetchOiRecentByTicker,
   getOiServiceToken,
@@ -57,6 +59,12 @@ const OI_DELTA_DOWN_COLOR = '#ef4444'
 
 /** Интервал обновления последнего OI. */
 const OI_POLL_INTERVAL_MS = 5_000
+
+/** Порог barsBefore: ниже — тянем ещё историю влево. */
+const HISTORY_LOAD_BARS_BEFORE = 40
+
+/** Сколько дней OI догружать за один скролл влево. */
+const OI_HISTORY_CHUNK_DAYS = 30
 
 /**
  * Гистограмма дельты ОИ: каждый столбик = текущее − предыдущее.
@@ -168,6 +176,16 @@ export function OpenInterestPage() {
   const chartRef = useRef<IChartApi | null>(null)
   const candleSeriesRef = useRef<ISeriesApi<'Candlestick'> | null>(null)
   const shouldFitRef = useRef(true)
+  /** Идёт догрузка истории при скролле влево. */
+  const loadingOlderRef = useRef(false)
+  /** Больше нет более старых свечей у Alor. */
+  const noMoreCandlesRef = useRef(false)
+  /** Больше нет более старых точек OI. */
+  const noMoreOiRef = useRef(false)
+  const candlesRef = useRef<AlorCandleBar[]>([])
+  const oiRowsRef = useRef<OiHistoryPoint[]>([])
+  const tickerRef = useRef(ticker)
+  const tfRef = useRef(tf)
   const oiSeriesRef = useRef<{
     fizLong: ISeriesApi<'Histogram'> | null
     fizShort: ISeriesApi<'Histogram'> | null
@@ -180,8 +198,15 @@ export function OpenInterestPage() {
     yurShort: null,
   })
 
+  candlesRef.current = candles
+  oiRowsRef.current = oiRows
+  tickerRef.current = ticker
+  tfRef.current = tf
+
   useEffect(() => {
     shouldFitRef.current = true
+    noMoreCandlesRef.current = false
+    noMoreOiRef.current = false
   }, [ticker, tf])
 
   useEffect(() => {
@@ -539,6 +564,169 @@ export function OpenInterestPage() {
     chartRef.current?.timeScale().fitContent()
     shouldFitRef.current = false
   }, [loadingOi, loadingCandles, oiRows.length, candles.length, candleHistoryEpoch])
+
+  /**
+   * Догрузка свечей и OI при панорамировании влево (мало баров слева от видимого окна).
+   */
+  useEffect(() => {
+    const chart = chartRef.current
+    const candleSeries = candleSeriesRef.current
+    if (!chart || !candleSeries || candleHistoryEpoch === 0) {
+      return
+    }
+
+    const applyOiSeriesData = (rows: readonly OiHistoryPoint[]) => {
+      const { fizLong, fizShort, yurLong, yurShort } = oiSeriesRef.current
+      fizLong?.setData(toOiDeltaHistogram(rows, (row) => row.fizLong, SERIES_COLORS.fizLong))
+      fizShort?.setData(toOiDeltaHistogram(rows, (row) => row.fizShort, SERIES_COLORS.fizShort))
+      yurLong?.setData(toOiDeltaHistogram(rows, (row) => row.yurLong, SERIES_COLORS.yurLong))
+      yurShort?.setData(toOiDeltaHistogram(rows, (row) => row.yurShort, SERIES_COLORS.yurShort))
+    }
+
+    const shouldLoadOlderHistory = (): boolean => {
+      if (loadingOlderRef.current || shouldFitRef.current) {
+        return false
+      }
+      if (noMoreCandlesRef.current && noMoreOiRef.current) {
+        return false
+      }
+      const logicalRange = chart.timeScale().getVisibleLogicalRange()
+      if (logicalRange == null) {
+        return false
+      }
+      const candleBars = candleSeries.barsInLogicalRange(logicalRange)
+      const oiProbe = oiSeriesRef.current.fizLong
+      const oiBars = oiProbe?.barsInLogicalRange(logicalRange) ?? null
+      const needCandles =
+        !noMoreCandlesRef.current &&
+        candleBars != null &&
+        candleBars.barsBefore < HISTORY_LOAD_BARS_BEFORE
+      const needOi =
+        !noMoreOiRef.current &&
+        oiBars != null &&
+        oiBars.barsBefore < HISTORY_LOAD_BARS_BEFORE
+      return needCandles || needOi
+    }
+
+    const loadOlderHistory = async () => {
+      if (!shouldLoadOlderHistory()) {
+        return
+      }
+
+      const logicalRange = chart.timeScale().getVisibleLogicalRange()
+      if (logicalRange == null) {
+        return
+      }
+
+      const currentTicker = tickerRef.current
+      const currentTf = tfRef.current
+      const prevCandles = candlesRef.current
+      const prevOi = oiRowsRef.current
+      const earliestCandle = prevCandles[0]?.time
+      const earliestOi = prevOi[0]?.time
+      const chunkDays = candleLookbackDays(currentTf)
+
+      loadingOlderRef.current = true
+      let madeProgress = false
+      try {
+        let nextCandles = prevCandles
+        let nextOi = prevOi
+        let barsAdded = 0
+
+        if (!noMoreCandlesRef.current && earliestCandle != null) {
+          const to = earliestCandle
+          const from = to - chunkDays * 24 * 60 * 60
+          const older = await fetchAlorCandles({
+            symbol: currentTicker,
+            tf: currentTf,
+            from,
+            to,
+          })
+          if (
+            currentTicker !== tickerRef.current ||
+            currentTf !== tfRef.current
+          ) {
+            return
+          }
+          const beforeLen = prevCandles.length
+          nextCandles = mergeAlorCandleBars(prevCandles, older)
+          barsAdded = nextCandles.length - beforeLen
+          if (barsAdded <= 0) {
+            noMoreCandlesRef.current = true
+          }
+        } else if (earliestCandle == null) {
+          noMoreCandlesRef.current = true
+        }
+
+        if (!noMoreOiRef.current && getOiServiceToken() && earliestOi != null) {
+          const olderOi = await fetchOiHistoryBeforeByTicker(
+            currentTicker,
+            earliestOi,
+            Math.max(chunkDays, OI_HISTORY_CHUNK_DAYS),
+          )
+          if (
+            currentTicker !== tickerRef.current ||
+            currentTf !== tfRef.current
+          ) {
+            return
+          }
+          const mergedOi = mergeOiHistoryPoints(prevOi, olderOi)
+          if (mergedOi.length <= prevOi.length) {
+            noMoreOiRef.current = true
+          } else {
+            nextOi = mergedOi
+          }
+        } else if (earliestOi == null || !getOiServiceToken()) {
+          noMoreOiRef.current = true
+        }
+
+        if (barsAdded <= 0 && nextOi === prevOi) {
+          return
+        }
+
+        if (barsAdded > 0) {
+          candleSeries.setData(
+            nextCandles.map((bar) => ({
+              time: bar.time as UTCTimestamp,
+              open: bar.open,
+              high: bar.high,
+              low: bar.low,
+              close: bar.close,
+            })),
+          )
+          chart.timeScale().setVisibleLogicalRange({
+            from: logicalRange.from + barsAdded,
+            to: logicalRange.to + barsAdded,
+          })
+          setCandles(nextCandles)
+          madeProgress = true
+        }
+
+        if (nextOi !== prevOi) {
+          applyOiSeriesData(nextOi)
+          setOiRows(nextOi)
+          madeProgress = true
+        }
+      } catch {
+        // Тихо: повтор при следующем сдвиге видимого диапазона.
+      } finally {
+        loadingOlderRef.current = false
+        // Событие range во время загрузки могло пропуститься — ещё чанк только после успеха.
+        if (madeProgress && shouldLoadOlderHistory()) {
+          void loadOlderHistory()
+        }
+      }
+    }
+
+    const onVisibleLogicalRangeChange = () => {
+      void loadOlderHistory()
+    }
+
+    chart.timeScale().subscribeVisibleLogicalRangeChange(onVisibleLogicalRangeChange)
+    return () => {
+      chart.timeScale().unsubscribeVisibleLogicalRangeChange(onVisibleLogicalRangeChange)
+    }
+  }, [candleHistoryEpoch])
 
   const loading = loadingOi || loadingCandles
   const showEmpty = !loading && !error && oiRows.length === 0 && candles.length === 0

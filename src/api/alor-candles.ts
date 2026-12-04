@@ -110,6 +110,27 @@ export function upsertAlorCandleBar(
   return [...prev, bar]
 }
 
+/** Сливает историю свечей по `time` (новые перезаписывают), сортировка ascending. */
+export function mergeAlorCandleBars(
+  prev: AlorCandleBar[],
+  next: AlorCandleBar[],
+): AlorCandleBar[] {
+  if (next.length === 0) {
+    return prev
+  }
+  if (prev.length === 0) {
+    return next
+  }
+  const byTime = new Map<number, AlorCandleBar>()
+  for (const bar of prev) {
+    byTime.set(bar.time, bar)
+  }
+  for (const bar of next) {
+    byTime.set(bar.time, bar)
+  }
+  return [...byTime.values()].sort((a, b) => a.time - b.time)
+}
+
 function mapAlorCandlePayload(candle: Record<string, unknown>): AlorCandleBar | null {
   const raw = Number(candle.time)
   const timeMs = raw < 1e12 ? raw * 1000 : raw
