@@ -58,6 +58,7 @@ import {
   CLUSTER_CHART_PANE_DIVIDER,
   CLUSTER_CHART_PRICE_AXIS_W,
   CLUSTER_CHART_PRICE_ROW_H_VISUAL_MIN as DRAW_PRICE_ROW_H_VISUAL_MIN,
+  CLUSTER_CHART_TAPE_DIVIDER,
   CLUSTER_CHART_TAPE_W,
   hitTestClusterChartLiveLabel,
   paintClusterChart,
@@ -146,6 +147,14 @@ export interface ClusterChartCanvasProps {
   tapeEnabled?: boolean;
   /** Вкл/выкл ленты принтов */
   onTapeEnabledChange?: (enabled: boolean) => void;
+  /** Док/HUD позиций */
+  positionsEnabled?: boolean;
+  /** Вкл/выкл позиций */
+  onPositionsEnabledChange?: (enabled: boolean) => void;
+  /** Таймлайн (тайминг) */
+  timingEnabled?: boolean;
+  /** Вкл/выкл тайминга */
+  onTimingEnabledChange?: (enabled: boolean) => void;
   /** Подсветка айсбергов */
   icesEnabled?: boolean;
   /** Вкл/выкл айсбергов */
@@ -350,6 +359,10 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   onTapeWChange,
   tapeEnabled = true,
   onTapeEnabledChange,
+  positionsEnabled = false,
+  onPositionsEnabledChange,
+  timingEnabled = false,
+  onTimingEnabledChange,
   icesEnabled = false,
   onIcesEnabledChange,
   iceMinVolumeFilterInput = '',
@@ -1518,6 +1531,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   ]);
 
   const showPositionDock =
+    (positionsEnabled || timingEnabled) &&
     Boolean(symbol.trim()) &&
     positionDayFromMs > 0 &&
     positionDayToMs > positionDayFromMs;
@@ -1541,7 +1555,12 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
           minVolumeFilterInput={minVolumeFilterInput}
           onMinVolumeFilterInputChange={onMinVolumeFilterInputChange}
           tapeEnabled={tapeEnabled}
+          tapeW={tapeW}
           onTapeEnabledChange={onTapeEnabledChange}
+          positionsEnabled={positionsEnabled}
+          onPositionsEnabledChange={onPositionsEnabledChange}
+          timingEnabled={timingEnabled}
+          onTimingEnabledChange={onTimingEnabledChange}
           icesEnabled={icesEnabled}
           onIcesEnabledChange={onIcesEnabledChange}
           iceMinVolumeFilterInput={iceMinVolumeFilterInput}
@@ -1564,7 +1583,12 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
             data-slot="cluster-chart-twap-settings"
             className="pointer-events-auto absolute z-20 size-6 rounded bg-transparent text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground"
             style={{
-              right: CLUSTER_CHART_PRICE_AXIS_W + 4,
+              // Правый край панели TWAP (= зона кластеров), не лента/ось.
+              right:
+                CLUSTER_CHART_PRICE_AXIS_W +
+                CLUSTER_CHART_PANE_DIVIDER +
+                (tapeW > 0 ? tapeW + CLUSTER_CHART_TAPE_DIVIDER : 0) +
+                4,
               bottom:
                 CLUSTER_CHART_TIME_AXIS_H +
                 resolveClusterChartTwapGanttH(twapLanes) -
@@ -1612,6 +1636,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
           dayFromMs={positionDayFromMs}
           dayToMs={positionDayToMs}
           pnlScale={pnlScale}
+          showTiming={timingEnabled}
+          showPositions={positionsEnabled}
           className="border-t border-border/60 px-1"
         />
       ) : null}

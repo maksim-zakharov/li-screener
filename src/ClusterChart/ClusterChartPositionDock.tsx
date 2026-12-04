@@ -45,6 +45,10 @@ export interface ClusterChartPositionDockProps {
   dayToMs: number;
   /** minstep / стоимость шага для PnL в ₽ */
   pnlScale?: ClusterChartPnlScale | null;
+  /** Показать таймлайн (тайминг) */
+  showTiming?: boolean;
+  /** Показать таблицу позиций / историю */
+  showPositions?: boolean;
   /** className */
   className?: string;
 }
@@ -196,6 +200,8 @@ export const ClusterChartPositionDock: React.FC<ClusterChartPositionDockProps> =
   dayFromMs,
   dayToMs,
   pnlScale = null,
+  showTiming = true,
+  showPositions = true,
   className,
 }) => {
   const timelineRef = useRef<ReplayTimelineBarHandle | null>(null);
@@ -325,6 +331,8 @@ export const ClusterChartPositionDock: React.FC<ClusterChartPositionDockProps> =
 
   const disabled = !(dayToMs > dayFromMs);
 
+  if (!showTiming && !showPositions) return null;
+
   return (
     <div
       className={cn(
@@ -333,34 +341,37 @@ export const ClusterChartPositionDock: React.FC<ClusterChartPositionDockProps> =
       )}
       data-slot="cluster-chart-position-dock"
     >
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <ReplayTimelineBar
-            ref={timelineRef}
-            dayFromMs={dayFromMs}
-            dayToMs={dayToMs}
-            tradesCoverage={coverage}
-            orderbooksCoverage={[]}
-            showOrderbookLane={false}
-            playheadMs={playheadMs > 0 ? playheadMs : liveEndMs || dayFromMs}
-            onSeekMs={onSeekMs}
-            scrubSeekDebounceMs={0}
-            disabled={disabled}
-          />
+      {showTiming ? (
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <ReplayTimelineBar
+              ref={timelineRef}
+              dayFromMs={dayFromMs}
+              dayToMs={dayToMs}
+              tradesCoverage={coverage}
+              orderbooksCoverage={[]}
+              showOrderbookLane={false}
+              playheadMs={playheadMs > 0 ? playheadMs : liveEndMs || dayFromMs}
+              onSeekMs={onSeekMs}
+              scrubSeekDebounceMs={0}
+              disabled={disabled}
+            />
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant={live ? 'default' : 'outline'}
+            className="h-7 shrink-0 px-2.5 text-xs"
+            onClick={goLive}
+            disabled={disabled || !(liveEndMs > 0)}
+            title="Перевести playhead в конец данных"
+          >
+            Live
+          </Button>
         </div>
-        <Button
-          type="button"
-          size="sm"
-          variant={live ? 'default' : 'outline'}
-          className="h-7 shrink-0 px-2.5 text-xs"
-          onClick={goLive}
-          disabled={disabled || !(liveEndMs > 0)}
-          title="Перевести playhead в конец данных"
-        >
-          Live
-        </Button>
-      </div>
+      ) : null}
 
+      {showPositions ? (
       <Tabs
         value={tab}
         onValueChange={(value) => {
@@ -480,6 +491,7 @@ export const ClusterChartPositionDock: React.FC<ClusterChartPositionDockProps> =
           </div>
         </TabsContent>
       </Tabs>
+      ) : null}
 
       {historyFullscreen && typeof document !== 'undefined'
         ? createPortal(

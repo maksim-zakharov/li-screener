@@ -28,6 +28,10 @@ export interface ClusterChartSettingsValues {
   marketIcesEnabled: boolean;
   /** Мин. объём «айс по рынку» = sweep + ice */
   marketIceMinVolumeFilterInput: string;
+  /** Док позиций / HUD позиции */
+  positionsEnabled: boolean;
+  /** Таймлайн (тайминг) под графиком */
+  timingEnabled: boolean;
 }
 
 export interface ClusterChartSettingsDialogProps {
@@ -67,6 +71,8 @@ export const ClusterChartSettingsDialog: React.FC<ClusterChartSettingsDialogProp
       iceMinVolumeFilterInput: values.iceMinVolumeFilterInput,
       marketIcesEnabled: values.marketIcesEnabled,
       marketIceMinVolumeFilterInput: values.marketIceMinVolumeFilterInput,
+      positionsEnabled: values.positionsEnabled,
+      timingEnabled: values.timingEnabled,
     });
   }, [
     open,
@@ -77,6 +83,8 @@ export const ClusterChartSettingsDialog: React.FC<ClusterChartSettingsDialogProp
     values.iceMinVolumeFilterInput,
     values.marketIcesEnabled,
     values.marketIceMinVolumeFilterInput,
+    values.positionsEnabled,
+    values.timingEnabled,
   ]);
 
   const normalizePositiveVolumeInput = (raw: string): string => {
@@ -97,6 +105,8 @@ export const ClusterChartSettingsDialog: React.FC<ClusterChartSettingsDialogProp
       marketIceMinVolumeFilterInput: normalizePositiveVolumeInput(
         draft.marketIceMinVolumeFilterInput,
       ),
+      positionsEnabled: draft.positionsEnabled,
+      timingEnabled: draft.timingEnabled,
     });
     onOpenChange(false);
   };
@@ -249,6 +259,48 @@ export const ClusterChartSettingsDialog: React.FC<ClusterChartSettingsDialogProp
               </p>
             </div>
           ) : null}
+
+          <div className="flex items-start justify-between gap-3">
+            <div className="grid min-w-0 flex-1 gap-1 leading-none">
+              <Label
+                htmlFor="cluster-chart-positions"
+                className="cursor-pointer text-sm font-medium"
+              >
+                Позиции
+              </Label>
+              <span className="text-[11px] text-muted-foreground">
+                Таблица позиций / история сделок под графиком
+              </span>
+            </div>
+            <Switch
+              id="cluster-chart-positions"
+              checked={draft.positionsEnabled}
+              onCheckedChange={(checked) =>
+                setDraft((prev) => ({ ...prev, positionsEnabled: checked }))
+              }
+            />
+          </div>
+
+          <div className="flex items-start justify-between gap-3">
+            <div className="grid min-w-0 flex-1 gap-1 leading-none">
+              <Label
+                htmlFor="cluster-chart-timing"
+                className="cursor-pointer text-sm font-medium"
+              >
+                Тайминг
+              </Label>
+              <span className="text-[11px] text-muted-foreground">
+                Таймлайн дня и playhead под графиком
+              </span>
+            </div>
+            <Switch
+              id="cluster-chart-timing"
+              checked={draft.timingEnabled}
+              onCheckedChange={(checked) =>
+                setDraft((prev) => ({ ...prev, timingEnabled: checked }))
+              }
+            />
+          </div>
         </DialogBody>
         <DialogFooter className="gap-2 px-5 pb-5">
           <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>

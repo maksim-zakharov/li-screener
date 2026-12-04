@@ -96,6 +96,12 @@ const CLUSTER_CHART_TAPE_W_KEY = 'cluster-chart-tape-w';
 /** localStorage: лента принтов вкл/выкл. */
 const CLUSTER_CHART_TAPE_ENABLED_KEY = 'cluster-chart-tape-enabled';
 
+/** localStorage: док позиций вкл/выкл. */
+const CLUSTER_CHART_POSITIONS_ENABLED_KEY = 'cluster-chart-positions-enabled';
+
+/** localStorage: таймлайн (тайминг) вкл/выкл. */
+const CLUSTER_CHART_TIMING_ENABLED_KEY = 'cluster-chart-timing-enabled';
+
 /** localStorage: подсветка айсбергов вкл/выкл. */
 const CLUSTER_CHART_ICES_ENABLED_KEY = 'cluster-chart-ices-enabled';
 
@@ -135,6 +141,32 @@ function readClusterChartTapeEnabled(): boolean {
     return raw !== '0' && raw !== 'false';
   } catch {
     return true;
+  }
+}
+
+/**
+ * Читает флаг «позиции» (по умолчанию false).
+ */
+function readClusterChartPositionsEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(CLUSTER_CHART_POSITIONS_ENABLED_KEY);
+    if (raw == null) return false;
+    return raw === '1' || raw === 'true';
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Читает флаг «тайминг» (по умолчанию false).
+ */
+function readClusterChartTimingEnabled(): boolean {
+  try {
+    const raw = localStorage.getItem(CLUSTER_CHART_TIMING_ENABLED_KEY);
+    if (raw == null) return false;
+    return raw === '1' || raw === 'true';
+  } catch {
+    return false;
   }
 }
 
@@ -245,6 +277,8 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   const [tapeClusters, setTapeClusters] = useState<ScalpingOrderbookTradeCluster[]>([]);
   const [tapeW, setTapeW] = useState(readClusterChartTapeW);
   const [tapeEnabled, setTapeEnabled] = useState(readClusterChartTapeEnabled);
+  const [positionsEnabled, setPositionsEnabled] = useState(readClusterChartPositionsEnabled);
+  const [timingEnabled, setTimingEnabled] = useState(readClusterChartTimingEnabled);
   const [icesEnabled, setIcesEnabled] = useState(readClusterChartIcesEnabled);
   const [iceMinVolumeFilterInput, setIceMinVolumeFilterInput] = useState(() =>
     readClusterChartIceMinVolumeFilterForSymbol(symbol),
@@ -350,12 +384,39 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     }
   }, [tapeEnabled]);
 
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        CLUSTER_CHART_POSITIONS_ENABLED_KEY,
+        positionsEnabled ? '1' : '0',
+      );
+    } catch {
+      // ignore
+    }
+  }, [positionsEnabled]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(CLUSTER_CHART_TIMING_ENABLED_KEY, timingEnabled ? '1' : '0');
+    } catch {
+      // ignore
+    }
+  }, [timingEnabled]);
+
   const onTapeWChange = useCallback((next: number) => {
     setTapeW(clampClusterChartTapeW(next, 2000));
   }, []);
 
   const onTapeEnabledChange = useCallback((enabled: boolean) => {
     setTapeEnabled(enabled);
+  }, []);
+
+  const onPositionsEnabledChange = useCallback((enabled: boolean) => {
+    setPositionsEnabled(enabled);
+  }, []);
+
+  const onTimingEnabledChange = useCallback((enabled: boolean) => {
+    setTimingEnabled(enabled);
   }, []);
 
   useEffect(() => {
@@ -838,6 +899,10 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     tapeEnabled,
     onTapeWChange,
     onTapeEnabledChange,
+    positionsEnabled,
+    onPositionsEnabledChange,
+    timingEnabled,
+    onTimingEnabledChange,
     icesEnabled,
     onIcesEnabledChange,
     iceMinVolumeFilterInput,

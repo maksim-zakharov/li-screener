@@ -22,8 +22,11 @@ export const CLUSTER_CHART_TAPE_W_MAX = 480;
 /** Мин. ширина зоны кластеров при ресайзе ленты, px. */
 export const CLUSTER_CHART_CLUSTER_W_MIN = 80;
 
-/** Разделитель секций, px. */
+/** Разделитель лента|цена, px. */
 export const CLUSTER_CHART_PANE_DIVIDER = 1;
+
+/** Разделитель кластеры|лента, px (жирнее оси цены). */
+export const CLUSTER_CHART_TAPE_DIVIDER = 2;
 
 /** Hit-зона разделителя кластеры|лента, px. */
 export const CLUSTER_CHART_TAPE_RESIZE_HIT_PX = 6;
@@ -33,11 +36,12 @@ export const CLUSTER_CHART_TAPE_RESIZE_HIT_PX = 6;
  */
 export function clampClusterChartTapeW(tapeW: number, totalWidth: number): number {
   const axisW = 64; // CLUSTER_CHART_PRICE_AXIS_W — без цикла импорта
-  const divider = CLUSTER_CHART_PANE_DIVIDER;
-  // Один divider: лента|цена (кластеры к ленте без зазора).
+  const axisDivider = CLUSTER_CHART_PANE_DIVIDER;
+  const tapeDivider = CLUSTER_CHART_TAPE_DIVIDER;
+  // Кластеры|лента + лента|цена.
   const available = Math.max(
     CLUSTER_CHART_TAPE_W_MIN,
-    totalWidth - axisW - divider - CLUSTER_CHART_CLUSTER_W_MIN,
+    totalWidth - axisW - axisDivider - tapeDivider - CLUSTER_CHART_CLUSTER_W_MIN,
   );
   const maxTape = Math.min(CLUSTER_CHART_TAPE_W_MAX, available);
   const n = Number.isFinite(tapeW) ? Math.round(tapeW) : CLUSTER_CHART_TAPE_W;

@@ -20,6 +20,7 @@ import type { ClusterChartLadderRow } from './cluster-chart-types';
 import {
   clampClusterChartTapeW,
   CLUSTER_CHART_PANE_DIVIDER,
+  CLUSTER_CHART_TAPE_DIVIDER,
   CLUSTER_CHART_TAPE_W,
   drawClusterChartTapeBubbles,
   type ClusterChartTapeAnimState,
@@ -108,6 +109,7 @@ export const CLUSTER_CHART_LAST_PRICE_LABEL_FG = '#ffffff';
 export {
   CLUSTER_CHART_TAPE_W,
   CLUSTER_CHART_PANE_DIVIDER,
+  CLUSTER_CHART_TAPE_DIVIDER,
   clampClusterChartTapeW,
 };
 
@@ -132,15 +134,16 @@ export function resolveClusterChartPaneLayout(
   axisLeft: number;
 } {
   const axisW = CLUSTER_CHART_PRICE_AXIS_W;
-  const divider = CLUSTER_CHART_PANE_DIVIDER;
+  const axisDivider = CLUSTER_CHART_PANE_DIVIDER;
   // preferredTapeW <= 0 — лента выключена.
   const tapeW =
     preferredTapeW > 0 ? clampClusterChartTapeW(preferredTapeW, width) : 0;
-  // Кластеры и лента вплотную; разделитель только перед осью цены.
-  const clusterW = Math.max(0, width - tapeW - axisW - divider);
+  // Разделители: кластеры|лента (если лента вкл.) и лента|цена.
+  const tapeDivider = tapeW > 0 ? CLUSTER_CHART_TAPE_DIVIDER : 0;
+  const clusterW = Math.max(0, width - tapeW - axisW - axisDivider - tapeDivider);
   const clusterLeft = 0;
-  const tapeLeft = clusterW;
-  const axisLeft = tapeLeft + tapeW + divider;
+  const tapeLeft = clusterW + tapeDivider;
+  const axisLeft = tapeLeft + tapeW + axisDivider;
   return { clusterW, tapeW, axisW, clusterLeft, tapeLeft, axisLeft };
 }
 
@@ -891,10 +894,10 @@ function drawClusterChartVolumeAndTime(
 
   // Разделитель кластеры / Vol — отдельная панель, как у OI.
   ctx.strokeStyle = theme.grid;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = CLUSTER_CHART_TAPE_DIVIDER;
   ctx.beginPath();
-  ctx.moveTo(tlLeft, volumeTop + 0.5);
-  ctx.lineTo(tlLeft + tlWidth, volumeTop + 0.5);
+  ctx.moveTo(tlLeft, volumeTop);
+  ctx.lineTo(tlLeft + tlWidth, volumeTop);
   ctx.stroke();
 
   const maxVol = resolveClusterChartMaxVolume(columns);
@@ -938,12 +941,13 @@ function drawClusterChartVolumeAndTime(
     const oiZeroY = oiTop + oiH / 2;
     // Разделитель Vol / OI.
     ctx.strokeStyle = theme.grid;
-    ctx.lineWidth = 1;
+    ctx.lineWidth = CLUSTER_CHART_TAPE_DIVIDER;
     ctx.beginPath();
-    ctx.moveTo(tlLeft, oiTop + 0.5);
-    ctx.lineTo(tlLeft + tlWidth, oiTop + 0.5);
+    ctx.moveTo(tlLeft, oiTop);
+    ctx.lineTo(tlLeft + tlWidth, oiTop);
     ctx.stroke();
     ctx.strokeStyle = withAlpha(theme.grid, 0.85);
+    ctx.lineWidth = 1;
     ctx.beginPath();
     ctx.moveTo(tlLeft, oiZeroY + 0.5);
     ctx.lineTo(tlLeft + tlWidth, oiZeroY + 0.5);
@@ -985,10 +989,10 @@ function drawClusterChartVolumeAndTime(
 
   // Разделитель Vol|OI / TWAP.
   ctx.strokeStyle = theme.grid;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = CLUSTER_CHART_TAPE_DIVIDER;
   ctx.beginPath();
-  ctx.moveTo(tlLeft, twapTop + 0.5);
-  ctx.lineTo(tlLeft + tlWidth, twapTop + 0.5);
+  ctx.moveTo(tlLeft, twapTop);
+  ctx.lineTo(tlLeft + tlWidth, twapTop);
   ctx.stroke();
 
   drawClusterChartTwapGantt(ctx, {
@@ -1005,14 +1009,21 @@ function drawClusterChartVolumeAndTime(
     maxLanes: twapMaxLanes,
   });
 
+  // Подпись TWAP — как Vol/OI, в углу панели.
+  ctx.font = panelFont;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.fillStyle = withAlpha(theme.muted, 0.9);
+  ctx.fillText('TWAP', tlLeft + 2, twapTop + 2);
+
   // Позиция — в ClusterChartPositionDock (таймлайн + таблица), не canvas-гантт.
 
   // Разделитель TWAP / time.
   ctx.strokeStyle = theme.grid;
-  ctx.lineWidth = 1;
+  ctx.lineWidth = CLUSTER_CHART_TAPE_DIVIDER;
   ctx.beginPath();
-  ctx.moveTo(tlLeft, timeTop + 0.5);
-  ctx.lineTo(tlLeft + tlWidth, timeTop + 0.5);
+  ctx.moveTo(tlLeft, timeTop);
+  ctx.lineTo(tlLeft + tlWidth, timeTop);
   ctx.stroke();
 
   const timelineMarks = buildClusterChartTimelineMarks({
@@ -1574,19 +1585,11 @@ export function drawClusterChartPriceAxis(
     );
   }
 
-  // Подписи Vol / OI / TWAP / Live на оси. Pos — в доке под графиком.
+  // Подпись Live на оси. Vol/OI/TWAP — в панелях слева; Pos — в доке.
   const volumeTop = ladderHeight;
   ctx.font = CLUSTER_CHART_PRICE_AXIS_FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = CLUSTER_CHART_PRICE_AXIS_TEXT;
-  if (stack.volumeH > 0) {
-    ctx.fillText('Vol', labelX, volumeTop + stack.volumeTopOffset + stack.volumeH / 2, labelMaxW);
-  }
-  if (stack.oiH > 0) {
-    ctx.fillText('OI Δ', labelX, volumeTop + stack.oiTopOffset + stack.oiH / 2, labelMaxW);
-  }
-  ctx.fillText('TWAP', labelX, volumeTop + stack.twapTopOffset + twapH / 2, labelMaxW);
   // Live — кликабельно (см. hitTestClusterChartLiveLabel).
   ctx.fillStyle = theme.bid;
   ctx.fillText('Live', labelX, volumeTop + stack.timeTopOffset + timeH / 2, labelMaxW);
@@ -2397,12 +2400,21 @@ export function paintClusterChart(
     });
   }
 
-  // Разделитель только лента|цена (кластеры к ленте вплотную); через volume/TWAP/pos.
+  // Разделители кластеры|лента и лента|цена; через volume/TWAP/pos.
+  const dividerBottom = ladderHeight + stack.timeTopOffset;
+  if (tapeW > 0) {
+    ctx.strokeStyle = theme.grid;
+    ctx.lineWidth = CLUSTER_CHART_TAPE_DIVIDER;
+    ctx.beginPath();
+    ctx.moveTo(tapeLeft - CLUSTER_CHART_TAPE_DIVIDER / 2, 0);
+    ctx.lineTo(tapeLeft - CLUSTER_CHART_TAPE_DIVIDER / 2, dividerBottom);
+    ctx.stroke();
+  }
   ctx.strokeStyle = theme.grid;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(axisLeft - 0.5, 0);
-  ctx.lineTo(axisLeft - 0.5, ladderHeight + stack.timeTopOffset);
+  ctx.lineTo(axisLeft - 0.5, dividerBottom);
   ctx.stroke();
 
   // Лента: фильтр мин. объёма только для серых ячеек кластеров, не для шариков.

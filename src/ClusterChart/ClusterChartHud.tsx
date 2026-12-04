@@ -7,7 +7,9 @@ import {
   type ClusterChartColumn,
 } from './cluster-chart-build';
 import {
+  CLUSTER_CHART_PANE_DIVIDER,
   CLUSTER_CHART_PRICE_AXIS_W,
+  CLUSTER_CHART_TAPE_DIVIDER,
   countClusterChartPriceDecimals,
   formatClusterChartPrice,
   formatClusterChartQtyExact,
@@ -45,8 +47,18 @@ export interface ClusterChartHudProps {
   onLargeTradesEnabledChange?: (enabled: boolean) => void;
   /** Лента принтов включена */
   tapeEnabled?: boolean;
+  /** Ширина ленты, px (0 — выкл.; для позиции кнопки настроек) */
+  tapeW?: number;
   /** Вкл/выкл ленты принтов */
   onTapeEnabledChange?: (enabled: boolean) => void;
+  /** Док/HUD позиций */
+  positionsEnabled?: boolean;
+  /** Вкл/выкл позиций */
+  onPositionsEnabledChange?: (enabled: boolean) => void;
+  /** Таймлайн (тайминг) */
+  timingEnabled?: boolean;
+  /** Вкл/выкл тайминга */
+  onTimingEnabledChange?: (enabled: boolean) => void;
   /** Подсветка айсбергов */
   icesEnabled?: boolean;
   /** Вкл/выкл айсбергов */
@@ -84,7 +96,12 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
   largeTradesEnabled = false,
   onLargeTradesEnabledChange,
   tapeEnabled = true,
+  tapeW = 0,
   onTapeEnabledChange,
+  positionsEnabled = false,
+  onPositionsEnabledChange,
+  timingEnabled = false,
+  onTimingEnabledChange,
   icesEnabled = false,
   onIcesEnabledChange,
   iceMinVolumeFilterInput = '',
@@ -124,6 +141,8 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
   const canOpenSettings =
     onMinVolumeFilterInputChange != null ||
     onTapeEnabledChange != null ||
+    onPositionsEnabledChange != null ||
+    onTimingEnabledChange != null ||
     onIcesEnabledChange != null ||
     onIceMinVolumeFilterInputChange != null ||
     onMarketIcesEnabledChange != null ||
@@ -133,6 +152,8 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
   const handleSettingsSave = (next: ClusterChartSettingsValues) => {
     onMinVolumeFilterInputChange?.(next.minVolumeFilterInput);
     onTapeEnabledChange?.(next.tapeEnabled);
+    onPositionsEnabledChange?.(next.positionsEnabled);
+    onTimingEnabledChange?.(next.timingEnabled);
     onIcesEnabledChange?.(next.icesEnabled);
     onIceMinVolumeFilterInputChange?.(next.iceMinVolumeFilterInput);
     onMarketIcesEnabledChange?.(next.marketIcesEnabled);
@@ -210,7 +231,7 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
           </div>
         ) : null}
 
-        {positionHudLine ? (
+        {positionsEnabled && positionHudLine ? (
           <div
             className={cn(
               'pointer-events-none rounded bg-background/75 px-1.5 py-1 text-[11px] leading-tight tabular-nums backdrop-blur-[2px]',
@@ -230,7 +251,14 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
           size="icon"
           data-slot="cluster-chart-settings"
           className="pointer-events-auto absolute top-1 z-20 size-6 rounded bg-transparent text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground"
-          style={{ right: CLUSTER_CHART_PRICE_AXIS_W + 4 }}
+          style={{
+            // Правый край зоны кластеров, не лента/ось.
+            right:
+              CLUSTER_CHART_PRICE_AXIS_W +
+              CLUSTER_CHART_PANE_DIVIDER +
+              (tapeW > 0 ? tapeW + CLUSTER_CHART_TAPE_DIVIDER : 0) +
+              4,
+          }}
           title="Настройки кластеров"
           aria-label="Настройки кластеров"
           onClick={(e) => {
@@ -256,6 +284,8 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
           iceMinVolumeFilterInput,
           marketIcesEnabled,
           marketIceMinVolumeFilterInput,
+          positionsEnabled,
+          timingEnabled,
         }}
         onSave={handleSettingsSave}
         largeTradesAvailable={largeTradesAvailable}
