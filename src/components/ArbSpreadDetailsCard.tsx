@@ -16,6 +16,7 @@ import {
 import { useLegFunding } from '@/arbitrages/useLegFunding'
 import { useLegMargins } from '@/arbitrages/useLegMargins'
 import { useMetalTripleLots } from '@/arbitrages/useMetalTripleLots'
+import { Input } from '@/components/ui/input'
 import {
   Table,
   TableBody,
@@ -173,7 +174,7 @@ export function ArbSpreadDetailsCard({
 
       <label className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
         <span className="shrink-0">Объём (1-я нога)</span>
-        <input
+        <Input
           type="number"
           min={1}
           step={1}
@@ -182,7 +183,7 @@ export function ArbSpreadDetailsCard({
             const n = Number(e.target.value)
             setBaseLots(Number.isFinite(n) && n > 0 ? n : 1)
           }}
-          className="h-7 w-24 rounded border border-[rgba(166,189,213,0.25)] bg-[rgb(28,28,34)] px-2 text-right text-xs tabular-nums text-foreground outline-none focus:border-[#2962ff]"
+          className="h-8 w-24 text-right tabular-nums"
         />
         <span className="text-[11px]">лот.</span>
       </label>
@@ -295,21 +296,9 @@ export function ArbSpreadDetailsCard({
             {side === 'long' ? 'лонг' : side === 'short' ? 'шорт' : 'сторона по тейку'})
           </span>
         </div>
-        <div className="grid grid-cols-2 gap-2">
-          <LevelField
-            label="Тейк"
-            value={takeInput}
-            onChange={setTakeInput}
-            pnl={takePnl}
-            tone="profit"
-          />
-          <LevelField
-            label="Стоп"
-            value={stopInput}
-            onChange={setStopInput}
-            pnl={stopPnl}
-            tone="loss"
-          />
+        <div className="grid grid-cols-2 gap-3">
+          <LevelField label="Тейк" value={takeInput} onChange={setTakeInput} pnl={takePnl} />
+          <LevelField label="Стоп" value={stopInput} onChange={setStopInput} pnl={stopPnl} />
         </div>
         <div className="text-[10px] text-muted-foreground">
           Тейк выше — лонг, ниже — шорт · |Δ| × (объём {refCode ?? 'ноги'} × лоты) / 100
@@ -332,11 +321,9 @@ interface LevelFieldProps {
   onChange: (next: string) => void
   /** Рассчитанный PnL ₽ */
   pnl: number | null
-  /** Цвет акцента PnL */
-  tone: 'profit' | 'loss'
 }
 
-function LevelField({ label, value, onChange, pnl, tone }: LevelFieldProps) {
+function LevelField({ label, value, onChange, pnl }: LevelFieldProps) {
   const pnlClass =
     pnl == null || pnl === 0
       ? 'text-[rgb(209,212,220)]'
@@ -345,18 +332,15 @@ function LevelField({ label, value, onChange, pnl, tone }: LevelFieldProps) {
         : 'text-[#f23645]'
 
   return (
-    <label className="flex flex-col gap-1 rounded-none border border-[rgba(166,189,213,0.15)] bg-[rgba(255,255,255,0.02)] px-2 py-1.5">
+    <label className="flex flex-col gap-1">
       <span className="text-[10px] uppercase tracking-wide text-muted-foreground">{label}</span>
-      <input
+      <Input
         type="number"
         step="0.001"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder="—"
-        className={cn(
-          'h-7 w-full rounded border border-[rgba(166,189,213,0.25)] bg-[rgb(28,28,34)] px-2 text-right text-xs tabular-nums text-foreground outline-none focus:border-[#2962ff]',
-          tone === 'profit' ? 'focus:border-[#22ab94]' : 'focus:border-[#f23645]',
-        )}
+        className="h-8 w-full text-right tabular-nums"
       />
       <span className={cn('text-right text-[12px] font-semibold tabular-nums', pnlClass)}>
         {formatSignedRub(pnl)}

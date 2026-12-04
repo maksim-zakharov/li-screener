@@ -81,12 +81,19 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
               }}
             />
             <p className="text-xs text-muted-foreground">
-              Сохраняется в <code className="text-foreground">localStorage.token</code>. Refresh через
-              oauth.alor.ru.
+              Получить refresh token:{' '}
+              <a
+                href="https://alor.dev/open-api-tokens"
+                target="_blank"
+                rel="noreferrer"
+                className="text-foreground underline underline-offset-2"
+              >
+                alor.dev/open-api-tokens
+              </a>
             </p>
           </div>
           <div className="flex flex-col gap-2">
-            <Label htmlFor="settings-oi-token">OI service token</Label>
+            <Label htmlFor="settings-oi-token">AlgoPack API key</Label>
             <Input
               id="settings-oi-token"
               type="password"
@@ -96,10 +103,15 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
               onChange={(event) => setOiTokenDraft(event.target.value)}
             />
             <p className="text-xs text-muted-foreground">
-              Приоритет: <code className="text-foreground">localStorage.oiServiceToken</code>, иначе{' '}
-              <code className="text-foreground">VITE_OI_SERVICE_TOKEN</code> из{' '}
-              <code className="text-foreground">.env</code> (вшивается в Tauri-сборку). В десктопе —
-              запросы через Tauri; в Vite DEV — proxy <code className="text-foreground">/oi-api</code>.
+              Получить ключ в личном кабинете:{' '}
+              <a
+                href="https://data.moex.com/personal-account"
+                target="_blank"
+                rel="noreferrer"
+                className="text-foreground underline underline-offset-2"
+              >
+                data.moex.com/personal-account
+              </a>
             </p>
           </div>
         </DialogBody>
