@@ -5,6 +5,7 @@ import {
   createScalpingOrderbookTapeAnimState,
   formatScalpingOrderbookQtyByMode,
   SCALPING_ORDERBOOK_SMOOTH_MS,
+  type ScalpingOrderbookQtyFormat,
   type ScalpingOrderbookTapeAnimState,
 } from '@/ClusterChart/deps/Scalping/scalping-orderbook-draw';
 import type { ScalpingOrderbookTradeCluster } from '@/ClusterChart/deps/Scalping/scalping-orderbook-types';
@@ -221,6 +222,33 @@ export function drawClusterChartTapePriceGrid(
 }
 
 /**
+ * Радиусы шарика ленты: rx по тексту, ry докрывает min/max цены (овал на свипе).
+ */
+function resolveClusterChartTapeBubbleRadii(opts: {
+  textW: number;
+  fontSizePx: number;
+  padInside?: number;
+  centerY: number;
+  minPriceY: number | null;
+  maxPriceY: number | null;
+}): { rx: number; ry: number } {
+  const pad = opts.padInside ?? 1.5;
+  const rx = Math.hypot(opts.textW / 2, opts.fontSizePx / 2) + pad;
+  let ry = rx;
+  const spanCandidates: number[] = [];
+  if (opts.minPriceY != null && Number.isFinite(opts.minPriceY)) {
+    spanCandidates.push(Math.abs(opts.centerY - opts.minPriceY));
+  }
+  if (opts.maxPriceY != null && Number.isFinite(opts.maxPriceY)) {
+    spanCandidates.push(Math.abs(opts.centerY - opts.maxPriceY));
+  }
+  if (spanCandidates.length > 0) {
+    ry = Math.max(rx, ...spanCandidates);
+  }
+  return { rx, ry };
+}
+
+/**
  * Лента шариков (копия drawTapeBubbles из стакана).
  * @returns true — анимация ещё идёт
  */
@@ -240,6 +268,15 @@ export function drawClusterChartTapeBubbles(
     centerPrice?: number | null;
     /** Шаг ряда */
     displayTick?: number;
+    /** Формат объёма на шарике */
+    qtyFormat?: ScalpingOrderbookQtyFormat;
+    /** Показывать объём тиков от (ниже — фильтр) */
+    minVolumeFilter?: number;
+    /**
+     * Скрывать тики ниже порога.
+     * false — рисовать кружок/овал обычного размера без цифр.
+     */
+    hideFilteredTicks?: boolean;
   },
 ): boolean {
   const {
@@ -253,9 +290,14 @@ export function drawClusterChartTapeBubbles(
     rowHeightPx,
     centerPrice,
     displayTick,
+    qtyFormat = 'exact',
+    minVolumeFilter = 0,
+    hideFilteredTicks = false,
   } = opts;
 
   if (!(width > 8) || !ladder.length || !clusters.length) return false;
+  const volumeFilter =
+    Number.isFinite(minVolumeFilter) && minVolumeFilter > 0 ? minVolumeFilter : 0;
 
   type TapeItem = {
     cluster: ScalpingOrderbookTradeCluster;
@@ -271,6 +313,8 @@ export function drawClusterChartTapeBubbles(
   const tapeFont = `${fontSizePx}px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace`;
   ctx.font = tapeFont;
   const padInside = 1.5;
+  /** Ширина «обычного» шарика без цифр (как одна цифра). */
+  const normalTextW = ctx.measureText('0').width;
 
   const items: TapeItem[] = [];
   for (const c of visible) {
@@ -278,6 +322,8 @@ export function drawClusterChartTapeBubbles(
       c.qty > 0 && c.quoteQty > 0 ? c.quoteQty / c.qty : (c.minPrice + c.maxPrice) / 2;
     const displayQty = Math.floor(c.qty > 0 ? c.qty : 0);
     if (!(displayQty > 0)) continue;
+    const belowFilter = volumeFilter > 0 && displayQty < volumeFilter;
+    if (belowFilter && hideFilteredTicks) continue;
     const cy = priceToTapeY(
       markPrice,
       ladderHeight,
@@ -287,10 +333,33 @@ export function drawClusterChartTapeBubbles(
       displayTick,
     );
     if (cy == null) continue;
-    const label = formatScalpingOrderbookQtyByMode(displayQty, 'exact');
-    const textW = ctx.measureText(label || '0').width;
-    const rx = Math.hypot(textW / 2, fontSizePx / 2) + padInside;
-    items.push({ cluster: c, label, rx, ry: rx, cy });
+    const label = belowFilter ? '' : formatScalpingOrderbookQtyByMode(displayQty, qtyFormat);
+    const textW = belowFilter ? normalTextW : ctx.measureText(label || '0').width;
+    const minPriceY = priceToTapeY(
+      c.minPrice,
+      ladderHeight,
+      ladder,
+      rowHeightPx,
+      centerPrice,
+      displayTick,
+    );
+    const maxPriceY = priceToTapeY(
+      c.maxPrice,
+      ladderHeight,
+      ladder,
+      rowHeightPx,
+      centerPrice,
+      displayTick,
+    );
+    const { rx, ry } = resolveClusterChartTapeBubbleRadii({
+      textW,
+      fontSizePx,
+      padInside,
+      centerY: cy,
+      minPriceY,
+      maxPriceY,
+    });
+    items.push({ cluster: c, label, rx, ry, cy });
   }
   if (!items.length) return false;
 

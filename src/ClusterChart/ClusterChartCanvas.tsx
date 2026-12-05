@@ -12,6 +12,7 @@ import type { ChartPinnedMarkTooltipState } from '@/ClusterChart/deps/components
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { MoexAlgoPattern } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
+import type { ScalpingOrderbookQtyFormat } from '@/ClusterChart/deps/Scalping/scalping-orderbook-draw';
 import type { ScalpingOrderbookTradeCluster } from '@/ClusterChart/deps/Scalping/scalping-orderbook-types';
 import type {
   ClusterChartPnlScale,
@@ -148,6 +149,24 @@ export interface ClusterChartCanvasProps {
   tapeEnabled?: boolean;
   /** Вкл/выкл ленты принтов */
   onTapeEnabledChange?: (enabled: boolean) => void;
+  /** Агрегация тиков ленты, мс */
+  tapeAggregateMs?: number;
+  /** Смена агрегации ленты */
+  onTapeAggregateMsChange?: (ms: number) => void;
+  /** Формат объёма ленты */
+  tapeQtyFormat?: ScalpingOrderbookQtyFormat;
+  /** Смена формата объёма ленты */
+  onTapeQtyFormatChange?: (format: ScalpingOrderbookQtyFormat) => void;
+  /** Мин. объём шарика ленты */
+  tapeMinVolumeFilter?: number;
+  /** Строка фильтра ленты для модалки */
+  tapeMinVolumeFilterInput?: string;
+  /** Смена фильтра ленты */
+  onTapeMinVolumeFilterInputChange?: (value: string) => void;
+  /** Скрывать тики ниже порога */
+  tapeHideFilteredTicks?: boolean;
+  /** Смена «скрывать отфильтрованные» */
+  onTapeHideFilteredTicksChange?: (hide: boolean) => void;
   /** Док/HUD позиций */
   positionsEnabled?: boolean;
   /** Вкл/выкл позиций */
@@ -360,6 +379,15 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   onTapeWChange,
   tapeEnabled = true,
   onTapeEnabledChange,
+  tapeAggregateMs = 200,
+  onTapeAggregateMsChange,
+  tapeQtyFormat = 'exact',
+  onTapeQtyFormatChange,
+  tapeMinVolumeFilter = 0,
+  tapeMinVolumeFilterInput = '',
+  onTapeMinVolumeFilterInputChange,
+  tapeHideFilteredTicks = false,
+  onTapeHideFilteredTicksChange,
   positionsEnabled = false,
   onPositionsEnabledChange,
   timingEnabled = false,
@@ -420,6 +448,9 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   const minVolumeFilterRef = useRef(minVolumeFilter);
   const tapeClustersRef = useRef(tapeClusters);
   const tapeWRef = useRef(tapeW);
+  const tapeQtyFormatRef = useRef(tapeQtyFormat);
+  const tapeMinVolumeFilterRef = useRef(tapeMinVolumeFilter);
+  const tapeHideFilteredTicksRef = useRef(tapeHideFilteredTicks);
   const visualLevelPricesRef = useRef(visualLevelPrices);
   const icebergPricesRef = useRef(icebergPrices);
   const icebergMarksRef = useRef(icebergMarks);
@@ -494,6 +525,9 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   minVolumeFilterRef.current = minVolumeFilter;
   tapeClustersRef.current = tapeClusters;
   tapeWRef.current = tapeW;
+  tapeQtyFormatRef.current = tapeQtyFormat;
+  tapeMinVolumeFilterRef.current = tapeMinVolumeFilter;
+  tapeHideFilteredTicksRef.current = tapeHideFilteredTicks;
   visualLevelPricesRef.current = visualLevelPrices;
   icebergPricesRef.current = icebergPrices;
   icebergMarksRef.current = icebergMarks;
@@ -908,6 +942,9 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
         tapeClusters: tapeClustersRef.current,
         tapeAnim: tapeAnimRef.current,
         tapeW: tapeWRef.current,
+        tapeQtyFormat: tapeQtyFormatRef.current,
+        tapeMinVolumeFilter: tapeMinVolumeFilterRef.current,
+        tapeHideFilteredTicks: tapeHideFilteredTicksRef.current,
         visualLevelPrices: visualLevelPricesRef.current,
         icebergPrices: icebergPricesRef.current,
         icebergMarks: icebergMarksRef.current,
@@ -1522,6 +1559,9 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
     minVolumeFilter,
     tapeClusters,
     tapeW,
+    tapeQtyFormat,
+    tapeMinVolumeFilter,
+    tapeHideFilteredTicks,
     visualLevelPrices,
     icebergPrices,
     icebergMarks,
@@ -1563,6 +1603,14 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
           tapeEnabled={tapeEnabled}
           tapeW={tapeW}
           onTapeEnabledChange={onTapeEnabledChange}
+          tapeAggregateMs={tapeAggregateMs}
+          onTapeAggregateMsChange={onTapeAggregateMsChange}
+          tapeQtyFormat={tapeQtyFormat}
+          onTapeQtyFormatChange={onTapeQtyFormatChange}
+          tapeMinVolumeFilterInput={tapeMinVolumeFilterInput}
+          onTapeMinVolumeFilterInputChange={onTapeMinVolumeFilterInputChange}
+          tapeHideFilteredTicks={tapeHideFilteredTicks}
+          onTapeHideFilteredTicksChange={onTapeHideFilteredTicksChange}
           positionsEnabled={positionsEnabled}
           onPositionsEnabledChange={onPositionsEnabledChange}
           timingEnabled={timingEnabled}

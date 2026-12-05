@@ -16,7 +16,22 @@ import {
 import { chartTickerSupportsTwap } from '@/ClusterChart/deps/components/chart-twap-match';
 import { filterSizesForChartTicker } from '@/ClusterChart/deps/components/useChartLargeTradeMarks';
 import { mergeScalpingOrderbookTradeClusters } from '@/ClusterChart/deps/Scalping/scalping-orderbook-draw';
+import type { ScalpingOrderbookQtyFormat } from '@/ClusterChart/deps/Scalping/scalping-orderbook-draw';
 import type { ScalpingOrderbookTradeCluster } from '@/ClusterChart/deps/Scalping/scalping-orderbook-types';
+import {
+  normalizeClusterChartTapeAggregateMs,
+  normalizeClusterChartTapeHideFiltered,
+  normalizeClusterChartTapeMinVolumeInput,
+  normalizeClusterChartTapeQtyFormat,
+  readClusterChartTapeAggregateMs,
+  readClusterChartTapeHideFiltered,
+  readClusterChartTapeMinVolumeInput,
+  readClusterChartTapeQtyFormat,
+  writeClusterChartTapeAggregateMs,
+  writeClusterChartTapeHideFiltered,
+  writeClusterChartTapeMinVolumeInput,
+  writeClusterChartTapeQtyFormat,
+} from './cluster-chart-tape-settings';
 import { serverTwapsStore } from '@/ClusterChart/server-twaps.store';
 import {
   scalpingVisualLevelsApi,
@@ -260,6 +275,8 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [trades, setTrades] = useState<ClusterChartTrade[]>([]);
+  const tradesRef = useRef(trades);
+  tradesRef.current = trades;
   const [priceTick, setPriceTick] = useState<number | null>(null);
   const [pnlScale, setPnlScale] = useState<ClusterChartPnlScale | null>(null);
   const [centerPrice, setCenterPrice] = useState<number | null>(null);
@@ -277,6 +294,20 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   const [tapeClusters, setTapeClusters] = useState<ScalpingOrderbookTradeCluster[]>([]);
   const [tapeW, setTapeW] = useState(readClusterChartTapeW);
   const [tapeEnabled, setTapeEnabled] = useState(readClusterChartTapeEnabled);
+  const [tapeAggregateMs, setTapeAggregateMs] = useState(readClusterChartTapeAggregateMs);
+  const tapeAggregateMsRef = useRef(tapeAggregateMs);
+  tapeAggregateMsRef.current = tapeAggregateMs;
+  const [tapeQtyFormat, setTapeQtyFormat] = useState(readClusterChartTapeQtyFormat);
+  const [tapeMinVolumeFilterInput, setTapeMinVolumeFilterInput] = useState(
+    readClusterChartTapeMinVolumeInput,
+  );
+  const tapeMinVolumeFilter = useMemo(() => {
+    const n = Number(tapeMinVolumeFilterInput.replace(',', '.'));
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }, [tapeMinVolumeFilterInput]);
+  const [tapeHideFilteredTicks, setTapeHideFilteredTicks] = useState(
+    readClusterChartTapeHideFiltered,
+  );
   const [positionsEnabled, setPositionsEnabled] = useState(readClusterChartPositionsEnabled);
   const [timingEnabled, setTimingEnabled] = useState(readClusterChartTimingEnabled);
   const [icesEnabled, setIcesEnabled] = useState(readClusterChartIcesEnabled);
@@ -409,6 +440,30 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
 
   const onTapeEnabledChange = useCallback((enabled: boolean) => {
     setTapeEnabled(enabled);
+  }, []);
+
+  const onTapeAggregateMsChange = useCallback((value: number) => {
+    const next = normalizeClusterChartTapeAggregateMs(value);
+    setTapeAggregateMs(next);
+    writeClusterChartTapeAggregateMs(next);
+  }, []);
+
+  const onTapeQtyFormatChange = useCallback((value: ScalpingOrderbookQtyFormat) => {
+    const next = normalizeClusterChartTapeQtyFormat(value);
+    setTapeQtyFormat(next);
+    writeClusterChartTapeQtyFormat(next);
+  }, []);
+
+  const onTapeMinVolumeFilterInputChange = useCallback((value: string) => {
+    const next = normalizeClusterChartTapeMinVolumeInput(value);
+    setTapeMinVolumeFilterInput(next);
+    writeClusterChartTapeMinVolumeInput(next);
+  }, []);
+
+  const onTapeHideFilteredTicksChange = useCallback((hide: boolean) => {
+    const next = normalizeClusterChartTapeHideFiltered(hide);
+    setTapeHideFilteredTicks(next);
+    writeClusterChartTapeHideFiltered(next);
   }, []);
 
   const onPositionsEnabledChange = useCallback((enabled: boolean) => {
@@ -692,7 +747,9 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     if (!batch.length) return;
     wsBufferRef.current = [];
     setTrades((prev) => mergeClusterChartTrades(prev, batch));
-    setTapeClusters((prev) => mergeScalpingOrderbookTradeClusters(prev, batch));
+    setTapeClusters((prev) =>
+      mergeScalpingOrderbookTradeClusters(prev, batch, tapeAggregateMsRef.current),
+    );
     const coverage = coverageRef.current;
     if (coverage) {
       let toMs = coverage.toMs;
@@ -781,7 +838,9 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
             if (trade) mapped.push(trade);
           }
           setTrades((prev) => mergeClusterChartTrades(prev, mapped));
-          setTapeClusters((prev) => mergeScalpingOrderbookTradeClusters(prev, mapped));
+          setTapeClusters((prev) =>
+            mergeScalpingOrderbookTradeClusters(prev, mapped, tapeAggregateMsRef.current),
+          );
           coverageRef.current = mergeClusterChartCoverage(coverageRef.current, chunk);
           if (!centerSeeded && mapped.length) {
             centerSeeded = true;
@@ -867,6 +926,13 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     setCenterPrice(last?.close ?? last?.open ?? null);
   }, [columns, centerPrice]);
 
+  // Пересборка ленты при смене окна агрегации (как в скальперском стакане).
+  useEffect(() => {
+    setTapeClusters(
+      mergeScalpingOrderbookTradeClusters([], tradesRef.current, tapeAggregateMs),
+    );
+  }, [tapeAggregateMs]);
+
   const onBucketMsChange = useCallback(
     (next: number) => {
       const normalized = normalizeClusterChartBucketMs(next);
@@ -897,8 +963,17 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     tapeClusters,
     tapeW: effectiveTapeW,
     tapeEnabled,
+    tapeAggregateMs,
+    tapeQtyFormat,
+    tapeMinVolumeFilter,
+    tapeMinVolumeFilterInput,
+    tapeHideFilteredTicks,
     onTapeWChange,
     onTapeEnabledChange,
+    onTapeAggregateMsChange,
+    onTapeQtyFormatChange,
+    onTapeMinVolumeFilterInputChange,
+    onTapeHideFilteredTicksChange,
     positionsEnabled,
     onPositionsEnabledChange,
     timingEnabled,

@@ -19,9 +19,19 @@ import {
   type ClusterChartSettingsValues,
 } from './ClusterChartSettingsDialog';
 import {
+  ClusterChartTapeSettingsDialog,
+  type ClusterChartTapeSettingsValues,
+} from './ClusterChartTapeSettingsDialog';
+import {
   formatClusterChartPositionHudLine,
   type ClusterChartPositionRow,
 } from './cluster-chart-position';
+import type { ScalpingOrderbookQtyFormat } from '@/ClusterChart/deps/Scalping/scalping-orderbook-draw';
+import {
+  CLUSTER_CHART_TAPE_DEFAULT_AGGREGATE_MS,
+  CLUSTER_CHART_TAPE_DEFAULT_HIDE_FILTERED,
+  CLUSTER_CHART_TAPE_DEFAULT_QTY_FORMAT,
+} from './cluster-chart-tape-settings';
 import { cn } from '@/lib/utils';
 
 export interface ClusterChartHudProps {
@@ -51,6 +61,22 @@ export interface ClusterChartHudProps {
   tapeW?: number;
   /** Вкл/выкл ленты принтов */
   onTapeEnabledChange?: (enabled: boolean) => void;
+  /** Агрегация тиков ленты, мс */
+  tapeAggregateMs?: number;
+  /** Смена агрегации ленты */
+  onTapeAggregateMsChange?: (ms: number) => void;
+  /** Формат объёма ленты */
+  tapeQtyFormat?: ScalpingOrderbookQtyFormat;
+  /** Смена формата объёма ленты */
+  onTapeQtyFormatChange?: (format: ScalpingOrderbookQtyFormat) => void;
+  /** Фильтр мин. объёма ленты */
+  tapeMinVolumeFilterInput?: string;
+  /** Смена фильтра ленты */
+  onTapeMinVolumeFilterInputChange?: (value: string) => void;
+  /** Скрывать тики ниже порога */
+  tapeHideFilteredTicks?: boolean;
+  /** Смена «скрывать отфильтрованные» */
+  onTapeHideFilteredTicksChange?: (hide: boolean) => void;
   /** Док/HUD позиций */
   positionsEnabled?: boolean;
   /** Вкл/выкл позиций */
@@ -98,6 +124,14 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
   tapeEnabled = true,
   tapeW = 0,
   onTapeEnabledChange,
+  tapeAggregateMs = CLUSTER_CHART_TAPE_DEFAULT_AGGREGATE_MS,
+  onTapeAggregateMsChange,
+  tapeQtyFormat = CLUSTER_CHART_TAPE_DEFAULT_QTY_FORMAT,
+  onTapeQtyFormatChange,
+  tapeMinVolumeFilterInput = '',
+  onTapeMinVolumeFilterInputChange,
+  tapeHideFilteredTicks = CLUSTER_CHART_TAPE_DEFAULT_HIDE_FILTERED,
+  onTapeHideFilteredTicksChange,
   positionsEnabled = false,
   onPositionsEnabledChange,
   timingEnabled = false,
@@ -114,6 +148,7 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
   loadingMore = false,
 }) => {
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [tapeSettingsOpen, setTapeSettingsOpen] = useState(false);
 
   const tfOptions = useMemo(
     () =>
@@ -149,6 +184,14 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
     onMarketIceMinVolumeFilterInputChange != null ||
     (largeTradesAvailable && onLargeTradesEnabledChange != null);
 
+  /** Параметры ленты — только когда лента включена (вкл/выкл в настройках графика). */
+  const canOpenTapeSettings =
+    tapeEnabled &&
+    (onTapeAggregateMsChange != null ||
+      onTapeQtyFormatChange != null ||
+      onTapeMinVolumeFilterInputChange != null ||
+      onTapeHideFilteredTicksChange != null);
+
   const handleSettingsSave = (next: ClusterChartSettingsValues) => {
     onMinVolumeFilterInputChange?.(next.minVolumeFilterInput);
     onTapeEnabledChange?.(next.tapeEnabled);
@@ -161,6 +204,13 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
     if (largeTradesAvailable) {
       onLargeTradesEnabledChange?.(next.largeTradesEnabled);
     }
+  };
+
+  const handleTapeSettingsSave = (next: ClusterChartTapeSettingsValues) => {
+    onTapeAggregateMsChange?.(next.tapeAggregateMs);
+    onTapeQtyFormatChange?.(next.tapeQtyFormat);
+    onTapeMinVolumeFilterInputChange?.(next.tapeMinVolumeFilterInput);
+    onTapeHideFilteredTicksChange?.(next.tapeHideFilteredTicks);
   };
 
   return (
@@ -252,7 +302,7 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
           data-slot="cluster-chart-settings"
           className="pointer-events-auto absolute top-1 z-20 size-6 rounded bg-transparent text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground"
           style={{
-            // Правый край зоны кластеров, не лента/ось.
+            // Правый край зоны кластеров (слева от ленты или оси).
             right:
               CLUSTER_CHART_PRICE_AXIS_W +
               CLUSTER_CHART_PANE_DIVIDER +
@@ -273,22 +323,59 @@ export const ClusterChartHud: React.FC<ClusterChartHudProps> = ({
         </Button>
       ) : null}
 
+      {canOpenTapeSettings ? (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          data-slot="cluster-chart-tape-settings"
+          className="pointer-events-auto absolute top-1 z-20 size-6 rounded bg-transparent text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground"
+          style={{
+            // Правый край ленты у оси цены (как в скальперском стакане).
+            right: CLUSTER_CHART_PRICE_AXIS_W + CLUSTER_CHART_PANE_DIVIDER + 2,
+          }}
+          title="Настройки ленты"
+          aria-label="Настройки ленты"
+          onClick={(e) => {
+            e.stopPropagation();
+            setTapeSettingsOpen(true);
+          }}
+          onPointerDown={(e) => {
+            e.stopPropagation();
+          }}
+        >
+          <Settings className="size-3.5" />
+        </Button>
+      ) : null}
+
       <ClusterChartSettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
         values={{
           minVolumeFilterInput,
-          tapeEnabled,
           largeTradesEnabled,
           icesEnabled,
           iceMinVolumeFilterInput,
           marketIcesEnabled,
           marketIceMinVolumeFilterInput,
+          tapeEnabled,
           positionsEnabled,
           timingEnabled,
         }}
         onSave={handleSettingsSave}
         largeTradesAvailable={largeTradesAvailable}
+      />
+
+      <ClusterChartTapeSettingsDialog
+        open={tapeSettingsOpen}
+        onOpenChange={setTapeSettingsOpen}
+        values={{
+          tapeAggregateMs,
+          tapeQtyFormat,
+          tapeMinVolumeFilterInput,
+          tapeHideFilteredTicks,
+        }}
+        onSave={handleTapeSettingsSave}
       />
     </>
   );

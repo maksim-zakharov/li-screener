@@ -27,6 +27,7 @@ import {
   drawClusterChartTapeBubbles,
   type ClusterChartTapeAnimState,
 } from './cluster-chart-tape';
+import type { ScalpingOrderbookQtyFormat } from '@/ClusterChart/deps/Scalping/scalping-orderbook-draw';
 import type { ScalpingOrderbookTradeCluster } from '@/ClusterChart/deps/Scalping/scalping-orderbook-types';
 import type { ReplayAlgoChartMarker } from '@/ClusterChart/replay-algo-types';
 import type { LargestSizeZone } from '@/ClusterChart/deps/components/chart-large-size-zones';
@@ -2186,6 +2187,12 @@ export function paintClusterChart(
     tapeAnim?: ClusterChartTapeAnimState;
     /** Желаемая ширина ленты, px */
     tapeW?: number;
+    /** Формат объёма на ленте */
+    tapeQtyFormat?: ScalpingOrderbookQtyFormat;
+    /** Мин. объём шарика ленты */
+    tapeMinVolumeFilter?: number;
+    /** Скрывать тики ниже порога (false — кружок/овал без цифр) */
+    tapeHideFilteredTicks?: boolean;
     /** Цены визуальных уровней (Alt+H) */
     visualLevelPrices?: readonly number[];
     /** Маркеры крупных сделок L/S (настройки TV) */
@@ -2246,6 +2253,9 @@ export function paintClusterChart(
     tapeClusters = [],
     tapeAnim,
     tapeW: preferredTapeW = CLUSTER_CHART_TAPE_W,
+    tapeQtyFormat = 'exact',
+    tapeMinVolumeFilter = 0,
+    tapeHideFilteredTicks = false,
     visualLevelPrices = [],
     largeTradeMarkers = [],
     largeTradeZones = [],
@@ -2460,6 +2470,9 @@ export function paintClusterChart(
       rowHeightPx,
       centerPrice,
       displayTick: tick,
+      qtyFormat: tapeQtyFormat,
+      minVolumeFilter: tapeMinVolumeFilter,
+      hideFilteredTicks: tapeHideFilteredTicks,
     });
   }
 

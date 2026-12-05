@@ -12,12 +12,10 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 
-/** Значения настроек кластерного графика. */
+/** Значения настроек кластерного графика. Параметры ленты (агрегация/формат) — в модалке ленты. */
 export interface ClusterChartSettingsValues {
   /** Мин. объём ячейки (пусто / 0 — без фильтра) */
   minVolumeFilterInput: string;
-  /** Лента принтов */
-  tapeEnabled: boolean;
   /** Крупные сделки L/S */
   largeTradesEnabled: boolean;
   /** Подсветка айсбергов в кластерах */
@@ -28,6 +26,8 @@ export interface ClusterChartSettingsValues {
   marketIcesEnabled: boolean;
   /** Мин. объём «айс по рынку» = sweep + ice */
   marketIceMinVolumeFilterInput: string;
+  /** Лента принтов справа от кластеров */
+  tapeEnabled: boolean;
   /** Док позиций / HUD позиции */
   positionsEnabled: boolean;
   /** Таймлайн (тайминг) под графиком */
@@ -48,7 +48,8 @@ export interface ClusterChartSettingsDialogProps {
 }
 
 /**
- * Модалка настроек кластерного графика: фильтр объёма, лента, крупные сделки.
+ * Модалка настроек кластерного графика: фильтр объёма, крупные сделки, айсы, вкл. ленты.
+ * Параметры ленты — {@link ClusterChartTapeSettingsDialog} (кнопка на панели ленты).
  */
 export const ClusterChartSettingsDialog: React.FC<ClusterChartSettingsDialogProps> = ({
   open,
@@ -59,30 +60,28 @@ export const ClusterChartSettingsDialog: React.FC<ClusterChartSettingsDialogProp
 }) => {
   const [draft, setDraft] = useState<ClusterChartSettingsValues>(values);
 
-  // Синхронизируем черновик только при открытии / смене сохранённых значений,
-  // не на каждый ререндер родителя (иначе инпут откатывается к предыдущему).
   useEffect(() => {
     if (!open) return;
     setDraft({
       minVolumeFilterInput: values.minVolumeFilterInput,
-      tapeEnabled: values.tapeEnabled,
       largeTradesEnabled: values.largeTradesEnabled,
       icesEnabled: values.icesEnabled,
       iceMinVolumeFilterInput: values.iceMinVolumeFilterInput,
       marketIcesEnabled: values.marketIcesEnabled,
       marketIceMinVolumeFilterInput: values.marketIceMinVolumeFilterInput,
+      tapeEnabled: values.tapeEnabled,
       positionsEnabled: values.positionsEnabled,
       timingEnabled: values.timingEnabled,
     });
   }, [
     open,
     values.minVolumeFilterInput,
-    values.tapeEnabled,
     values.largeTradesEnabled,
     values.icesEnabled,
     values.iceMinVolumeFilterInput,
     values.marketIcesEnabled,
     values.marketIceMinVolumeFilterInput,
+    values.tapeEnabled,
     values.positionsEnabled,
     values.timingEnabled,
   ]);
@@ -97,7 +96,6 @@ export const ClusterChartSettingsDialog: React.FC<ClusterChartSettingsDialogProp
   const handleSave = () => {
     onSave({
       minVolumeFilterInput: normalizePositiveVolumeInput(draft.minVolumeFilterInput),
-      tapeEnabled: draft.tapeEnabled,
       largeTradesEnabled: draft.largeTradesEnabled,
       icesEnabled: draft.icesEnabled,
       iceMinVolumeFilterInput: normalizePositiveVolumeInput(draft.iceMinVolumeFilterInput),
@@ -105,6 +103,7 @@ export const ClusterChartSettingsDialog: React.FC<ClusterChartSettingsDialogProp
       marketIceMinVolumeFilterInput: normalizePositiveVolumeInput(
         draft.marketIceMinVolumeFilterInput,
       ),
+      tapeEnabled: draft.tapeEnabled,
       positionsEnabled: draft.positionsEnabled,
       timingEnabled: draft.timingEnabled,
     });
@@ -136,24 +135,6 @@ export const ClusterChartSettingsDialog: React.FC<ClusterChartSettingsDialogProp
             <p className="text-[11px] text-muted-foreground">
               Ячейки с объёмом ниже порога — серые и полупрозрачные. Пусто — без фильтра.
             </p>
-          </div>
-
-          <div className="flex items-start justify-between gap-3">
-            <div className="grid min-w-0 flex-1 gap-1 leading-none">
-              <Label htmlFor="cluster-chart-tape" className="cursor-pointer text-sm font-medium">
-                Лента принтов
-              </Label>
-              <span className="text-[11px] text-muted-foreground">
-                Панель сделок справа от кластеров
-              </span>
-            </div>
-            <Switch
-              id="cluster-chart-tape"
-              checked={draft.tapeEnabled}
-              onCheckedChange={(checked) =>
-                setDraft((prev) => ({ ...prev, tapeEnabled: checked }))
-              }
-            />
           </div>
 
           {largeTradesAvailable ? (
@@ -259,6 +240,27 @@ export const ClusterChartSettingsDialog: React.FC<ClusterChartSettingsDialogProp
               </p>
             </div>
           ) : null}
+
+          <div className="flex items-start justify-between gap-3">
+            <div className="grid min-w-0 flex-1 gap-1 leading-none">
+              <Label
+                htmlFor="cluster-chart-tape-enabled"
+                className="cursor-pointer text-sm font-medium"
+              >
+                Лента принтов
+              </Label>
+              <span className="text-[11px] text-muted-foreground">
+                Панель сделок справа от кластеров
+              </span>
+            </div>
+            <Switch
+              id="cluster-chart-tape-enabled"
+              checked={draft.tapeEnabled}
+              onCheckedChange={(checked) =>
+                setDraft((prev) => ({ ...prev, tapeEnabled: checked }))
+              }
+            />
+          </div>
 
           <div className="flex items-start justify-between gap-3">
             <div className="grid min-w-0 flex-1 gap-1 leading-none">
