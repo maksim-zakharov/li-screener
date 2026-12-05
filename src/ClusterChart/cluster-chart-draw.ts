@@ -2062,14 +2062,6 @@ export function drawClusterChartCrosshair(
     priceLabel?: string;
     /** Подпись времени внизу */
     timeLabel?: string;
-    /** Высота панели TWAP, px */
-    twapH?: number;
-    /** Панель ΔOI (фьючерсы) */
-    showOiPanel?: boolean;
-    /** Высота панели Vol, px */
-    volumePanelH?: number;
-    /** Высота панели OI, px */
-    oiPanelH?: number;
   },
 ): void {
   const {
@@ -2082,10 +2074,6 @@ export function drawClusterChartCrosshair(
     theme,
     priceLabel,
     timeLabel,
-    twapH: twapHOpt = CLUSTER_CHART_TWAP_GANTT_H,
-    showOiPanel = true,
-    volumePanelH,
-    oiPanelH,
   } = opts;
   if (!(x >= 0 && y >= 0 && x < width && y < height)) return;
 
@@ -2593,10 +2581,6 @@ export function paintClusterChart(
       theme,
       priceLabel,
       timeLabel,
-      twapH,
-      showOiPanel,
-      volumePanelH,
-      oiPanelH,
     });
   }
 
