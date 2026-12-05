@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { ArbListId, ArbPair } from '@/arbitrages/arb-pairs'
 import {
@@ -25,6 +25,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { useIsMobile } from '@/useIsMobile'
 
 /** Колонки сортировки списка. */
 type SortKey = 'ticker' | 'last' | 'change' | 'changePercent' | 'bbDelta'
@@ -69,6 +70,7 @@ export function ArbitragesList({
   showDetails = true,
   className,
 }: ArbitragesListProps) {
+  const isMobile = useIsMobile()
   const [query, setQuery] = useState('')
   const [sortKey, setSortKey] = useState<SortKey>('bbDelta')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
@@ -76,6 +78,15 @@ export function ArbitragesList({
   const quotes = quotesProp ?? quotesFromHook
   const bbByTicker = useArbBbDelta(pairs, quotes)
   const selected = pairs.find((p) => p.ticker === selectedTicker) ?? pairs[0]
+  /** На мобилке без колонки «Изм.» — меньше колонок, без горизонтального скролла. */
+  const showChangeColumn = !isMobile
+  const columnCount = showChangeColumn ? 5 : 4
+
+  useEffect(() => {
+    if (!showChangeColumn && sortKey === 'change') {
+      setSortKey('changePercent')
+    }
+  }, [showChangeColumn, sortKey])
 
   const filteredPairs = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -161,8 +172,11 @@ export function ArbitragesList({
         </div>
 
         <Table
-          className="rounded-none"
-          wrapperClassName="min-h-0 flex-1 overflow-auto"
+          className={cn('rounded-none', isMobile && 'table-fixed')}
+          wrapperClassName={cn(
+            'min-h-0 flex-1 overflow-y-auto',
+            isMobile ? 'overflow-x-hidden' : 'overflow-x-auto',
+          )}
           aria-label="Арбитражи"
         >
           <TableHeader className="sticky top-0 z-10 bg-card">
@@ -174,6 +188,7 @@ export function ArbitragesList({
                 dir={sortDir}
                 align="left"
                 onClick={onSortClick}
+                className={isMobile ? 'w-auto min-w-0' : undefined}
               />
               <SortHeader
                 label="Посл. цена"
@@ -182,15 +197,18 @@ export function ArbitragesList({
                 dir={sortDir}
                 align="right"
                 onClick={onSortClick}
+                className={isMobile ? 'w-[4.75rem]' : undefined}
               />
-              <SortHeader
-                label="Изм."
-                sortKey="change"
-                activeKey={sortKey}
-                dir={sortDir}
-                align="right"
-                onClick={onSortClick}
-              />
+              {showChangeColumn ? (
+                <SortHeader
+                  label="Изм."
+                  sortKey="change"
+                  activeKey={sortKey}
+                  dir={sortDir}
+                  align="right"
+                  onClick={onSortClick}
+                />
+              ) : null}
               <SortHeader
                 label="Изм. %"
                 sortKey="changePercent"
@@ -198,6 +216,7 @@ export function ArbitragesList({
                 dir={sortDir}
                 align="right"
                 onClick={onSortClick}
+                className={isMobile ? 'w-[4.25rem]' : undefined}
               />
               <SortHeader
                 label="Δ BB15m"
@@ -206,13 +225,14 @@ export function ArbitragesList({
                 dir={sortDir}
                 align="right"
                 onClick={onSortClick}
+                className={isMobile ? 'w-[4.75rem]' : undefined}
               />
             </TableRow>
           </TableHeader>
           <TableBody>
             {sortedPairs.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={5} className="text-center text-muted-foreground">
+                <TableCell colSpan={columnCount} className="text-center text-muted-foreground">
                   Ничего не найдено
                 </TableCell>
               </TableRow>
@@ -230,13 +250,20 @@ export function ArbitragesList({
                     className="cursor-pointer"
                     onClick={() => onSelect(pair)}
                   >
-                    <TableCell className="max-w-[180px] truncate font-medium" title={pair.ticker}>
+                    <TableCell
+                      className={cn(
+                        'min-w-0 truncate font-medium',
+                        !isMobile && 'max-w-[180px]',
+                      )}
+                      title={pair.ticker}
+                    >
                       {pair.ticker}
                     </TableCell>
                     <QuoteCells
                       quote={quote}
                       bbDelta={bb?.delta ?? null}
                       bbTitle={formatBbTitle(bb?.band ?? null)}
+                      showChange={showChangeColumn}
                     />
                   </TableRow>
                 )
@@ -269,9 +296,11 @@ interface SortHeaderProps {
   align: 'left' | 'right'
   /** Клик по заголовку */
   onClick: (key: SortKey) => void
+  /** Доп. класс (ширина колонки на мобилке) */
+  className?: string
 }
 
-function SortHeader({ label, sortKey, activeKey, dir, align, onClick }: SortHeaderProps) {
+function SortHeader({ label, sortKey, activeKey, dir, align, onClick, className }: SortHeaderProps) {
   const active = activeKey === sortKey
   const marker = active ? (dir === 'asc' ? ' ↑' : ' ↓') : ''
 
@@ -280,6 +309,7 @@ function SortHeader({ label, sortKey, activeKey, dir, align, onClick }: SortHead
       className={cn(
         align === 'right' ? 'text-right' : 'text-left',
         active ? 'text-foreground' : undefined,
+        className,
       )}
       onClick={() => onClick(sortKey)}
       aria-sort={active ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
@@ -314,10 +344,13 @@ function QuoteCells({
   quote,
   bbDelta,
   bbTitle,
+  showChange = true,
 }: {
   quote: ArbQuoteRow | undefined
   bbDelta: number | null
   bbTitle?: string
+  /** Колонка абсолютного изменения (скрыта на мобилке) */
+  showChange?: boolean
 }) {
   const last = quote?.last ?? null
   const change = quote?.change ?? null
@@ -330,9 +363,11 @@ function QuoteCells({
       <TableCell className={cn('text-right tabular-nums', dirClass)}>
         {formatArbNumber(last, 3)}
       </TableCell>
-      <TableCell className={cn('text-right tabular-nums', dirClass)}>
-        {formatArbNumber(change, 3)}
-      </TableCell>
+      {showChange ? (
+        <TableCell className={cn('text-right tabular-nums', dirClass)}>
+          {formatArbNumber(change, 3)}
+        </TableCell>
+      ) : null}
       <TableCell className={cn('text-right tabular-nums', dirClass)}>
         {formatArbPercent(changePercent, 2)}
       </TableCell>
