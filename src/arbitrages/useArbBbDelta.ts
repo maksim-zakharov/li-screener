@@ -7,6 +7,7 @@ import type { ArbPair } from '@/arbitrages/arb-pairs'
 import type { ArbQuoteRow } from '@/arbitrages/arb-quote'
 import {
   resolveBollingerDelta,
+  resolveBollingerMaDelta,
   type BollingerBand,
 } from '@/arbitrages/bollinger'
 import { getAlorRefreshToken } from '@/api/alor-client'
@@ -17,6 +18,8 @@ export interface ArbBbDeltaRow {
   band: BollingerBand | null
   /** Дельта % к upper/lower от live last (от middle); null внутри полос */
   delta: number | null
+  /** Потенциал: дельта % к машке (middle) */
+  maDelta: number | null
 }
 
 /**
@@ -71,6 +74,7 @@ export function useArbBbDelta(
       out[pair.ticker] = {
         band,
         delta: resolveBollingerDelta(last, band),
+        maDelta: resolveBollingerMaDelta(last, band),
       }
     }
     return out

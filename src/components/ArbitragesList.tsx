@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { cn } from '@/lib/utils'
 import type { ArbListId, ArbPair } from '@/arbitrages/arb-pairs'
 import {
@@ -28,7 +28,7 @@ import {
 import { useIsMobile } from '@/useIsMobile'
 
 /** Колонки сортировки списка. */
-type SortKey = 'ticker' | 'last' | 'change' | 'changePercent' | 'bbDelta'
+type SortKey = 'ticker' | 'last' | 'changePercent' | 'bbDelta' | 'maDelta'
 /** Направление сортировки. */
 type SortDir = 'asc' | 'desc'
 
@@ -72,21 +72,13 @@ export function ArbitragesList({
 }: ArbitragesListProps) {
   const isMobile = useIsMobile()
   const [query, setQuery] = useState('')
-  const [sortKey, setSortKey] = useState<SortKey>('bbDelta')
+  const [sortKey, setSortKey] = useState<SortKey>('maDelta')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const quotesFromHook = useArbQuotes(quotesProp ? [] : pairs)
   const quotes = quotesProp ?? quotesFromHook
   const bbByTicker = useArbBbDelta(pairs, quotes)
   const selected = pairs.find((p) => p.ticker === selectedTicker) ?? pairs[0]
-  /** На мобилке без колонки «Изм.» — меньше колонок, без горизонтального скролла. */
-  const showChangeColumn = !isMobile
-  const columnCount = showChangeColumn ? 5 : 4
-
-  useEffect(() => {
-    if (!showChangeColumn && sortKey === 'change') {
-      setSortKey('changePercent')
-    }
-  }, [showChangeColumn, sortKey])
+  const columnCount = 5
 
   const filteredPairs = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -109,11 +101,15 @@ export function ArbitragesList({
       const va =
         sortKey === 'bbDelta'
           ? (bbByTicker[a.ticker]?.delta ?? null)
-          : quoteSortValue(quotes[a.ticker], sortKey)
+          : sortKey === 'maDelta'
+            ? (bbByTicker[a.ticker]?.maDelta ?? null)
+            : quoteSortValue(quotes[a.ticker], sortKey)
       const vb =
         sortKey === 'bbDelta'
           ? (bbByTicker[b.ticker]?.delta ?? null)
-          : quoteSortValue(quotes[b.ticker], sortKey)
+          : sortKey === 'maDelta'
+            ? (bbByTicker[b.ticker]?.maDelta ?? null)
+            : quoteSortValue(quotes[b.ticker], sortKey)
       if (va == null && vb == null) {
         return a.ticker.localeCompare(b.ticker, 'ru')
       }
@@ -199,16 +195,6 @@ export function ArbitragesList({
                 onClick={onSortClick}
                 className={isMobile ? 'w-[4.75rem]' : undefined}
               />
-              {showChangeColumn ? (
-                <SortHeader
-                  label="Изм."
-                  sortKey="change"
-                  activeKey={sortKey}
-                  dir={sortDir}
-                  align="right"
-                  onClick={onSortClick}
-                />
-              ) : null}
               <SortHeader
                 label="Изм. %"
                 sortKey="changePercent"
@@ -221,6 +207,15 @@ export function ArbitragesList({
               <SortHeader
                 label="Δ BB15m"
                 sortKey="bbDelta"
+                activeKey={sortKey}
+                dir={sortDir}
+                align="right"
+                onClick={onSortClick}
+                className={isMobile ? 'w-[4.75rem]' : undefined}
+              />
+              <SortHeader
+                label="Потенциал"
+                sortKey="maDelta"
                 activeKey={sortKey}
                 dir={sortDir}
                 align="right"
@@ -263,7 +258,7 @@ export function ArbitragesList({
                       quote={quote}
                       bbDelta={bb?.delta ?? null}
                       bbTitle={formatBbTitle(bb?.band ?? null)}
-                      showChange={showChangeColumn}
+                      maDelta={bb?.maDelta ?? null}
                     />
                   </TableRow>
                 )
@@ -322,7 +317,7 @@ function SortHeader({ label, sortKey, activeKey, dir, align, onClick, className 
 
 function quoteSortValue(
   quote: ArbQuoteRow | undefined,
-  key: Exclude<SortKey, 'ticker' | 'bbDelta'>,
+  key: Exclude<SortKey, 'ticker' | 'bbDelta' | 'maDelta'>,
 ): number | null {
   if (!quote) {
     return null
@@ -344,35 +339,33 @@ function QuoteCells({
   quote,
   bbDelta,
   bbTitle,
-  showChange = true,
+  maDelta,
 }: {
   quote: ArbQuoteRow | undefined
   bbDelta: number | null
   bbTitle?: string
-  /** Колонка абсолютного изменения (скрыта на мобилке) */
-  showChange?: boolean
+  /** Дельта % к машке BB */
+  maDelta: number | null
 }) {
   const last = quote?.last ?? null
-  const change = quote?.change ?? null
   const changePercent = quote?.changePercent ?? null
-  const dirClass = toneClass(change)
+  const dirClass = toneClass(changePercent)
   const bbClass = toneClass(bbDelta)
+  const maClass = toneClass(maDelta)
 
   return (
     <>
       <TableCell className={cn('text-right tabular-nums', dirClass)}>
         {formatArbNumber(last, 3)}
       </TableCell>
-      {showChange ? (
-        <TableCell className={cn('text-right tabular-nums', dirClass)}>
-          {formatArbNumber(change, 3)}
-        </TableCell>
-      ) : null}
       <TableCell className={cn('text-right tabular-nums', dirClass)}>
         {formatArbPercent(changePercent, 2)}
       </TableCell>
       <TableCell className={cn('text-right tabular-nums', bbClass)} title={bbTitle}>
         {formatArbPercent(bbDelta, 2)}
+      </TableCell>
+      <TableCell className={cn('text-right tabular-nums', maClass)} title={bbTitle}>
+        {formatArbPercent(maDelta, 2)}
       </TableCell>
     </>
   )

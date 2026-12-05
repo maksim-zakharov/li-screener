@@ -89,3 +89,20 @@ export function resolveBollingerDelta(
   }
   return null
 }
+
+/**
+ * Потенциал: дельта цены к машке BB (middle) в %.
+ * (last − middle) / middle · 100.
+ */
+export function resolveBollingerMaDelta(
+  last: number | null | undefined,
+  band: BollingerBand | null | undefined,
+): number | null {
+  if (last == null || !Number.isFinite(last) || band == null) {
+    return null
+  }
+  if (!(band.middle > 0) || !Number.isFinite(band.middle)) {
+    return null
+  }
+  return ((last - band.middle) / band.middle) * 100
+}

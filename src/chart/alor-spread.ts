@@ -51,7 +51,9 @@ export function splitSpreadLegs(symbol: string, bare: (s: string) => string = ba
 export const MOEX_CNY_RUBF_SPREAD_MULTIPLE = 1000
 
 /**
- * Делитель FORTS по базе (акция↔фьючерс / MIX): stock/(fut/d)×100 ≈ 100.
+ * Делитель FORTS по базе (LOTVOLUME контракта): только на фьючерсной ноге.
+ * Спред акция/фьюч: stock / (fut / d) × 100 ≈ 100.
+ * На TQBR-акцию не ставить — иначе d сократится (HYDR/HYDR-12.26).
  * Как MOEX_FORTS_BASE_PRICE_DIVISOR на smartmoney.
  */
 const MOEX_FORTS_BASE_PRICE_DIVISOR: Readonly<Record<string, number>> = {
@@ -115,8 +117,25 @@ function resolveFortsBaseCode(code: string): string {
   return trimmed.toUpperCase()
 }
 
-/** Делитель FORTS для кода ноги (1 если нет в таблице). */
+/**
+ * Нога — срочный контракт (`BASE-12.26` / `BASE1!`), не спот TQBR.
+ */
+function isMoexFortsContractCode(code: string): boolean {
+  const trimmed = code.trim()
+  return (
+    /^[A-Za-z][A-Za-z0-9]*-(\d{1,2})\.(\d{2})$/.test(trimmed) ||
+    /^[A-Za-z][A-Za-z0-9]*1!$/i.test(trimmed)
+  )
+}
+
+/**
+ * Делитель FORTS для кода ноги (1 если нет в таблице или это акция TQBR).
+ * LOTVOLUME: HYDR 10000, SIBN 10, MTLR 100, GMKN 10, RUAL/MOEX/TATN 100, AFKS 1000, …
+ */
 export function getMoexFortsPriceDivisor(code: string): number {
+  if (!isMoexFortsContractCode(code)) {
+    return 1
+  }
   const base = resolveFortsBaseCode(code)
   const div = MOEX_FORTS_BASE_PRICE_DIVISOR[base]
   return div != null && div > 0 ? div : 1
@@ -154,7 +173,8 @@ function isCnyRubfCrossTicker(symbol: string, bare: (s: string) => string = bare
 
 /**
  * Парсит композит: `A/B`, `GLDRUBF*31.1/USDRUBF/GOLD-12.26`.
- * SI/EU /1000; FORTS equity/MIX — divisor базы (SBER/SBRF → SBRF/100).
+ * SI/EU /1000; FORTS equity/MIX — divisor только на фьючерсной ноге
+ * (HYDR/HYDR-12.26 → stock/1 ÷ fut/10000; SBER/SBRF-12.26 → SBRF/100).
  */
 export function parseCompositeTicker(
   symbol: string,
