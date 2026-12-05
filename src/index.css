@@ -32,23 +32,18 @@ html.dark body {
 
 /**
  * Нижнее мобильное меню (kit `MobileBottomNav`):
- * фон карточки до Home Indicator (constant — старый iOS).
- * Полный inset на iPhone даёт слишком высокую «полку» под подписями
- * (в li-screener меню только на Арбитражах) — оставляем ~четверть inset.
+ * фон карточки; нижний safe-area не добавляем — иначе на iPhone
+ * под подписями лишняя «полка» (меню только на Арбитражах).
  */
 .mobile-bottom-nav {
   background-color: var(--card);
-  padding-bottom: constant(safe-area-inset-bottom);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  padding-bottom: max(4px, calc(env(safe-area-inset-bottom, 0px) * 0.25));
+  padding-bottom: 0;
 }
 
 /** @deprecated Используйте `.mobile-bottom-nav` */
 .crypto-arbs-mobile-tabbar {
   background-color: var(--card);
-  padding-bottom: constant(safe-area-inset-bottom);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  padding-bottom: max(4px, calc(env(safe-area-inset-bottom, 0px) * 0.25));
+  padding-bottom: 0;
 }
 
 /* Скрытие скроллбара для orderbook */

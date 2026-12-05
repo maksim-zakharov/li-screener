@@ -51,8 +51,8 @@ export function AppHeader({ items = DEFAULT_NAV_ITEMS }: AppHeaderProps) {
   }, [items, isMobile])
 
   useEffect(() => {
-    // Tauri title bar добавляет `--tauri-titlebar-h` (см. TauriTitleBar).
-    const offset = `calc(${APP_CHROME_OFFSET_DEFAULT} + var(--tauri-titlebar-h, 0px))`
+    // Шапка: 3rem + safe-area-top + 0.5rem (запас под iOS blur) + pt-1 контента + Tauri.
+    const offset = `calc(${APP_CHROME_OFFSET_DEFAULT} + env(safe-area-inset-top, 0px) + 0.5rem + var(--tauri-titlebar-h, 0px))`
     document.documentElement.style.setProperty(APP_CHROME_OFFSET_VAR, offset)
     return () => {
       document.documentElement.style.removeProperty(APP_CHROME_OFFSET_VAR)

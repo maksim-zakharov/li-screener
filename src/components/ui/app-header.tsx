@@ -29,13 +29,15 @@ interface AppHeaderProps extends React.ComponentProps<'header'> {}
 
 /**
  * Корневая шапка приложения (kit chrome): фон, высота, safe-area.
+ * +0.5rem сверху к inset: на iOS PWA (black-translucent) статус-бар/blur
+ * иначе наезжает на пункты меню.
  */
 function AppHeader({ className, style, ...props }: AppHeaderProps) {
   return (
     <header
       data-slot="app-header"
       className={cn(
-        'flex h-[calc(3rem+env(safe-area-inset-top))] w-full min-w-0 shrink-0 items-center gap-2 overflow-hidden bg-tmp-17181e px-2 pt-[env(safe-area-inset-top)]',
+        'flex h-[calc(3rem+env(safe-area-inset-top,0px)+0.5rem)] w-full min-w-0 shrink-0 items-center gap-2 overflow-hidden bg-tmp-17181e px-2 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)]',
         className,
       )}
       style={{ borderColor: APP_HEADER_BORDER_COLOR, ...style }}
