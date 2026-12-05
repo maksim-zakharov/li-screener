@@ -28,12 +28,18 @@ import {
   mapTfToBinanceInterval,
 } from '@/api/binance-futures'
 import {
+  subscribeBinanceKline,
+  subscribeBinanceMarkPrice,
+} from '@/api/binance-futures-ws-hub'
+import {
   fetchHyperliquidCoinQuotes,
   fetchHyperliquidCandles,
   hyperliquidCoinFromChartTicker,
+  hyperliquidDexFromCoin,
   isHyperliquidChartTicker,
   mapTfToHyperliquidInterval,
 } from '@/api/hyperliquid-info'
+import { subscribeHyperliquidCandle, subscribeHyperliquidMids } from '@/api/hyperliquid-ws-hub'
 import {
   alorSharedRpc,
   alorSharedSubscribe,
@@ -47,9 +53,6 @@ import {
   MOEX_SPREAD_MULTIPLE,
   parseCompositeTicker as parseCompositeTickerRaw,
 } from '@/chart/alor-spread'
-
-/** Poll CEX candles/quotes для live-ноги, мс. */
-const CEX_POLL_MS = 5_000
 
 /** Нога Alor/MOEX (не CEX). */
 function isAlorLegCode(code: string): boolean {
@@ -444,10 +447,9 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             } as AlorSymbol)
           }
         } catch (error) {
-          console.warn('BN quotes snapshot:', error)
+          console.warn('BN quotes initial:', error)
         }
       }
-
       const out: QuoteData[] = []
       for (const { chartName, code, wire } of simple) {
         out.push(mapAlorSymbolToQuote(chartName, byCode.get(wire) ?? byCode.get(code)))
@@ -549,21 +551,23 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
 
       if (hlLegCodes.size > 0) {
         const hlCodesList = [...hlLegCodes]
-        const refreshHl = async () => {
-          if (subState.cancelled) {
-            return
-          }
+        const prevByCode = new Map<string, number | null>()
+        void (async () => {
           try {
             const coins = hlCodesList
               .map((code) => hyperliquidCoinFromChartTicker(code))
               .filter((coin): coin is string => Boolean(coin))
             const quotes = await fetchHyperliquidCoinQuotes(coins)
+            if (subState.cancelled) {
+              return
+            }
             for (const code of hlCodesList) {
               const coin = hyperliquidCoinFromChartTicker(code)
               const q = coin ? quotes.get(coin) : undefined
               if (!q) {
                 continue
               }
+              prevByCode.set(code, q.prevDay)
               compositeLegs.set(code, {
                 symbol: code,
                 last_price: q.mid,
@@ -572,33 +576,65 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             }
             emitComposites()
           } catch (error) {
-            console.warn('HL quotes poll:', error)
+            console.warn('HL quotes snapshot:', error)
+          }
+        })()
+
+        const dexSet = new Set<string>()
+        for (const code of hlCodesList) {
+          const coin = hyperliquidCoinFromChartTicker(code)
+          if (coin) {
+            dexSet.add(hyperliquidDexFromCoin(coin) ?? '')
           }
         }
-        void refreshHl()
-        const timer = setInterval(() => {
-          void refreshHl()
-        }, CEX_POLL_MS)
-        unsubs.push(() => clearInterval(timer))
+        for (const dex of dexSet) {
+          unsubs.push(
+            subscribeHyperliquidMids(dex, (mids) => {
+              if (subState.cancelled) {
+                return
+              }
+              let changed = false
+              for (const code of hlCodesList) {
+                const coin = hyperliquidCoinFromChartTicker(code)
+                const mid = coin ? mids.get(coin) : undefined
+                if (mid == null) {
+                  continue
+                }
+                const prev = prevByCode.get(code) ?? null
+                compositeLegs.set(code, {
+                  symbol: code,
+                  last_price: mid,
+                  prev_close_price: prev ?? undefined,
+                } as AlorSymbol)
+                changed = true
+              }
+              if (changed) {
+                emitComposites()
+              }
+            }),
+          )
+        }
       }
 
       if (bnLegCodes.size > 0) {
         const bnCodesList = [...bnLegCodes]
-        const refreshBn = async () => {
-          if (subState.cancelled) {
-            return
-          }
+        const prevByCode = new Map<string, number | null>()
+        void (async () => {
           try {
             const symbols = bnCodesList
               .map((code) => binanceSymbolFromChartTicker(code))
               .filter((symbol): symbol is string => Boolean(symbol))
             const quotes = await fetchBinanceFuturesQuotes(symbols)
+            if (subState.cancelled) {
+              return
+            }
             for (const code of bnCodesList) {
               const symbol = binanceSymbolFromChartTicker(code)
               const q = symbol ? quotes.get(symbol) : undefined
               if (!q) {
                 continue
               }
+              prevByCode.set(code, q.prevDay)
               compositeLegs.set(code, {
                 symbol: code,
                 last_price: q.last,
@@ -607,14 +643,30 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             }
             emitComposites()
           } catch (error) {
-            console.warn('BN quotes poll:', error)
+            console.warn('BN quotes initial:', error)
           }
+        })()
+
+        for (const code of bnCodesList) {
+          const symbol = binanceSymbolFromChartTicker(code)
+          if (!symbol) {
+            continue
+          }
+          unsubs.push(
+            subscribeBinanceMarkPrice(symbol, (quote) => {
+              if (subState.cancelled) {
+                return
+              }
+              const prev = prevByCode.get(code) ?? null
+              compositeLegs.set(code, {
+                symbol: code,
+                last_price: quote.last,
+                prev_close_price: prev ?? undefined,
+              } as AlorSymbol)
+              emitComposites()
+            }),
+          )
         }
-        void refreshBn()
-        const timer = setInterval(() => {
-          void refreshBn()
-        }, CEX_POLL_MS)
-        unsubs.push(() => clearInterval(timer))
       }
 
       if (subState.cancelled) {
@@ -904,43 +956,19 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       if (!coin || !interval) {
         return () => undefined
       }
-      const poll = async () => {
+      return subscribeHyperliquidCandle(coin, interval, (bar) => {
         if (opts.subState.cancelled) {
           return
         }
-        try {
-          const toSec = Math.floor(Date.now() / 1000)
-          const fromSec = Math.max(opts.fromSec, toSec - 6 * 60 * 60)
-          const bars = await fetchHyperliquidCandles({
-            coin,
-            interval,
-            fromSec,
-            toSec,
-          })
-          const last = bars[bars.length - 1]
-          if (!last || opts.subState.cancelled) {
-            return
-          }
-          opts.onData({
-            time: last.time,
-            open: last.open,
-            high: last.high,
-            low: last.low,
-            close: last.close,
-            volume: last.volume,
-          })
-        } catch (error) {
-          console.warn(`HL candles ${opts.code}:`, error)
-        }
-      }
-      void poll()
-      const timer = setInterval(() => {
-        void poll()
-      }, CEX_POLL_MS)
-      return () => {
-        opts.subState.cancelled = true
-        clearInterval(timer)
-      }
+        opts.onData({
+          time: bar.time,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+          volume: bar.volume,
+        })
+      })
     }
 
     if (isBinanceChartTicker(opts.code)) {
@@ -949,43 +977,19 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       if (!symbol || !interval) {
         return () => undefined
       }
-      const poll = async () => {
+      return subscribeBinanceKline(symbol, interval, (bar) => {
         if (opts.subState.cancelled) {
           return
         }
-        try {
-          const toSec = Math.floor(Date.now() / 1000)
-          const fromSec = Math.max(opts.fromSec, toSec - 6 * 60 * 60)
-          const bars = await fetchBinanceCandles({
-            symbol,
-            interval,
-            fromSec,
-            toSec,
-          })
-          const last = bars[bars.length - 1]
-          if (!last || opts.subState.cancelled) {
-            return
-          }
-          opts.onData({
-            time: last.time,
-            open: last.open,
-            high: last.high,
-            low: last.low,
-            close: last.close,
-            volume: last.volume,
-          })
-        } catch (error) {
-          console.warn(`BN candles ${opts.code}:`, error)
-        }
-      }
-      void poll()
-      const timer = setInterval(() => {
-        void poll()
-      }, CEX_POLL_MS)
-      return () => {
-        opts.subState.cancelled = true
-        clearInterval(timer)
-      }
+        opts.onData({
+          time: bar.time,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+          volume: bar.volume,
+        })
+      })
     }
 
     const sharedUnsub = alorSharedSubscribe({

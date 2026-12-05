@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import type { ArbListId, ArbPair } from '@/arbitrages/arb-pairs'
 import {
@@ -32,13 +33,36 @@ type SortKey = 'ticker' | 'last' | 'changePercent' | 'bbDelta' | 'maDelta'
 /** Направление сортировки. */
 type SortDir = 'asc' | 'desc'
 
+/** Иконки бирж как на crypto-spreads (`exchangeImgMap`). */
+const EXCHANGE_LIST_ICON: Partial<Record<ArbListId, string>> = {
+  forex: 'https://s3-symbol-logo.tradingview.com/moscow-exchange--big.svg',
+  stocks: 'https://s3-symbol-logo.tradingview.com/moscow-exchange--big.svg',
+  hl: 'https://s2.coinmarketcap.com/static/img/coins/64x64/32196.png',
+  bn: 'https://s2.coinmarketcap.com/static/img/exchanges/64x64/270.png',
+}
+
 /** Опции выбора списка. */
 const LIST_OPTIONS: { value: ArbListId; label: string }[] = [
   { value: 'forex', label: 'Форекс' },
   { value: 'stocks', label: 'Акции' },
-  { value: 'hl', label: 'HL' },
-  { value: 'bn', label: 'BN' },
+  { value: 'hl', label: 'Hyperliquid' },
+  { value: 'bn', label: 'Binance' },
 ]
+
+/**
+ * Подпись опции списка (+ иконка биржи для HL / Binance).
+ */
+function ArbListOptionLabel({ value, label }: { value: ArbListId; label: string }) {
+  const iconSrc = EXCHANGE_LIST_ICON[value]
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {iconSrc ? (
+        <img src={iconSrc} alt="" className="size-3.5 shrink-0 rounded-full" />
+      ) : null}
+      <span>{label}</span>
+    </span>
+  )
+}
 
 interface ArbitragesListProps {
   /** Пары в списке */
@@ -148,25 +172,31 @@ export function ArbitragesList({
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-none bg-card">
         <div className="flex shrink-0 gap-2 px-3 py-2">
           <Select value={listId} onValueChange={(value) => onListChange(value as ArbListId)}>
-            <SelectTrigger size="sm" aria-label="Список арбитражей" className="w-[128px] shrink-0">
+            <SelectTrigger size="sm" aria-label="Список арбитражей" className="w-[168px] shrink-0">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               {LIST_OPTIONS.map((option) => (
                 <SelectItem key={option.value} value={option.value}>
-                  {option.label}
+                  <ArbListOptionLabel value={option.value} label={option.label} />
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <Input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Поиск…"
-            aria-label="Поиск арбитражей"
-            className="h-8 min-w-0 flex-1"
-          />
+          <div className="relative min-w-0 flex-1">
+            <Search
+              aria-hidden
+              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[color:var(--placeholder)]"
+            />
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Поиск…"
+              aria-label="Поиск арбитражей"
+              className="h-8 w-full pl-8"
+            />
+          </div>
         </div>
 
         <Table

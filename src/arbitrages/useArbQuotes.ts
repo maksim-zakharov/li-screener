@@ -7,20 +7,20 @@ import {
   fetchBinanceFuturesQuotes,
   isBinanceChartTicker,
 } from '@/api/binance-futures'
+import { subscribeBinanceMarkPrice } from '@/api/binance-futures-ws-hub'
 import {
   fetchHyperliquidCoinQuotes,
   hyperliquidCoinFromChartTicker,
+  hyperliquidDexFromCoin,
   isHyperliquidChartTicker,
 } from '@/api/hyperliquid-info'
+import { subscribeHyperliquidMids } from '@/api/hyperliquid-ws-hub'
 import {
   buildCompositeQuoteRow,
   parseArbTickerCodes,
   type ArbQuoteRow,
 } from '@/arbitrages/arb-quote'
 import type { ArbPair } from '@/arbitrages/arb-pairs'
-
-/** Poll CEX quotes, мс. */
-const CEX_QUOTES_POLL_MS = 2_000
 
 /**
  * Минимальный «Alor Symbol» из котировки CEX для композита.
@@ -43,8 +43,7 @@ function isAlorLegCode(code: string): boolean {
 }
 
 /**
- * Live-котировки арбитражных спредов: Alor + HL + Binance → композит.
- * Alor и CEX стартуют параллельно.
+ * Live-котировки арбитражных спредов: Alor WS + HL/BN WS (REST — снимок prevDay).
  */
 export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
   const tickersKey = useMemo(() => pairs.map((p) => p.ticker).join('|'), [pairs])
@@ -59,6 +58,7 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
     let cancelled = false
     const unsubs: Array<() => void> = []
     const legs = new Map<string, AlorSymbol>()
+    const prevByCode = new Map<string, number | null>()
     const pairCodes = new Map<string, string[]>()
 
     for (const pair of pairs) {
@@ -130,37 +130,58 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
         return
       }
 
-      const refreshHl = async () => {
-        try {
-          const quotes = await fetchHyperliquidCoinQuotes(hlCoins)
-          if (cancelled) {
-            return
-          }
-          for (const code of hlCodes) {
-            const coin = hyperliquidCoinFromChartTicker(code)
-            if (!coin) {
-              continue
-            }
-            const q = quotes.get(coin)
-            if (!q) {
-              continue
-            }
-            legs.set(code, cexQuoteAsAlorSymbol(code, q.mid, q.prevDay))
-          }
-          emitAll()
-        } catch (error) {
-          console.warn('Arb HL quotes:', error)
+      try {
+        const quotes = await fetchHyperliquidCoinQuotes(hlCoins)
+        if (cancelled) {
+          return
         }
+        for (const code of hlCodes) {
+          const coin = hyperliquidCoinFromChartTicker(code)
+          if (!coin) {
+            continue
+          }
+          const q = quotes.get(coin)
+          if (!q) {
+            continue
+          }
+          prevByCode.set(code, q.prevDay)
+          legs.set(code, cexQuoteAsAlorSymbol(code, q.mid, q.prevDay))
+        }
+        emitAll()
+      } catch (error) {
+        console.warn('Arb HL quotes snapshot:', error)
       }
 
-      await refreshHl()
-      if (cancelled) {
-        return
+      const dexSet = new Set<string>()
+      for (const coin of hlCoins) {
+        dexSet.add(hyperliquidDexFromCoin(coin) ?? '')
       }
-      const timer = setInterval(() => {
-        void refreshHl()
-      }, CEX_QUOTES_POLL_MS)
-      unsubs.push(() => clearInterval(timer))
+      for (const dex of dexSet) {
+        unsubs.push(
+          subscribeHyperliquidMids(dex, (mids) => {
+            if (cancelled) {
+              return
+            }
+            let changed = false
+            for (const code of hlCodes) {
+              const coin = hyperliquidCoinFromChartTicker(code)
+              if (!coin) {
+                continue
+              }
+              const mid = mids.get(coin)
+              if (mid == null) {
+                continue
+              }
+              const prev = prevByCode.get(code) ?? null
+              legs.set(code, cexQuoteAsAlorSymbol(code, mid, prev))
+              changed = true
+            }
+            if (changed) {
+              emitAll()
+            }
+          }),
+        )
+      }
     }
 
     const startBn = async () => {
@@ -168,37 +189,44 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
         return
       }
 
-      const refreshBn = async () => {
-        try {
-          const quotes = await fetchBinanceFuturesQuotes(bnSymbols)
-          if (cancelled) {
-            return
-          }
-          for (const code of bnCodes) {
-            const symbol = binanceSymbolFromChartTicker(code)
-            if (!symbol) {
-              continue
-            }
-            const q = quotes.get(symbol)
-            if (!q) {
-              continue
-            }
-            legs.set(code, cexQuoteAsAlorSymbol(code, q.last, q.prevDay))
-          }
-          emitAll()
-        } catch (error) {
-          console.warn('Arb BN quotes:', error)
+      try {
+        const quotes = await fetchBinanceFuturesQuotes(bnSymbols)
+        if (cancelled) {
+          return
         }
+        for (const code of bnCodes) {
+          const symbol = binanceSymbolFromChartTicker(code)
+          if (!symbol) {
+            continue
+          }
+          const q = quotes.get(symbol)
+          if (!q) {
+            continue
+          }
+          prevByCode.set(code, q.prevDay)
+          legs.set(code, cexQuoteAsAlorSymbol(code, q.last, q.prevDay))
+        }
+        emitAll()
+      } catch (error) {
+        console.warn('Arb BN quotes initial:', error)
       }
 
-      await refreshBn()
-      if (cancelled) {
-        return
+      for (const code of bnCodes) {
+        const symbol = binanceSymbolFromChartTicker(code)
+        if (!symbol) {
+          continue
+        }
+        unsubs.push(
+          subscribeBinanceMarkPrice(symbol, (quote) => {
+            if (cancelled) {
+              return
+            }
+            const prev = prevByCode.get(code) ?? null
+            legs.set(code, cexQuoteAsAlorSymbol(code, quote.last, prev))
+            emitAll()
+          }),
+        )
       }
-      const timer = setInterval(() => {
-        void refreshBn()
-      }, CEX_QUOTES_POLL_MS)
-      unsubs.push(() => clearInterval(timer))
     }
 
     void Promise.all([startAlor(), startHl(), startBn()]).catch((error) => {

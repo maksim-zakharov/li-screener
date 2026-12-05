@@ -31,7 +31,7 @@ export function binanceSymbolFromChartTicker(code: string): string | null {
   return symbol ? symbol : null
 }
 
-/** Котировка Binance futures. */
+/** Котировка Binance futures (initial REST). */
 export interface BinanceFuturesQuote {
   /** last / mark */
   last: number
@@ -40,7 +40,7 @@ export interface BinanceFuturesQuote {
 }
 
 /**
- * 24hr ticker → last + prev (openPrice, если prevClose пуст).
+ * Initial 24hr ticker → last + prev (дальше live через WS markPrice).
  */
 export async function fetchBinanceFuturesQuotes(
   symbols: readonly string[],
@@ -81,7 +81,7 @@ export async function fetchBinanceFuturesQuotes(
         }
         out.set(symbol, { last, prevDay })
       } catch (error) {
-        console.warn('BN 24hr', symbol, error)
+        console.warn('BN 24hr initial', symbol, error)
       }
     }),
   )
