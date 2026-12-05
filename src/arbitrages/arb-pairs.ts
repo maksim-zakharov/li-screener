@@ -181,6 +181,7 @@ export function isUcnyFxTriple(codes: readonly string[]): boolean {
 /**
  * Лотности EUR/USD/ED от LAST ED (EURUSD).
  * 1 EUR (€1000) ↔ edPrice USD ($1000) ↔ 1 ED.
+ * Масштаб SI /1000 — только в композите списка/графика, не в калькуляторе.
  */
 export function resolveEdFxTripleLotRatios(
   edPrice: number | null | undefined,
@@ -198,6 +199,98 @@ export function resolveUcnyFxTripleLotRatios(
 ): { lotRatios: number[]; defaultBaseLots: number } {
   const cnyLots = ucnyPrice != null && ucnyPrice > 0 ? ucnyPrice : 0
   return { lotRatios: [1, cnyLots, 1], defaultBaseLots: 1 }
+}
+
+/**
+ * Пара SI-…/CNY-… (оба FORTS, номинал $1000 и ¥1000).
+ * 1 SI ↔ LAST(SI) / LAST(CNY) / 1000 лотов CNY.
+ */
+export function isSiCnyFxPair(codes: readonly string[]): boolean {
+  if (codes.length !== 2) {
+    return false
+  }
+  return /^SI-\d/i.test(codes[0]!) && /^CNY-\d/i.test(codes[1]!)
+}
+
+/**
+ * Лотности SI/CNY: на 1 SI лотов CNY = LAST(SI) / LAST(CNY) / 1000.
+ * SI в Alor/ISS часто ~83000 — тогда /1000; если уже ~83 — не делим повторно.
+ */
+export function resolveSiCnyPairLotRatios(
+  siLast: number | null | undefined,
+  cnyLast: number | null | undefined,
+): { lotRatios: number[]; defaultBaseLots: number } {
+  if (
+    siLast == null ||
+    cnyLast == null ||
+    !Number.isFinite(siLast) ||
+    !Number.isFinite(cnyLast) ||
+    !(siLast > 0) ||
+    !(cnyLast > 0)
+  ) {
+    return { lotRatios: [1, 0], defaultBaseLots: 1 }
+  }
+  const siNorm = siLast >= 1000 ? siLast / 1000 : siLast
+  return { lotRatios: [1, siNorm / cnyLast], defaultBaseLots: 1 }
+}
+
+/** Пара SI/CNY: вторая нога пересчитывается от LAST SI и LAST CNY. */
+function siCnyFxPair(ticker: string, description = ''): ArbPair {
+  const { lotRatios, defaultBaseLots } = resolveSiCnyPairLotRatios(null, null)
+  return {
+    id: ticker,
+    ticker,
+    label: ticker.replace(/\*/g, '×').replace(/\//g, ' / '),
+    description,
+    lotRatios,
+    defaultBaseLots,
+  }
+}
+
+/**
+ * Пара USDRUBF|EURRUBF / CNYRUBF.
+ * 1 FX ↔ LAST(FX) / LAST(CNYRUBF) лотов CNYRUBF.
+ */
+export function isFxCnyrubfPair(codes: readonly string[]): boolean {
+  if (codes.length !== 2) {
+    return false
+  }
+  const left = codes[0]!.toUpperCase()
+  const right = codes[1]!.toUpperCase()
+  return (left === 'USDRUBF' || left === 'EURRUBF') && right === 'CNYRUBF'
+}
+
+/**
+ * Лотности USDRUBF|EURRUBF / CNYRUBF: CNYRUBF на 1 FX = LAST(FX) / LAST(CNYRUBF).
+ */
+export function resolveFxCnyrubfPairLotRatios(
+  fxLast: number | null | undefined,
+  cnyrubfLast: number | null | undefined,
+): { lotRatios: number[]; defaultBaseLots: number } {
+  if (
+    fxLast == null ||
+    cnyrubfLast == null ||
+    !Number.isFinite(fxLast) ||
+    !Number.isFinite(cnyrubfLast) ||
+    !(fxLast > 0) ||
+    !(cnyrubfLast > 0)
+  ) {
+    return { lotRatios: [1, 0], defaultBaseLots: 1 }
+  }
+  return { lotRatios: [1, fxLast / cnyrubfLast], defaultBaseLots: 1 }
+}
+
+/** Пара FX/CNYRUBF: вторая нога от LAST обеих ног. */
+function fxCnyrubfPair(ticker: string, description = ''): ArbPair {
+  const { lotRatios, defaultBaseLots } = resolveFxCnyrubfPairLotRatios(null, null)
+  return {
+    id: ticker,
+    ticker,
+    label: ticker.replace(/\*/g, '×').replace(/\//g, ' / '),
+    description,
+    lotRatios,
+    defaultBaseLots,
+  }
 }
 
 /** Тройник EUR/USD: средняя нога пересчитывается от LAST ED. */
@@ -248,19 +341,25 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   calendarPair('CNY-3.27/CNYRUBF'),
   calendarPair('SI-12.26/USDRUBF'),
   calendarPair('SI-3.27/USDRUBF'),
+  calendarPair('EU-12.26/EURRUBF'),
+  calendarPair('EU-3.27/EURRUBF'),
   calendarPair('MIX-12.26/IMOEXF'),
-  ratioPair('SI-12.26/CNY-12.26', [40, 267], 40),
-  ratioPair('SI-3.27/CNY-3.27', [40, 267], 40),
-  ratioPair('USDRUBF/CNYRUBF', [1, 6.6683], 1),
-  ratioPair('EURRUBF/CNYRUBF', [1, 8], 1),
+  siCnyFxPair('SI-12.26/CNY-12.26'),
+  siCnyFxPair('SI-3.27/CNY-3.27'),
+  fxCnyrubfPair('USDRUBF/CNYRUBF'),
+  fxCnyrubfPair('EURRUBF/CNYRUBF'),
   edFxTriplePair('EURRUBF/USDRUBF/ED-12.26'),
   edFxTriplePair('EURRUBF/USDRUBF/ED-3.27'),
   edFxTriplePair('EURRUBF/SI-12.26/ED-12.26'),
   edFxTriplePair('EURRUBF/SI-3.27/ED-3.27'),
   edFxTriplePair('EU-12.26/USDRUBF/ED-12.26'),
   edFxTriplePair('EU-3.27/USDRUBF/ED-3.27'),
+  edFxTriplePair('EU-12.26/SI-12.26/ED-12.26'),
+  edFxTriplePair('EU-3.27/SI-3.27/ED-3.27'),
   ucnyFxTriplePair('SI-12.26/CNYRUBF/UCNY-12.26'),
   ucnyFxTriplePair('SI-3.27/CNYRUBF/UCNY-3.27'),
+  ucnyFxTriplePair('SI-12.26/CNY-12.26/UCNY-12.26'),
+  ucnyFxTriplePair('SI-3.27/CNY-3.27/UCNY-3.27'),
   ucnyFxTriplePair('USDRUBF/CNY-12.26/UCNY-12.26'),
   ucnyFxTriplePair('USDRUBF/CNY-3.27/UCNY-3.27'),
   calendarPair('GLDRUBF/GL-12.26'),

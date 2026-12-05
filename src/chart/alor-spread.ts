@@ -192,8 +192,16 @@ export function parseCompositeTicker(
 
   for (let i = 0; i < legs.length; i++) {
     const leg = legs[i]!
-    const siEu = isSiFuturesCode(leg.code) || isEuFuturesCode(leg.code)
-    if (!siEu) {
+    /**
+     * SI всегда /1000 (в т.ч. средняя нога EURRUBF/SI/ED, EU/SI/ED —
+     * иначе список/график без масштаба).
+     * EU — только первая нога или металл-тройник.
+     */
+    if (isSiFuturesCode(leg.code)) {
+      leg.divisor = 1000
+      continue
+    }
+    if (!isEuFuturesCode(leg.code)) {
       continue
     }
     const first = legs[0]!.code.toUpperCase()

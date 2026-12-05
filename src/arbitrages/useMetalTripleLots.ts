@@ -1,17 +1,24 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   isEdFxTriple,
+  isFxCnyrubfPair,
+  isSiCnyFxPair,
   isUcnyFxTriple,
   resolveEdFuturesCode,
   resolveEdFxTripleLotRatios,
+  resolveFxCnyrubfPairLotRatios,
   resolveMetalFuturesCode,
   resolveMetalTripleKind,
   resolveMetalTripleLotRatios,
+  resolveSiCnyPairLotRatios,
   resolveUcnyFuturesCode,
   resolveUcnyFxTripleLotRatios,
   type ArbPair,
 } from '@/arbitrages/arb-pairs'
 import { fetchMoexIssLast } from '@/arbitrages/moex-iss-last'
+import { extractLegPrices } from '@/arbitrages/arb-quote'
+import { getAlorRefreshToken } from '@/api/alor-client'
+import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
 
 /** Обновление LAST металла / ED / UCNY. */
 const POLL_MS = 30_000
@@ -21,6 +28,8 @@ const POLL_MS = 30_000
  * - GLD/SLV тройники — от LAST GOLD/SILV;
  * - EUR/USD/ED — средняя USD-нога от LAST ED;
  * - SI/CNY/UCNY — средняя CNY-нога от LAST UCNY;
+ * - SI/CNY — CNY = LAST(SI)/LAST(CNY)/1000 (Alor REST → WS);
+ * - USDRUBF|EURRUBF/CNYRUBF — CNYRUBF = LAST(FX)/LAST(CNYRUBF);
  * - иначе исходные lotRatios пары.
  */
 export function useMetalTripleLots(
@@ -35,7 +44,7 @@ export function useMetalTripleLots(
   metalUsdPrice: number | null
   /** Тикер металла (только metal-тройник) */
   metalCode: string | null
-  /** LAST котируемого драйвера (металл / ED / UCNY) */
+  /** LAST котируемого драйвера (металл / ED / UCNY) или левая нога двухногого FX */
   quotePrice: number | null
   /** Тикер драйвера лотности */
   quoteCode: string | null
@@ -48,19 +57,109 @@ export function useMetalTripleLots(
   const metalCode = useMemo(() => resolveMetalFuturesCode(codes), [codes])
   const edTriple = useMemo(() => isEdFxTriple(codes), [codes])
   const ucnyTriple = useMemo(() => isUcnyFxTriple(codes), [codes])
+  const siCnyPair = useMemo(() => isSiCnyFxPair(codes), [codes])
+  const fxCnyrubfPair = useMemo(() => isFxCnyrubfPair(codes), [codes])
+  const twoLegAlorPair = siCnyPair || fxCnyrubfPair
   const edCode = useMemo(() => (edTriple ? resolveEdFuturesCode(codes) : null), [codes, edTriple])
   const ucnyCode = useMemo(
     () => (ucnyTriple ? resolveUcnyFuturesCode(codes) : null),
     [codes, ucnyTriple],
   )
-  const quoteCode = metalCode ?? edCode ?? ucnyCode
+  const leftCode = twoLegAlorPair ? (codes[0] ?? null) : null
+  const rightCode = twoLegAlorPair ? (codes[1] ?? null) : null
+  const quoteCode = metalCode ?? edCode ?? ucnyCode ?? leftCode
   const quoteLabel =
-    metalCode != null ? 'Металл' : edCode != null ? 'ED' : ucnyCode != null ? 'UCNY' : null
+    metalCode != null
+      ? 'Металл'
+      : edCode != null
+        ? 'ED'
+        : ucnyCode != null
+          ? 'UCNY'
+          : siCnyPair
+            ? 'SI/CNY'
+            : fxCnyrubfPair
+              ? `${leftCode}/${rightCode}`
+              : null
 
   const [quotePrice, setQuotePrice] = useState<number | null>(null)
+  const [rightLast, setRightLast] = useState<number | null>(null)
   const [loading, setLoading] = useState(false)
 
+  /** SI/CNY и FX/CNYRUBF: Alor REST-снимок сразу, затем WS. */
   useEffect(() => {
+    if (!twoLegAlorPair || !leftCode || !rightCode) {
+      setRightLast(null)
+      return
+    }
+    if (!getAlorRefreshToken()) {
+      setQuotePrice(null)
+      setRightLast(null)
+      setLoading(false)
+      return
+    }
+
+    let cancelled = false
+    const unsubs: Array<() => void> = []
+
+    const applyLeg = (code: string, last: number | null) => {
+      if (cancelled || last == null || !(last > 0)) {
+        return
+      }
+      if (code === leftCode) {
+        setQuotePrice(last)
+      }
+      if (code === rightCode) {
+        setRightLast(last)
+      }
+    }
+
+    setLoading(true)
+    void (async () => {
+      try {
+        const snapshot = await fetchAlorQuotesSnapshot([leftCode, rightCode], 'MOEX')
+        if (cancelled) {
+          return
+        }
+        applyLeg(leftCode, extractLegPrices(snapshot.get(leftCode)).last)
+        applyLeg(rightCode, extractLegPrices(snapshot.get(rightCode)).last)
+      } catch (err) {
+        if (!cancelled) {
+          console.warn('Alor quotes REST для лотностей', leftCode, rightCode, err)
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false)
+        }
+      }
+
+      if (cancelled) {
+        return
+      }
+      for (const code of [leftCode, rightCode]) {
+        unsubs.push(
+          subscribeAlorQuotes(code, 'MOEX', (data) => {
+            applyLeg(code, extractLegPrices(data).last)
+          }),
+        )
+      }
+    })()
+
+    return () => {
+      cancelled = true
+      for (const unsub of unsubs) {
+        unsub()
+      }
+    }
+  }, [leftCode, rightCode, twoLegAlorPair])
+
+  /** Металл / ED / UCNY: ISS REST poll. */
+  useEffect(() => {
+    if (twoLegAlorPair) {
+      return
+    }
+
+    setRightLast(null)
+
     if (!quoteCode) {
       setQuotePrice(null)
       setLoading(false)
@@ -101,7 +200,7 @@ export function useMetalTripleLots(
         clearInterval(timer)
       }
     }
-  }, [quoteCode])
+  }, [quoteCode, twoLegAlorPair])
 
   const resolved = useMemo(() => {
     if (metalKind) {
@@ -113,11 +212,27 @@ export function useMetalTripleLots(
     if (ucnyTriple) {
       return resolveUcnyFxTripleLotRatios(quotePrice)
     }
+    if (siCnyPair) {
+      return resolveSiCnyPairLotRatios(quotePrice, rightLast)
+    }
+    if (fxCnyrubfPair) {
+      return resolveFxCnyrubfPairLotRatios(quotePrice, rightLast)
+    }
     return {
       lotRatios: pair.lotRatios,
       defaultBaseLots: pair.defaultBaseLots,
     }
-  }, [edTriple, metalKind, pair.defaultBaseLots, pair.lotRatios, quotePrice, ucnyTriple])
+  }, [
+    edTriple,
+    fxCnyrubfPair,
+    metalKind,
+    pair.defaultBaseLots,
+    pair.lotRatios,
+    quotePrice,
+    rightLast,
+    siCnyPair,
+    ucnyTriple,
+  ])
 
   return {
     lotRatios: resolved.lotRatios,
@@ -127,6 +242,9 @@ export function useMetalTripleLots(
     quotePrice,
     quoteCode,
     quoteLabel,
-    loading: Boolean(quoteCode) && loading && quotePrice == null,
+    loading:
+      Boolean(quoteCode) &&
+      loading &&
+      (twoLegAlorPair ? quotePrice == null || rightLast == null : quotePrice == null),
   }
 }
