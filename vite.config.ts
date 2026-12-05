@@ -143,6 +143,13 @@ export default defineConfig({
         ws: true,
         secure: true,
       },
+      /** Hyperliquid public /info (TradeFi HL) */
+      '/hyperliquid-api': {
+        target: 'https://api.hyperliquid.xyz',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/hyperliquid-api/, ''),
+      },
     },
   },
 })

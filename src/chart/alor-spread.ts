@@ -25,13 +25,17 @@ export interface SpreadLegs {
 }
 
 /**
- * Bare без префикса биржи: `MOEX:SBER` → `SBER`.
+ * Bare без префикса MOEX/SPBX: `MOEX:SBER` → `SBER`.
+ * `HYPERLIQUID:xyz:GOLD` и прочие CEX-префиксы не снимаем.
  */
 export function bareLegCode(raw: string): string {
   const trimmed = raw.trim().replace(/^\[/, '').replace(/\]$/, '')
   const colon = trimmed.indexOf(':')
   if (colon > 0) {
-    return trimmed.slice(colon + 1).trim()
+    const ex = trimmed.slice(0, colon).toUpperCase()
+    if (ex === 'MOEX' || ex === 'SPBX' || ex === 'SPB') {
+      return trimmed.slice(colon + 1).trim()
+    }
   }
   return trimmed
 }

@@ -11,6 +11,8 @@ import {
   type BollingerBand,
 } from '@/arbitrages/bollinger'
 import { getAlorRefreshToken } from '@/api/alor-client'
+import { isHyperliquidChartTicker } from '@/api/hyperliquid-info'
+import { arbPairLegCodes } from '@/arbitrages/arb-pairs'
 
 /** Строка BB для списка арбитражей. */
 export interface ArbBbDeltaRow {
@@ -33,7 +35,14 @@ export function useArbBbDelta(
   const [bandsByTicker, setBandsByTicker] = useState<Record<string, BollingerBand | null>>({})
 
   useEffect(() => {
-    if (!getAlorRefreshToken() || pairs.length === 0) {
+    if (pairs.length === 0) {
+      setBandsByTicker({})
+      return
+    }
+    const needsAlor = pairs.some((pair) =>
+      arbPairLegCodes(pair).some((code) => !isHyperliquidChartTicker(code)),
+    )
+    if (needsAlor && !getAlorRefreshToken()) {
       setBandsByTicker({})
       return
     }

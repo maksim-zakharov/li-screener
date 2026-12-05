@@ -21,6 +21,13 @@ import type {
 import { ensureAlorAccessToken } from '@/api/alor-client'
 import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
 import {
+  fetchHyperliquidAllMids,
+  fetchHyperliquidCandles,
+  hyperliquidCoinFromChartTicker,
+  isHyperliquidChartTicker,
+  mapTfToHyperliquidInterval,
+} from '@/api/hyperliquid-info'
+import {
   alorSharedRpc,
   alorSharedSubscribe,
 } from '@/api/shared-ws/alor-shared-bridge'
@@ -33,6 +40,9 @@ import {
   MOEX_SPREAD_MULTIPLE,
   parseCompositeTicker as parseCompositeTickerRaw,
 } from '@/chart/alor-spread'
+
+/** Poll HL candles для live-ноги, мс. */
+const HL_CANDLE_POLL_MS = 5_000
 
 /** Сессия MOEX для TradingView (как в smartmoney chart-session). */
 const MOEX_SESSION = '0700-2350|1000-1900:17'
@@ -104,13 +114,20 @@ function getPrecision(step: number): number {
 }
 
 /**
- * Тикер без префикса биржи / скобок TV: `MOEX:SBER`, `[MOEX:SBER]`.
+ * Тикер без префикса MOEX/SPBX / скобок TV: `MOEX:SBER`, `[MOEX:SBER]`.
+ * Композит (`A/B`) и `HYPERLIQUID:…` не режем по первому `:`.
  */
 function bareSymbol(symbolName: string): string {
   const trimmed = symbolName.trim().replace(/^\[/, '').replace(/\]$/, '')
+  if (trimmed.includes('/')) {
+    return trimmed
+  }
   const colon = trimmed.indexOf(':')
   if (colon > 0) {
-    return trimmed.slice(colon + 1).trim()
+    const ex = trimmed.slice(0, colon).toUpperCase()
+    if (ex === 'MOEX' || ex === 'SPBX' || ex === 'SPB') {
+      return trimmed.slice(colon + 1).trim()
+    }
   }
   return trimmed
 }
@@ -358,13 +375,12 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       }
 
       const byCode = new Map<string, AlorSymbol>()
-      const restCodes = [
-        ...simple.map((k) => k.code),
-        ...legCodes,
-      ]
-      if (restCodes.length > 0) {
+      const allLegCodes = [...simple.map((k) => k.code), ...legCodes]
+      const moexCodes = allLegCodes.filter((code) => !isHyperliquidChartTicker(code))
+      const hlCodes = allLegCodes.filter((code) => isHyperliquidChartTicker(code))
+      if (moexCodes.length > 0) {
         try {
-          const snapshot = await fetchAlorQuotesSnapshot(restCodes, 'MOEX')
+          const snapshot = await fetchAlorQuotesSnapshot(moexCodes, 'MOEX')
           for (const [code, row] of snapshot) {
             byCode.set(code, row)
             const ex = String(row.exchange ?? 'MOEX').toUpperCase()
@@ -372,6 +388,21 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           }
         } catch (error) {
           console.warn('Alor quotes REST snapshot:', error)
+        }
+      }
+      if (hlCodes.length > 0) {
+        try {
+          const mids = await fetchHyperliquidAllMids()
+          for (const code of hlCodes) {
+            const coin = hyperliquidCoinFromChartTicker(code)
+            const mid = coin ? mids.get(coin) : undefined
+            if (mid == null) {
+              continue
+            }
+            byCode.set(code, { symbol: code, last_price: mid } as AlorSymbol)
+          }
+        } catch (error) {
+          console.warn('HL allMids snapshot:', error)
         }
       }
 
@@ -424,6 +455,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         )
       }
 
+      const hlLegCodes = new Set<string>()
       for (const chartName of unique) {
         const legs = parseComposite(chartName)
         if (legs && legs.length >= 2) {
@@ -433,6 +465,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
               continue
             }
             subscribedLegs.add(code)
+            if (isHyperliquidChartTicker(code)) {
+              hlLegCodes.add(code)
+              continue
+            }
             unsubs.push(
               subscribeAlorQuotes(code, 'MOEX', (row) => {
                 if (subState.cancelled || !row) {
@@ -462,6 +498,34 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             onRealtimeCallback([mapAlorSymbolToQuote(chartName, row)])
           }),
         )
+      }
+
+      if (hlLegCodes.size > 0) {
+        const refreshHl = async () => {
+          if (subState.cancelled) {
+            return
+          }
+          try {
+            const mids = await fetchHyperliquidAllMids()
+            for (const code of hlLegCodes) {
+              const coin = hyperliquidCoinFromChartTicker(code)
+              const mid = coin ? mids.get(coin) : undefined
+              if (mid == null) {
+                continue
+              }
+              const row = { symbol: code, last_price: mid } as AlorSymbol
+              compositeLegs.set(code, row)
+            }
+            emitComposites()
+          } catch (error) {
+            console.warn('HL allMids quotes:', error)
+          }
+        }
+        void refreshHl()
+        const timer = setInterval(() => {
+          void refreshHl()
+        }, HL_CANDLE_POLL_MS)
+        unsubs.push(() => clearInterval(timer))
       }
 
       if (subState.cancelled) {
@@ -745,6 +809,51 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     }) => void
     subState: { cancelled: boolean }
   }): Promise<UnsubscribeFn> {
+    if (isHyperliquidChartTicker(opts.code)) {
+      const coin = hyperliquidCoinFromChartTicker(opts.code)
+      const interval = mapTfToHyperliquidInterval(opts.tf)
+      if (!coin || !interval) {
+        return () => undefined
+      }
+      const poll = async () => {
+        if (opts.subState.cancelled) {
+          return
+        }
+        try {
+          const toSec = Math.floor(Date.now() / 1000)
+          const fromSec = Math.max(opts.fromSec, toSec - 6 * 60 * 60)
+          const bars = await fetchHyperliquidCandles({
+            coin,
+            interval,
+            fromSec,
+            toSec,
+          })
+          const last = bars[bars.length - 1]
+          if (!last || opts.subState.cancelled) {
+            return
+          }
+          opts.onData({
+            time: last.time,
+            open: last.open,
+            high: last.high,
+            low: last.low,
+            close: last.close,
+            volume: last.volume,
+          })
+        } catch (error) {
+          console.warn(`HL candles ${opts.code}:`, error)
+        }
+      }
+      void poll()
+      const timer = setInterval(() => {
+        void poll()
+      }, HL_CANDLE_POLL_MS)
+      return () => {
+        opts.subState.cancelled = true
+        clearInterval(timer)
+      }
+    }
+
     const sharedUnsub = alorSharedSubscribe({
       kind: 'candles',
       params: {
@@ -922,6 +1031,32 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     fromSec: number,
     toSec: number,
   ): Promise<Bar[]> {
+    if (isHyperliquidChartTicker(symbol)) {
+      const coin = hyperliquidCoinFromChartTicker(symbol)
+      const interval = mapTfToHyperliquidInterval(tf)
+      if (!coin || !interval) {
+        return []
+      }
+      const candles = await fetchHyperliquidCandles({
+        coin,
+        interval,
+        fromSec,
+        toSec,
+      })
+      const toMs = toSec * 1000
+      return candles
+        .map((bar) => ({
+          time: bar.time * 1000,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+          volume: bar.volume,
+        }))
+        .filter((bar) => Number.isFinite(bar.time) && bar.time <= toMs)
+        .sort((a, b) => a.time - b.time)
+    }
+
     const params = { symbol, exchange, tf, from: fromSec, to: toSec }
     let result: { history?: Array<Record<string, unknown>> }
     const shared = alorSharedRpc<{ history?: Array<Record<string, unknown>> }>('getHistory', params)

@@ -2,6 +2,12 @@ import type { Bar } from '@/assets/charting_library'
 import { fetchAlorCandles } from '@/api/alor-candles'
 import { getAlorRefreshToken } from '@/api/alor-client'
 import {
+  fetchHyperliquidCandles,
+  hyperliquidCoinFromChartTicker,
+  isHyperliquidChartTicker,
+  mapTfToHyperliquidInterval,
+} from '@/api/hyperliquid-info'
+import {
   ARB_BB_PERIOD,
   ARB_BB_STD_DEV,
   computeLatestBollingerBand,
@@ -32,7 +38,13 @@ export async function fetchArbBbBands(
   pairs: readonly ArbPair[],
 ): Promise<Record<string, BollingerBand | null>> {
   const out: Record<string, BollingerBand | null> = {}
-  if (!getAlorRefreshToken() || pairs.length === 0) {
+  if (pairs.length === 0) {
+    return out
+  }
+  const needsAlor = pairs.some((pair) =>
+    arbPairLegCodes(pair).some((code) => !isHyperliquidChartTicker(code)),
+  )
+  if (needsAlor && !getAlorRefreshToken()) {
     return out
   }
 
@@ -102,6 +114,32 @@ async function fetchLegHistories(
       index += 1
       const code = codes[current]!
       try {
+        if (isHyperliquidChartTicker(code)) {
+          const coin = hyperliquidCoinFromChartTicker(code)
+          const interval = mapTfToHyperliquidInterval(ARB_BB_TF)
+          if (!coin || !interval) {
+            result.set(code, [])
+            continue
+          }
+          const candles = await fetchHyperliquidCandles({
+            coin,
+            interval,
+            fromSec: from,
+            toSec: to,
+          })
+          result.set(
+            code,
+            candles.map((bar) => ({
+              time: bar.time * 1000,
+              open: bar.open,
+              high: bar.high,
+              low: bar.low,
+              close: bar.close,
+              volume: bar.volume,
+            })),
+          )
+          continue
+        }
         const candles = await fetchAlorCandles({
           symbol: code,
           tf: ARB_BB_TF,

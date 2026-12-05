@@ -320,7 +320,14 @@ function ucnyFxTriplePair(ticker: string, description = ''): ArbPair {
 }
 
 /** Id списка арбитражей в UI. */
-export type ArbListId = 'forex' | 'stocks'
+export type ArbListId = 'forex' | 'stocks' | 'hl'
+
+/**
+ * TradeFi выходные: MOEX FORTS / Hyperliquid (как SpreadCalculatorSpreads, только HL).
+ */
+function hlMoexPair(moex: string, hlCoin: string, description: string): ArbPair {
+  return calendarPair(`${moex}/HYPERLIQUID:${hlCoin}`, description)
+}
 
 /**
  * Пара акция TQBR / фьючерс (1:1).
@@ -423,14 +430,39 @@ export const ARB_STOCK_PAIRS: ArbPair[] = [
   stockFuturePair('UPRO'),
 ]
 
+/**
+ * MOEX ↔ Hyperliquid (выходной TradeFi-калькулятор, только HL-ноги).
+ */
+export const ARB_HL_PAIRS: ArbPair[] = [
+  hlMoexPair('GOLD-3.27', 'xyz:GOLD', 'GOLD · FORTS / HL'),
+  hlMoexPair('GOLD-12.26', 'xyz:GOLD', 'GOLD · FORTS / HL'),
+  hlMoexPair('SILV-3.27', 'xyz:SILVER', 'SILV · FORTS / HL'),
+  hlMoexPair('SILV-12.26', 'xyz:SILVER', 'SILV · FORTS / HL'),
+  hlMoexPair('PLT-3.27', 'xyz:PLATINUM', 'PLT · FORTS / HL'),
+  hlMoexPair('PLT-12.26', 'xyz:PLATINUM', 'PLT · FORTS / HL'),
+  hlMoexPair('PLD-3.27', 'xyz:PALLADIUM', 'PLD · FORTS / HL'),
+  hlMoexPair('PLD-12.26', 'xyz:PALLADIUM', 'PLD · FORTS / HL'),
+  hlMoexPair('NASD-3.27', 'xyz:XYZ100', 'NASD · FORTS / HL'),
+  hlMoexPair('NASD-12.26', 'xyz:XYZ100', 'NASD · FORTS / HL'),
+  hlMoexPair('ED-3.27', 'xyz:EUR', 'ED · FORTS / HL'),
+  hlMoexPair('ED-12.26', 'xyz:EUR', 'ED · FORTS / HL'),
+  hlMoexPair('BR-11.26', 'xyz:BRENTOIL', 'BR · FORTS / HL'),
+  hlMoexPair('BR-12.26', 'xyz:BRENTOIL', 'BR · FORTS / HL'),
+  hlMoexPair('BR-1.27', 'xyz:BRENTOIL', 'BR · FORTS / HL'),
+  hlMoexPair('NG-10.26', 'xyz:NATGAS', 'NG · FORTS / HL'),
+  hlMoexPair('NG-11.26', 'xyz:NATGAS', 'NG · FORTS / HL'),
+  hlMoexPair('NG-12.26', 'xyz:NATGAS', 'NG · FORTS / HL'),
+]
+
 /** Пары по id списка. */
 export const ARB_PAIRS_BY_LIST: Record<ArbListId, ArbPair[]> = {
   forex: ARB_FOREX_PAIRS,
   stocks: ARB_STOCK_PAIRS,
+  hl: ARB_HL_PAIRS,
 }
 
 /** Все пары (котировки / резолв ticker из query). */
-export const ARB_PAIRS: ArbPair[] = [...ARB_FOREX_PAIRS, ...ARB_STOCK_PAIRS]
+export const ARB_PAIRS: ArbPair[] = [...ARB_FOREX_PAIRS, ...ARB_STOCK_PAIRS, ...ARB_HL_PAIRS]
 
 /** Список по умолчанию. */
 export const DEFAULT_ARB_LIST: ArbListId = 'forex'
@@ -440,6 +472,9 @@ export const DEFAULT_ARB_PAIR = ARB_FOREX_PAIRS[0]!
 
 /** Список, в котором лежит пара. */
 export function resolveArbListId(pair: ArbPair): ArbListId {
+  if (ARB_HL_PAIRS.some((item) => item.id === pair.id)) {
+    return 'hl'
+  }
   if (ARB_STOCK_PAIRS.some((item) => item.id === pair.id)) {
     return 'stocks'
   }
