@@ -283,6 +283,46 @@ export function resolveClusterChartFooterH(
 }
 
 /**
+ * Высота лестницы/ленты: только ось времени снизу резервируется.
+ * Vol/OI/TWAP — оверлей поверх кластеров, ленту не ужимают.
+ */
+export function resolveClusterChartLadderHeight(
+  canvasHeight: number,
+  stack: Pick<ClusterChartFooterStack, 'timeH'>,
+): number {
+  return Math.max(1, Math.floor(canvasHeight) - stack.timeH);
+}
+
+/**
+ * Верх панелей Vol/OI/TWAP как оверлей внизу лестницы + time под ней.
+ */
+export function resolveClusterChartIndicatorOverlayTops(
+  ladderHeight: number,
+  stack: Pick<ClusterChartFooterStack, 'volumeH' | 'oiH' | 'twapH' | 'timeH'>,
+): {
+  /** Верх Vol */
+  volumeTop: number;
+  /** Верх OI */
+  oiTop: number;
+  /** Верх TWAP */
+  twapTop: number;
+  /** Верх оси времени */
+  timeTop: number;
+  /** Высота оверлея Vol+OI+TWAP */
+  overlayH: number;
+} {
+  const overlayH = stack.volumeH + stack.oiH + stack.twapH;
+  const volumeTop = ladderHeight - overlayH;
+  return {
+    volumeTop,
+    oiTop: volumeTop + stack.volumeH,
+    twapTop: volumeTop + stack.volumeH + stack.oiH,
+    timeTop: ladderHeight,
+    overlayH,
+  };
+}
+
+/**
  * Дельта OI столбика относительно предыдущего (lastOi − prev.lastOi).
  * null — нет данных для гистограммы.
  */

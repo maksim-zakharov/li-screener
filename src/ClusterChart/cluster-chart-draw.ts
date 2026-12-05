@@ -10,6 +10,8 @@ import {
   CLUSTER_CHART_TWAP_GANTT_H,
   resolveClusterChartColumnOiDelta,
   resolveClusterChartFooterStack,
+  resolveClusterChartIndicatorOverlayTops,
+  resolveClusterChartLadderHeight,
   resolveClusterChartMaxAbsOiDelta,
   resolveClusterChartPanelFocusValues,
   resolveClusterChartTwapLanesFromHeight,
@@ -879,18 +881,19 @@ function drawClusterChartVolumeAndTime(
   });
   const { volumeH, oiH, twapH, timeH } = stack;
   const twapMaxLanes = resolveClusterChartTwapLanesFromHeight(twapH);
-  const volumeTop = ladderHeight + stack.volumeTopOffset;
-  const oiTop = ladderHeight + stack.oiTopOffset;
-  const twapTop = ladderHeight + stack.twapTopOffset;
-  const timeTop = ladderHeight + stack.timeTopOffset;
+  // Vol/OI/TWAP — оверлей внизу лестницы (ленту не ужимают).
+  const { volumeTop, oiTop, twapTop, timeTop } = resolveClusterChartIndicatorOverlayTops(
+    ladderHeight,
+    stack,
+  );
   const tlLeft = Number.isFinite(timelineLeft) ? timelineLeft : left;
   const tlWidth =
     Number.isFinite(timelineWidth) && timelineWidth > 0 ? timelineWidth : width;
   const focus = panelFocus ?? resolveClusterChartPanelFocusValues(columns);
 
   /**
-   * Непрозрачный фон панелей — поверх footprint при зуме/скролле
-   * (ячейки могут выходить за ladderHeight).
+   * Непрозрачный фон панелей — перекрывает footprint в зоне оверлея.
+   * Таймлайн — на ширину timeline (обычно только кластеры, не лента).
    */
   ctx.fillStyle = theme.bg;
   ctx.fillRect(tlLeft, volumeTop, tlWidth, Math.max(0, timeTop + timeH - volumeTop));
@@ -1557,7 +1560,7 @@ export function drawClusterChartPriceAxis(
     volumeH: volumePanelH,
     oiH: oiPanelH,
   });
-  const { timeH, footerH } = stack;
+  const { timeH } = stack;
   const rowLayout = resolveClusterChartRowLayout(
     ladderHeight,
     ladder,
@@ -1571,11 +1574,11 @@ export function drawClusterChartPriceAxis(
     (ladder.length > 0 ? ladderHeight / ladder.length : CLUSTER_CHART_MIN_ROW_H);
   const labelStepTicks = resolveClusterChartPriceAxisLabelStepTicks(rowH);
   ctx.fillStyle = theme.bg;
-  ctx.fillRect(left, 0, width, ladderHeight + footerH);
+  ctx.fillRect(left, 0, width, ladderHeight + timeH);
   ctx.strokeStyle = theme.grid;
   ctx.beginPath();
   ctx.moveTo(left + 0.5, 0);
-  ctx.lineTo(left + 0.5, ladderHeight + stack.timeTopOffset);
+  ctx.lineTo(left + 0.5, ladderHeight);
   ctx.stroke();
   ctx.font = CLUSTER_CHART_PRICE_AXIS_FONT;
   ctx.textAlign = 'center';
@@ -1596,14 +1599,13 @@ export function drawClusterChartPriceAxis(
     );
   }
 
-  // Подпись Live на оси. Vol/OI/TWAP — в панелях слева; Pos — в доке.
-  const volumeTop = ladderHeight;
+  // Подпись Live на оси. Vol/OI/TWAP — оверлей слева; Pos — в доке.
   ctx.font = CLUSTER_CHART_PRICE_AXIS_FONT;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   // Live — кликабельно (см. hitTestClusterChartLiveLabel).
   ctx.fillStyle = theme.bid;
-  ctx.fillText('Live', labelX, volumeTop + stack.timeTopOffset + timeH / 2, labelMaxW);
+  ctx.fillText('Live', labelX, ladderHeight + timeH / 2, labelMaxW);
 }
 
 /**
@@ -2088,12 +2090,8 @@ export function drawClusterChartCrosshair(
 
   const axisW = CLUSTER_CHART_PRICE_AXIS_W;
   const crossColor = theme.fg;
-  const stack = resolveClusterChartFooterStack(twapHOpt, {
-    showOi: showOiPanel,
-    volumeH: volumePanelH,
-    oiH: oiPanelH,
-  });
-  const lineBottom = ladderHeight + stack.timeTopOffset;
+  // Лестница уже включает оверлей индикаторов; time — сразу под ней.
+  const lineBottom = ladderHeight;
 
   ctx.save();
   ctx.strokeStyle = crossColor;
@@ -2143,7 +2141,7 @@ export function drawClusterChartCrosshair(
     const textW = ctx.measureText(timeLabel).width;
     const boxW = textW + padX * 2;
     const boxH = CLUSTER_CHART_TIME_AXIS_H - 2;
-    const timeTop = ladderHeight + stack.timeTopOffset;
+    const timeTop = ladderHeight;
     const boxX = Math.min(clusterW - boxW, Math.max(0, Math.round(x - boxW / 2)));
     const boxY = timeTop + 1;
     ctx.fillStyle = theme.fg;
@@ -2277,8 +2275,9 @@ export function paintClusterChart(
     volumeH: volumePanelH,
     oiH: oiPanelH,
   });
-  const { twapH, footerH } = stack;
-  const ladderHeight = Math.max(1, height - footerH);
+  const { twapH } = stack;
+  // Лестница + лента на всю высоту минус time; Vol/OI/TWAP — оверлей на кластерах.
+  const ladderHeight = resolveClusterChartLadderHeight(height, stack);
   const pane = resolveClusterChartPaneLayout(width, preferredTapeW);
   const { clusterW, tapeW, axisW, tapeLeft, axisLeft } = pane;
   if (!(clusterW > 0) || !columns.length || !ladder.length || !(tick > 0)) {
@@ -2328,13 +2327,13 @@ export function paintClusterChart(
     hoverColumn?.bucketStartMs ?? null,
   );
 
-  // Фон ленты — до сетки и кластеров.
+  // Фон ленты на всю лестницу (не зависит от оверлея индикаторов).
   if (tapeW > 0) {
     ctx.fillStyle = theme.bg;
     ctx.fillRect(tapeLeft, 0, tapeW, ladderHeight);
   }
 
-  // Сетка под кластерами: до оси, даже если колонки сдвинуты влево.
+  // Сетка цен — через кластеры и ленту до оси (как раньше).
   drawClusterChartPriceLabelGrid(ctx, {
     left: 0,
     right: axisLeft,
@@ -2346,17 +2345,16 @@ export function paintClusterChart(
     centerPrice,
   });
 
-  // Горизонтальный клип: при дробном pan колонки частично заезжают за край.
-  // Вертикально footprint клипается внутри drawClusterColumns до ladderHeight.
+  // Клип footprint: зона кластеров × лестница.
   ctx.save();
   ctx.beginPath();
-  ctx.rect(0, 0, clusterW, height);
+  ctx.rect(0, 0, clusterW, ladderHeight);
   ctx.clip();
   drawClusterColumns(ctx, {
     left: drawLeft,
     width: drawWidth,
     ladderHeight,
-    footerH,
+    footerH: 0,
     columns: visible,
     theme,
     ladder,
@@ -2369,25 +2367,42 @@ export function paintClusterChart(
     centerPrice,
     icebergPrices,
     icebergMarks,
-    timelineLeft: 0,
-    timelineWidth: clusterW,
-    twapPatterns,
-    twapMinVolumePerMin,
-    twapH,
-    positionSegments,
     hoveredIcebergEpisodeKey,
     icebergHitsOut,
-    showOiPanel,
-    volumePanelH,
-    oiPanelH,
-    panelFocus,
   });
   ctx.restore();
 
-  // Визуальные уровни Alt+H — поверх кластеров/ленты, под шариками и last price.
+  // Vol/OI/TWAP — оверлей только под кластерами; ленту не перекрываем.
+  {
+    const footerStartX =
+      drawLeft + Math.max(0, drawWidth - visible.length * drawnColW);
+    drawClusterChartVolumeAndTime(ctx, {
+      left: drawLeft,
+      width: drawWidth,
+      ladderHeight,
+      columns: visible,
+      colW: drawnColW,
+      startX: footerStartX,
+      theme,
+      bucketMs,
+      minVolumeFilter,
+      timelineLeft: 0,
+      timelineWidth: clusterW,
+      twapPatterns,
+      twapMinVolumePerMin,
+      twapH,
+      positionSegments,
+      showOiPanel,
+      volumePanelH,
+      oiPanelH,
+      panelFocus,
+    });
+  }
+
+  // Визуальные уровни Alt+H — в зоне кластеров.
   if (visualLevelPrices.length) {
     drawClusterChartVisualLevels(ctx, {
-      width: axisLeft,
+      width: clusterW,
       ladderHeight,
       ladder,
       tick,
@@ -2415,24 +2430,23 @@ export function paintClusterChart(
     });
   }
 
-  // Разделители кластеры|лента и лента|цена; через volume/TWAP/pos.
-  const dividerBottom = ladderHeight + stack.timeTopOffset;
+  // Разделители на высоту лестницы (лента полная, time — ниже).
   if (tapeW > 0) {
     ctx.strokeStyle = theme.grid;
     ctx.lineWidth = CLUSTER_CHART_TAPE_DIVIDER;
     ctx.beginPath();
     ctx.moveTo(tapeLeft - CLUSTER_CHART_TAPE_DIVIDER / 2, 0);
-    ctx.lineTo(tapeLeft - CLUSTER_CHART_TAPE_DIVIDER / 2, dividerBottom);
+    ctx.lineTo(tapeLeft - CLUSTER_CHART_TAPE_DIVIDER / 2, ladderHeight);
     ctx.stroke();
   }
   ctx.strokeStyle = theme.grid;
   ctx.lineWidth = 1;
   ctx.beginPath();
   ctx.moveTo(axisLeft - 0.5, 0);
-  ctx.lineTo(axisLeft - 0.5, dividerBottom);
+  ctx.lineTo(axisLeft - 0.5, ladderHeight);
   ctx.stroke();
 
-  // Лента: фильтр мин. объёма только для серых ячеек кластеров, не для шариков.
+  // Лента поверх разделителей: шарики на полной лестнице.
   let tapeAnimating = false;
   if (tapeW > 8 && tapeClusters.length) {
     tapeAnimating = drawClusterChartTapeBubbles(ctx, {

@@ -44,8 +44,9 @@ import {
   clampClusterChartVolumeH,
   clusterChartSymbolShowsOiPanel,
   normalizeClusterChartBucketMs,
-  resolveClusterChartFooterH,
   resolveClusterChartFooterStack,
+  resolveClusterChartIndicatorOverlayTops,
+  resolveClusterChartLadderHeight,
   resolveClusterChartTwapGanttH,
   resolveClusterChartTwapLanesFromHeight,
   type ClusterChartColumn,
@@ -560,22 +561,18 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
       volumeH: volumePanelHRef.current,
       oiH: oiPanelHRef.current,
     });
-    const resolveFooterH = () =>
-      resolveClusterChartFooterH(
-        resolveClusterChartTwapGanttH(twapLanesRef.current),
-        footerOpts(),
-      );
 
     const resolveFooterStackAt = (cssHeight: number) => {
       const twapH = resolveClusterChartTwapGanttH(twapLanesRef.current);
       const stack = resolveClusterChartFooterStack(twapH, footerOpts());
-      const base = Math.max(1, cssHeight) - stack.footerH;
+      const ladderH = resolveClusterChartLadderHeight(cssHeight, stack);
+      const tops = resolveClusterChartIndicatorOverlayTops(ladderH, stack);
       return {
         twapH,
         stack,
-        volumeTop: base + stack.volumeTopOffset,
-        oiTop: base + stack.oiTopOffset,
-        twapTop: base + stack.twapTopOffset,
+        volumeTop: tops.volumeTop,
+        oiTop: tops.oiTop,
+        twapTop: tops.twapTop,
       };
     };
 
@@ -774,8 +771,12 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
 
       const theme = resolveClusterChartTheme();
       const twapH = resolveClusterChartTwapGanttH(twapLanesRef.current);
-      const footerH = resolveClusterChartFooterH(twapH, { showOi: showOiPanelRef.current });
-      const ladderH = Math.max(1, cssH - footerH);
+      const stack = resolveClusterChartFooterStack(twapH, {
+        showOi: showOiPanelRef.current,
+        volumeH: volumePanelHRef.current,
+        oiH: oiPanelHRef.current,
+      });
+      const ladderH = resolveClusterChartLadderHeight(cssH, stack);
       const baseTick = tickRef.current > 0 ? tickRef.current : 1;
 
       const visibleColumnCount = resolveVisibleColumnCount(
@@ -1013,12 +1014,12 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
       const cssW = Math.max(1, Math.floor(rect.width));
       const cssH = Math.max(1, Math.floor(rect.height));
       const twapH = resolveClusterChartTwapGanttH(twapLanesRef.current);
-      const footerH = resolveClusterChartFooterH(twapH, {
+      const stack = resolveClusterChartFooterStack(twapH, {
         showOi: showOiPanelRef.current,
         volumeH: volumePanelHRef.current,
         oiH: oiPanelHRef.current,
       });
-      const ladderH = Math.max(1, cssH - footerH);
+      const ladderH = resolveClusterChartLadderHeight(cssH, stack);
       const baseTick = tickRef.current > 0 ? tickRef.current : 1;
       const priceZoom = resolveClusterChartPriceZoom({
         ladderHeight: ladderH,
@@ -1122,12 +1123,15 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
       getLayout: () => {
         const rect = wrap.getBoundingClientRect();
         const h = Math.max(1, rect.height);
-        const footerH = resolveFooterH();
+        // Лестница до оси времени; индикаторы — оверлей, не ужимают price panel.
+        const ladderH = resolveClusterChartLadderHeight(h, {
+          timeH: CLUSTER_CHART_TIME_AXIS_H,
+        });
         return {
           width: Math.max(1, rect.width),
           height: h,
           priceAxisWidth: CLUSTER_CHART_PRICE_AXIS_W,
-          pricePanelBottom: Math.max(1, h - footerH),
+          pricePanelBottom: ladderH,
           timeZoneH: CLUSTER_CHART_TIME_AXIS_H,
         };
       },
@@ -1202,7 +1206,9 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
             const center = centerPriceRef.current;
             if (center != null && center > 0) {
               const rect = wrap.getBoundingClientRect();
-              const ladderH = Math.max(1, Math.floor(rect.height) - resolveFooterH());
+              const ladderH = resolveClusterChartLadderHeight(Math.floor(rect.height), {
+                timeH: CLUSTER_CHART_TIME_AXIS_H,
+              });
               const priceZoom = resolveClusterChartPriceZoom({
                 ladderHeight: ladderH,
                 priceRowH: priceRowHRef.current,
@@ -1307,9 +1313,9 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
             return true;
           }
 
-          const footerH = resolveFooterH();
           const onPriceAxis =
-            x >= rect.width - CLUSTER_CHART_PRICE_AXIS_W && y < rect.height - footerH;
+            x >= rect.width - CLUSTER_CHART_PRICE_AXIS_W &&
+            y < rect.height - CLUSTER_CHART_TIME_AXIS_H;
           const onTimeAxis = y >= rect.height - CLUSTER_CHART_TIME_AXIS_H;
           if (leftShiftRef.current && !onPriceAxis && !onTimeAxis) {
             const anchor = mapRulerAnchor(x, y, false);

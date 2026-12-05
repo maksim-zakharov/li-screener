@@ -3,7 +3,10 @@
  */
 
 import type { ClusterChartColumn } from './cluster-chart-build';
-import { resolveClusterChartFooterH } from './cluster-chart-build';
+import {
+  resolveClusterChartFooterStack,
+  resolveClusterChartLadderHeight,
+} from './cluster-chart-build';
 import {
   resolveClusterChartColumnsDrawLeft,
   resolveClusterChartHoverColumn,
@@ -238,12 +241,12 @@ export function mapClusterChartPointerToRulerAnchor(opts: {
     return null;
   }
 
-  const footerH = resolveClusterChartFooterH(twapH, {
+  const stack = resolveClusterChartFooterStack(twapH, {
     showOi: showOiPanel,
     volumeH: volumePanelH,
     oiH: oiPanelH,
   });
-  const ladderHeight = Math.max(1, height - footerH);
+  const ladderHeight = resolveClusterChartLadderHeight(height, stack);
   const { clusterW } = resolveClusterChartPaneLayout(width, tapeW);
 
   let x = opts.x;
