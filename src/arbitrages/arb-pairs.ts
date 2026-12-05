@@ -323,17 +323,63 @@ function ucnyFxTriplePair(ticker: string, description = ''): ArbPair {
 export type ArbListId = 'forex' | 'stocks' | 'hl' | 'bn'
 
 /**
+ * Лотности MOEX ↔ CEX TradeFi из arbitrage-calculator `HyperliquidCalculator`
+ * (Bybit-калькулятор этих пар не содержит — для BN те же соотношения).
+ * ratio: [MOEX, CEX], defaultBaseLots — лоты первой ноги.
+ */
+const TRADEFI_CEX_LOTS_BY_MOEX_ROOT: Readonly<
+  Record<string, { lotRatios: number[]; defaultBaseLots: number }>
+> = {
+  BR: { lotRatios: [1, 10], defaultBaseLots: 1 },
+  NG: { lotRatios: [1, 100], defaultBaseLots: 1 },
+  ED: { lotRatios: [1, 1000], defaultBaseLots: 1 },
+  GOLD: { lotRatios: [1, 10], defaultBaseLots: 1 },
+  SILV: { lotRatios: [1, 10], defaultBaseLots: 1 },
+  PLD: { lotRatios: [1, 1], defaultBaseLots: 1 },
+  PLT: { lotRatios: [1, 1], defaultBaseLots: 1 },
+  NASD: { lotRatios: [100, 1], defaultBaseLots: 100 },
+}
+
+/** Корень FORTS из контракта: `GOLD-12.26` → `GOLD`. */
+function moexRootFromContract(moex: string): string {
+  const m = /^([A-Za-z]+)/.exec(moex.trim())
+  return (m?.[1] ?? moex).toUpperCase()
+}
+
+/** Лотности TradeFi CEX для MOEX-корня (fallback 1:1). */
+function tradefiCexLots(moex: string): { lotRatios: number[]; defaultBaseLots: number } {
+  return (
+    TRADEFI_CEX_LOTS_BY_MOEX_ROOT[moexRootFromContract(moex)] ?? {
+      lotRatios: [1, 1],
+      defaultBaseLots: 1,
+    }
+  )
+}
+
+/**
  * TradeFi выходные: MOEX FORTS / Hyperliquid (как SpreadCalculatorSpreads, только HL).
  */
 function hlMoexPair(moex: string, hlCoin: string, description: string): ArbPair {
-  return calendarPair(`${moex}/HYPERLIQUID:${hlCoin}`, description)
+  const lots = tradefiCexLots(moex)
+  return ratioPair(
+    `${moex}/HYPERLIQUID:${hlCoin}`,
+    lots.lotRatios,
+    lots.defaultBaseLots,
+    description,
+  )
 }
 
 /**
  * TradeFi: MOEX FORTS / Binance USDT-M (`BINANCE:XAUUSDT`).
  */
 function bnMoexPair(moex: string, bnSymbol: string, description: string): ArbPair {
-  return calendarPair(`${moex}/BINANCE:${bnSymbol}`, description)
+  const lots = tradefiCexLots(moex)
+  return ratioPair(
+    `${moex}/BINANCE:${bnSymbol}`,
+    lots.lotRatios,
+    lots.defaultBaseLots,
+    description,
+  )
 }
 
 /**
