@@ -320,13 +320,20 @@ function ucnyFxTriplePair(ticker: string, description = ''): ArbPair {
 }
 
 /** Id списка арбитражей в UI. */
-export type ArbListId = 'forex' | 'stocks' | 'hl'
+export type ArbListId = 'forex' | 'stocks' | 'hl' | 'bn'
 
 /**
  * TradeFi выходные: MOEX FORTS / Hyperliquid (как SpreadCalculatorSpreads, только HL).
  */
 function hlMoexPair(moex: string, hlCoin: string, description: string): ArbPair {
   return calendarPair(`${moex}/HYPERLIQUID:${hlCoin}`, description)
+}
+
+/**
+ * TradeFi: MOEX FORTS / Binance USDT-M (`BINANCE:XAUUSDT`).
+ */
+function bnMoexPair(moex: string, bnSymbol: string, description: string): ArbPair {
+  return calendarPair(`${moex}/BINANCE:${bnSymbol}`, description)
 }
 
 /**
@@ -434,24 +441,43 @@ export const ARB_STOCK_PAIRS: ArbPair[] = [
  * MOEX ↔ Hyperliquid (выходной TradeFi-калькулятор, только HL-ноги).
  */
 export const ARB_HL_PAIRS: ArbPair[] = [
-  hlMoexPair('GOLD-3.27', 'xyz:GOLD', 'GOLD · FORTS / HL'),
+  // По тикеру: текущий + следующий (MOEX is_traded на 2026-12-05).
   hlMoexPair('GOLD-12.26', 'xyz:GOLD', 'GOLD · FORTS / HL'),
-  hlMoexPair('SILV-3.27', 'xyz:SILVER', 'SILV · FORTS / HL'),
+  hlMoexPair('GOLD-3.27', 'xyz:GOLD', 'GOLD · FORTS / HL'),
   hlMoexPair('SILV-12.26', 'xyz:SILVER', 'SILV · FORTS / HL'),
-  hlMoexPair('PLT-3.27', 'xyz:PLATINUM', 'PLT · FORTS / HL'),
+  hlMoexPair('SILV-3.27', 'xyz:SILVER', 'SILV · FORTS / HL'),
   hlMoexPair('PLT-12.26', 'xyz:PLATINUM', 'PLT · FORTS / HL'),
-  hlMoexPair('PLD-3.27', 'xyz:PALLADIUM', 'PLD · FORTS / HL'),
+  hlMoexPair('PLT-3.27', 'xyz:PLATINUM', 'PLT · FORTS / HL'),
   hlMoexPair('PLD-12.26', 'xyz:PALLADIUM', 'PLD · FORTS / HL'),
-  hlMoexPair('NASD-3.27', 'xyz:XYZ100', 'NASD · FORTS / HL'),
+  hlMoexPair('PLD-3.27', 'xyz:PALLADIUM', 'PLD · FORTS / HL'),
   hlMoexPair('NASD-12.26', 'xyz:XYZ100', 'NASD · FORTS / HL'),
-  hlMoexPair('ED-3.27', 'xyz:EUR', 'ED · FORTS / HL'),
+  hlMoexPair('NASD-3.27', 'xyz:XYZ100', 'NASD · FORTS / HL'),
   hlMoexPair('ED-12.26', 'xyz:EUR', 'ED · FORTS / HL'),
-  hlMoexPair('BR-11.26', 'xyz:BRENTOIL', 'BR · FORTS / HL'),
-  hlMoexPair('BR-12.26', 'xyz:BRENTOIL', 'BR · FORTS / HL'),
+  hlMoexPair('ED-3.27', 'xyz:EUR', 'ED · FORTS / HL'),
+  // BR-11.26 / BR-12.26 сняты с торгов → 1.27 + 2.27
   hlMoexPair('BR-1.27', 'xyz:BRENTOIL', 'BR · FORTS / HL'),
-  hlMoexPair('NG-10.26', 'xyz:NATGAS', 'NG · FORTS / HL'),
-  hlMoexPair('NG-11.26', 'xyz:NATGAS', 'NG · FORTS / HL'),
+  hlMoexPair('BR-2.27', 'xyz:BRENTOIL', 'BR · FORTS / HL'),
+  // NG-10.26 / NG-11.26 эксп. → 12.26 + 1.27
   hlMoexPair('NG-12.26', 'xyz:NATGAS', 'NG · FORTS / HL'),
+  hlMoexPair('NG-1.27', 'xyz:NATGAS', 'NG · FORTS / HL'),
+]
+
+/**
+ * MOEX ↔ Binance USDT-M (те же контракты, что HL; без NASD/ED — нет BN-ноги в TradeFi).
+ */
+export const ARB_BN_PAIRS: ArbPair[] = [
+  bnMoexPair('GOLD-12.26', 'XAUUSDT', 'GOLD · FORTS / BN'),
+  bnMoexPair('GOLD-3.27', 'XAUUSDT', 'GOLD · FORTS / BN'),
+  bnMoexPair('SILV-12.26', 'XAGUSDT', 'SILV · FORTS / BN'),
+  bnMoexPair('SILV-3.27', 'XAGUSDT', 'SILV · FORTS / BN'),
+  bnMoexPair('PLT-12.26', 'XPTUSDT', 'PLT · FORTS / BN'),
+  bnMoexPair('PLT-3.27', 'XPTUSDT', 'PLT · FORTS / BN'),
+  bnMoexPair('PLD-12.26', 'XPDUSDT', 'PLD · FORTS / BN'),
+  bnMoexPair('PLD-3.27', 'XPDUSDT', 'PLD · FORTS / BN'),
+  bnMoexPair('BR-1.27', 'BZUSDT', 'BR · FORTS / BN'),
+  bnMoexPair('BR-2.27', 'BZUSDT', 'BR · FORTS / BN'),
+  bnMoexPair('NG-12.26', 'NATGASUSDT', 'NG · FORTS / BN'),
+  bnMoexPair('NG-1.27', 'NATGASUSDT', 'NG · FORTS / BN'),
 ]
 
 /** Пары по id списка. */
@@ -459,10 +485,16 @@ export const ARB_PAIRS_BY_LIST: Record<ArbListId, ArbPair[]> = {
   forex: ARB_FOREX_PAIRS,
   stocks: ARB_STOCK_PAIRS,
   hl: ARB_HL_PAIRS,
+  bn: ARB_BN_PAIRS,
 }
 
 /** Все пары (котировки / резолв ticker из query). */
-export const ARB_PAIRS: ArbPair[] = [...ARB_FOREX_PAIRS, ...ARB_STOCK_PAIRS, ...ARB_HL_PAIRS]
+export const ARB_PAIRS: ArbPair[] = [
+  ...ARB_FOREX_PAIRS,
+  ...ARB_STOCK_PAIRS,
+  ...ARB_HL_PAIRS,
+  ...ARB_BN_PAIRS,
+]
 
 /** Список по умолчанию. */
 export const DEFAULT_ARB_LIST: ArbListId = 'forex'
@@ -472,6 +504,9 @@ export const DEFAULT_ARB_PAIR = ARB_FOREX_PAIRS[0]!
 
 /** Список, в котором лежит пара. */
 export function resolveArbListId(pair: ArbPair): ArbListId {
+  if (ARB_BN_PAIRS.some((item) => item.id === pair.id)) {
+    return 'bn'
+  }
   if (ARB_HL_PAIRS.some((item) => item.id === pair.id)) {
     return 'hl'
   }

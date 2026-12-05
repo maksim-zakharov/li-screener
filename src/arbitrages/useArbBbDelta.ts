@@ -11,6 +11,7 @@ import {
   type BollingerBand,
 } from '@/arbitrages/bollinger'
 import { getAlorRefreshToken } from '@/api/alor-client'
+import { isBinanceChartTicker } from '@/api/binance-futures'
 import { isHyperliquidChartTicker } from '@/api/hyperliquid-info'
 import { arbPairLegCodes } from '@/arbitrages/arb-pairs'
 
@@ -40,7 +41,9 @@ export function useArbBbDelta(
       return
     }
     const needsAlor = pairs.some((pair) =>
-      arbPairLegCodes(pair).some((code) => !isHyperliquidChartTicker(code)),
+      arbPairLegCodes(pair).some(
+        (code) => !isHyperliquidChartTicker(code) && !isBinanceChartTicker(code),
+      ),
     )
     if (needsAlor && !getAlorRefreshToken()) {
       setBandsByTicker({})

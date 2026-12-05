@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client'
 import { registerSW } from 'virtual:pwa-register'
+import { warmHlSharedWorker } from '@/api/shared-ws/hl-shared-bridge'
 import App from './App.tsx'
 import './index.css'
 
@@ -31,6 +32,9 @@ async function bootstrap(): Promise<void> {
   } else {
     registerSW({ immediate: true })
   }
+
+  // Единая очередь HL /info на все вкладки (rate-limit).
+  warmHlSharedWorker()
 
   // Без StrictMode: TradingView widget.remove()+new widget() на каждом double-mount в dev.
   createRoot(document.getElementById('root')!).render(<App />)

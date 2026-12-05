@@ -2,6 +2,12 @@ import type { Bar } from '@/assets/charting_library'
 import { fetchAlorCandles } from '@/api/alor-candles'
 import { getAlorRefreshToken } from '@/api/alor-client'
 import {
+  binanceSymbolFromChartTicker,
+  fetchBinanceCandles,
+  isBinanceChartTicker,
+  mapTfToBinanceInterval,
+} from '@/api/binance-futures'
+import {
   fetchHyperliquidCandles,
   hyperliquidCoinFromChartTicker,
   isHyperliquidChartTicker,
@@ -42,7 +48,9 @@ export async function fetchArbBbBands(
     return out
   }
   const needsAlor = pairs.some((pair) =>
-    arbPairLegCodes(pair).some((code) => !isHyperliquidChartTicker(code)),
+    arbPairLegCodes(pair).some(
+      (code) => !isHyperliquidChartTicker(code) && !isBinanceChartTicker(code),
+    ),
   )
   if (needsAlor && !getAlorRefreshToken()) {
     return out
@@ -123,6 +131,32 @@ async function fetchLegHistories(
           }
           const candles = await fetchHyperliquidCandles({
             coin,
+            interval,
+            fromSec: from,
+            toSec: to,
+          })
+          result.set(
+            code,
+            candles.map((bar) => ({
+              time: bar.time * 1000,
+              open: bar.open,
+              high: bar.high,
+              low: bar.low,
+              close: bar.close,
+              volume: bar.volume,
+            })),
+          )
+          continue
+        }
+        if (isBinanceChartTicker(code)) {
+          const symbol = binanceSymbolFromChartTicker(code)
+          const interval = mapTfToBinanceInterval(ARB_BB_TF)
+          if (!symbol || !interval) {
+            result.set(code, [])
+            continue
+          }
+          const candles = await fetchBinanceCandles({
+            symbol,
             interval,
             fromSec: from,
             toSec: to,

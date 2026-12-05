@@ -1,19 +1,6 @@
-/** Публичный HL /info. */
-const HL_INFO_PUBLIC = 'https://api.hyperliquid.xyz/info'
+import { hlSharedPostInfo, warmHlSharedWorker } from '@/api/shared-ws/hl-shared-bridge'
 
-/** Dev: vite proxy без CORS. */
-const HL_INFO_DEV_PROXY = '/hyperliquid-api/info'
-
-/**
- * Base URL для POST /info.
- * В Vite DEV (в т.ч. tauri:dev на :5173) — proxy; в prod — публичный API (CORS *).
- */
-export function resolveHyperliquidInfoUrl(): string {
-  if (import.meta.env.DEV) {
-    return HL_INFO_DEV_PROXY
-  }
-  return HL_INFO_PUBLIC
-}
+export { resolveHyperliquidInfoUrl } from '@/api/hl-info-url'
 
 /**
  * Chart-тикер HL? (`HYPERLIQUID:xyz:GOLD`).
@@ -32,23 +19,11 @@ export function hyperliquidCoinFromChartTicker(code: string): string | null {
 }
 
 /**
- * POST Hyperliquid /info.
+ * POST Hyperliquid /info (SharedWorker + rate-limit / coalesce; fallback — tab queue).
  */
 export async function postHyperliquidInfo(body: unknown): Promise<unknown> {
-  const response = await fetch(resolveHyperliquidInfoUrl(), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) {
-    throw new Error(`Hyperliquid /info HTTP ${response.status}`)
-  }
-  const text = await response.text()
-  const trimmed = text.trim()
-  if (!trimmed || trimmed === 'null') {
-    return null
-  }
-  return JSON.parse(trimmed) as unknown
+  warmHlSharedWorker()
+  return hlSharedPostInfo(body)
 }
 
 /** HIP-3 / TradeFi dex (как hlTradefiDexKeys в crypto-signals-bot). */

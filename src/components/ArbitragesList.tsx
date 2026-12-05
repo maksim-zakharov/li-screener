@@ -37,6 +37,7 @@ const LIST_OPTIONS: { value: ArbListId; label: string }[] = [
   { value: 'forex', label: 'Форекс' },
   { value: 'stocks', label: 'Акции' },
   { value: 'hl', label: 'HL' },
+  { value: 'bn', label: 'BN' },
 ]
 
 interface ArbitragesListProps {
@@ -147,7 +148,7 @@ export function ArbitragesList({
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-none bg-card">
         <div className="flex shrink-0 gap-2 px-3 py-2">
           <Select value={listId} onValueChange={(value) => onListChange(value as ArbListId)}>
-            <SelectTrigger size="sm" aria-label="Список арбитражей" className="w-[118px] shrink-0">
+            <SelectTrigger size="sm" aria-label="Список арбитражей" className="w-[128px] shrink-0">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

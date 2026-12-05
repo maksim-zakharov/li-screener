@@ -3,6 +3,11 @@ import type { Symbol as AlorSymbol } from 'alor-api'
 import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
 import { getAlorRefreshToken } from '@/api/alor-client'
 import {
+  binanceSymbolFromChartTicker,
+  fetchBinanceFuturesQuotes,
+  isBinanceChartTicker,
+} from '@/api/binance-futures'
+import {
   fetchHyperliquidCoinQuotes,
   hyperliquidCoinFromChartTicker,
   isHyperliquidChartTicker,
@@ -14,27 +19,32 @@ import {
 } from '@/arbitrages/arb-quote'
 import type { ArbPair } from '@/arbitrages/arb-pairs'
 
-/** Poll HL quotes, мс. */
-const HL_QUOTES_POLL_MS = 2_000
+/** Poll CEX quotes, мс. */
+const CEX_QUOTES_POLL_MS = 2_000
 
 /**
- * Минимальный «Alor Symbol» из котировки HL для композита.
+ * Минимальный «Alor Symbol» из котировки CEX для композита.
  */
-function hlQuoteAsAlorSymbol(
+function cexQuoteAsAlorSymbol(
   code: string,
-  mid: number,
+  last: number,
   prevDay: number | null,
 ): AlorSymbol {
   return {
     symbol: code,
-    last_price: mid,
+    last_price: last,
     prev_close_price: prevDay ?? undefined,
   } as AlorSymbol
 }
 
+/** Нога Alor/MOEX (не CEX). */
+function isAlorLegCode(code: string): boolean {
+  return !isHyperliquidChartTicker(code) && !isBinanceChartTicker(code)
+}
+
 /**
- * Live-котировки арбитражных спредов: Alor quotes + HL meta/mids → композит.
- * Alor и HL стартуют параллельно (HL не ждёт REST Alor).
+ * Live-котировки арбитражных спредов: Alor + HL + Binance → композит.
+ * Alor и CEX стартуют параллельно.
  */
 export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
   const tickersKey = useMemo(() => pairs.map((p) => p.ticker).join('|'), [pairs])
@@ -70,11 +80,15 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
     }
 
     const codes = [...new Set([...pairCodes.values()].flat())]
-    const moexCodes = codes.filter((code) => !isHyperliquidChartTicker(code))
+    const moexCodes = codes.filter((code) => isAlorLegCode(code))
     const hlCodes = codes.filter((code) => isHyperliquidChartTicker(code))
     const hlCoins = hlCodes
       .map((code) => hyperliquidCoinFromChartTicker(code))
       .filter((coin): coin is string => Boolean(coin))
+    const bnCodes = codes.filter((code) => isBinanceChartTicker(code))
+    const bnSymbols = bnCodes
+      .map((code) => binanceSymbolFromChartTicker(code))
+      .filter((symbol): symbol is string => Boolean(symbol))
 
     const startAlor = async () => {
       if (moexCodes.length === 0 || !getAlorRefreshToken()) {
@@ -131,7 +145,7 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
             if (!q) {
               continue
             }
-            legs.set(code, hlQuoteAsAlorSymbol(code, q.mid, q.prevDay))
+            legs.set(code, cexQuoteAsAlorSymbol(code, q.mid, q.prevDay))
           }
           emitAll()
         } catch (error) {
@@ -145,11 +159,49 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
       }
       const timer = setInterval(() => {
         void refreshHl()
-      }, HL_QUOTES_POLL_MS)
+      }, CEX_QUOTES_POLL_MS)
       unsubs.push(() => clearInterval(timer))
     }
 
-    void Promise.all([startAlor(), startHl()]).catch((error) => {
+    const startBn = async () => {
+      if (bnCodes.length === 0 || bnSymbols.length === 0) {
+        return
+      }
+
+      const refreshBn = async () => {
+        try {
+          const quotes = await fetchBinanceFuturesQuotes(bnSymbols)
+          if (cancelled) {
+            return
+          }
+          for (const code of bnCodes) {
+            const symbol = binanceSymbolFromChartTicker(code)
+            if (!symbol) {
+              continue
+            }
+            const q = quotes.get(symbol)
+            if (!q) {
+              continue
+            }
+            legs.set(code, cexQuoteAsAlorSymbol(code, q.last, q.prevDay))
+          }
+          emitAll()
+        } catch (error) {
+          console.warn('Arb BN quotes:', error)
+        }
+      }
+
+      await refreshBn()
+      if (cancelled) {
+        return
+      }
+      const timer = setInterval(() => {
+        void refreshBn()
+      }, CEX_QUOTES_POLL_MS)
+      unsubs.push(() => clearInterval(timer))
+    }
+
+    void Promise.all([startAlor(), startHl(), startBn()]).catch((error) => {
       console.warn('Arb quotes: ошибка подписки', error)
     })
 

@@ -150,6 +150,13 @@ export default defineConfig({
         secure: true,
         rewrite: (p) => p.replace(/^\/hyperliquid-api/, ''),
       },
+      /** Binance USDT-M fapi (TradeFi BN) */
+      '/binance-fapi': {
+        target: 'https://fapi.binance.com',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/binance-fapi/, ''),
+      },
     },
   },
 })
