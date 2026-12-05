@@ -888,9 +888,12 @@ function drawClusterChartVolumeAndTime(
     Number.isFinite(timelineWidth) && timelineWidth > 0 ? timelineWidth : width;
   const focus = panelFocus ?? resolveClusterChartPanelFocusValues(columns);
 
-  // Фон volume/twap/pos не заливаем — виден общий фон кадра; таймлайн — на всю ширину панели.
+  /**
+   * Непрозрачный фон панелей — поверх footprint при зуме/скролле
+   * (ячейки могут выходить за ladderHeight).
+   */
   ctx.fillStyle = theme.bg;
-  ctx.fillRect(tlLeft, timeTop, tlWidth, timeH);
+  ctx.fillRect(tlLeft, volumeTop, tlWidth, Math.max(0, timeTop + timeH - volumeTop));
 
   // Разделитель кластеры / Vol — отдельная панель, как у OI.
   ctx.strokeStyle = theme.grid;
@@ -1235,6 +1238,12 @@ export function drawClusterColumns(
     mark: ClusterChartIcebergMark;
   }
 
+  // Footprint только в зоне лестницы — иначе при скролле/зуме лезет в Vol/OI/TWAP.
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(-1e6, 0, 2e6, ladderHeight);
+  ctx.clip();
+
   /**
    * Лучший айс-маркер для цены колонки с учётом окна from/to.
    */
@@ -1474,6 +1483,8 @@ export function drawClusterColumns(
     }
   }
 
+  ctx.restore();
+
   if (footerH > 0) {
     return drawClusterChartVolumeAndTime(ctx, {
       left,
@@ -1688,6 +1699,9 @@ export function drawClusterChartVisualLevels(
   );
 
   ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, ladderHeight);
+  ctx.clip();
   for (let i = 0; i < ladder.length; i++) {
     const row = ladder[i];
     const layout = rowLayout[i];
@@ -2332,7 +2346,8 @@ export function paintClusterChart(
     centerPrice,
   });
 
-  // Клип: при дробном pan колонки частично заезжают за край.
+  // Горизонтальный клип: при дробном pan колонки частично заезжают за край.
+  // Вертикально footprint клипается внутри drawClusterColumns до ladderHeight.
   ctx.save();
   ctx.beginPath();
   ctx.rect(0, 0, clusterW, height);
