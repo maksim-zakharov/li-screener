@@ -39,6 +39,215 @@ export interface BinanceFuturesQuote {
   prevDay: number | null
 }
 
+/** Фандинг и макс. плечо Binance USDT-M. */
+export interface BinancePerpMeta {
+  /** lastFundingRate (доля за интервал) */
+  fundingRate: number | null
+  /** fundingIntervalHours (из fundingInfo, иначе 8) */
+  fundingIntervalHours: number | null
+  /** Макс. плечо (leverageFilter / bracket), если биржа отдала */
+  maxLeverage: number | null
+}
+
+/**
+ * Фандинг (premiumIndex), период (fundingInfo) и maxLeverage (exchangeInfo.leverageFilter).
+ */
+export async function fetchBinancePerpMeta(
+  symbols: readonly string[],
+): Promise<Map<string, BinancePerpMeta>> {
+  const out = new Map<string, BinancePerpMeta>()
+  const unique = [
+    ...new Set(symbols.map((s) => s.trim().toUpperCase()).filter(Boolean)),
+  ]
+  if (unique.length === 0) {
+    return out
+  }
+  const want = new Set(unique)
+
+  const [fundingBySymbol, intervalBySymbol, leverageBySymbol] =
+    await Promise.all([
+      fetchBinancePremiumFundingRates(unique),
+      fetchBinanceFundingIntervalHours(),
+      fetchBinanceMaxLeverageBySymbol(want),
+    ])
+
+  for (const symbol of unique) {
+    const fundingRate = fundingBySymbol.get(symbol) ?? null
+    const intervalRaw = intervalBySymbol.get(symbol)
+    const fundingIntervalHours =
+      intervalRaw != null && Number.isFinite(intervalRaw) && intervalRaw > 0
+        ? intervalRaw
+        : fundingRate != null
+          ? 8
+          : null
+    out.set(symbol, {
+      fundingRate,
+      fundingIntervalHours,
+      maxLeverage: leverageBySymbol.get(symbol) ?? null,
+    })
+  }
+  return out
+}
+
+/**
+ * lastFundingRate из premiumIndex по символам.
+ */
+async function fetchBinancePremiumFundingRates(
+  symbols: readonly string[],
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  await Promise.all(
+    symbols.map(async (symbol) => {
+      try {
+        const url = `${resolveBinanceFapiUrl('/fapi/v1/premiumIndex')}?symbol=${encodeURIComponent(symbol)}`
+        const response = await fetch(url)
+        if (!response.ok) {
+          throw new Error(`Binance premiumIndex HTTP ${response.status}`)
+        }
+        const raw = (await response.json()) as Record<string, unknown>
+        const rate = Number(raw.lastFundingRate)
+        if (Number.isFinite(rate)) {
+          out.set(symbol, rate)
+        }
+      } catch (error) {
+        console.warn('BN premiumIndex', symbol, error)
+      }
+    }),
+  )
+  return out
+}
+
+/**
+ * fundingIntervalHours по всем символам (кэш ответа fundingInfo).
+ */
+async function fetchBinanceFundingIntervalHours(): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  try {
+    const response = await fetch(resolveBinanceFapiUrl('/fapi/v1/fundingInfo'))
+    if (!response.ok) {
+      throw new Error(`Binance fundingInfo HTTP ${response.status}`)
+    }
+    const raw = (await response.json()) as unknown
+    if (!Array.isArray(raw)) {
+      return out
+    }
+    for (const row of raw) {
+      if (!row || typeof row !== 'object') {
+        continue
+      }
+      const r = row as Record<string, unknown>
+      const symbol = String(r.symbol ?? '')
+        .trim()
+        .toUpperCase()
+      const hours = Number(r.fundingIntervalHours)
+      if (symbol && Number.isFinite(hours) && hours > 0) {
+        out.set(symbol, hours)
+      }
+    }
+  } catch (error) {
+    console.warn('BN fundingInfo', error)
+  }
+  return out
+}
+
+/**
+ * maxLeverage из exchangeInfo.leverageFilter (если биржа отдаёт поле).
+ */
+async function fetchBinanceMaxLeverageBySymbol(
+  want: ReadonlySet<string>,
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  if (want.size === 0) {
+    return out
+  }
+  try {
+    const response = await fetch(resolveBinanceFapiUrl('/fapi/v1/exchangeInfo'))
+    if (!response.ok) {
+      throw new Error(`Binance exchangeInfo HTTP ${response.status}`)
+    }
+    const raw = (await response.json()) as {
+      symbols?: Array<{
+        symbol?: string
+        leverageFilter?: { maxLeverage?: string | number }
+      }>
+    }
+    for (const row of raw.symbols ?? []) {
+      const symbol = String(row.symbol ?? '')
+        .trim()
+        .toUpperCase()
+      if (!symbol || !want.has(symbol)) {
+        continue
+      }
+      const maxLev = Number(row.leverageFilter?.maxLeverage)
+      if (Number.isFinite(maxLev) && maxLev > 0) {
+        out.set(symbol, maxLev)
+      }
+    }
+  } catch (error) {
+    console.warn('BN exchangeInfo leverage', error)
+  }
+
+  // Fallback: leverageBracket без подписи иногда доступен.
+  const missing = [...want].filter((symbol) => !out.has(symbol))
+  if (missing.length > 0) {
+    await Promise.all(
+      missing.map(async (symbol) => {
+        try {
+          const url = `${resolveBinanceFapiUrl('/fapi/v1/leverageBracket')}?symbol=${encodeURIComponent(symbol)}`
+          const response = await fetch(url)
+          if (!response.ok) {
+            return
+          }
+          const raw = (await response.json()) as unknown
+          const rows = Array.isArray(raw) ? raw : [raw]
+          for (const row of rows) {
+            if (!row || typeof row !== 'object') {
+              continue
+            }
+            const brackets = (
+              row as { brackets?: Array<{ initialLeverage?: number }> }
+            ).brackets
+            if (!Array.isArray(brackets) || brackets.length === 0) {
+              continue
+            }
+            const maxLev = Number(brackets[0]?.initialLeverage)
+            if (Number.isFinite(maxLev) && maxLev > 0) {
+              out.set(symbol, maxLev)
+            }
+          }
+        } catch {
+          /* публично часто 401 — ок */
+        }
+      }),
+    )
+  }
+
+  // Публичный FAPI не отдаёт maxLeverage без ключа — TradeFi fallback по листингу.
+  for (const symbol of want) {
+    if (out.has(symbol)) {
+      continue
+    }
+    const fallback = BN_TRADEFI_MAX_LEVERAGE_FALLBACK[symbol]
+    if (fallback != null) {
+      out.set(symbol, fallback)
+    }
+  }
+  return out
+}
+
+/**
+ * Fallback max leverage TradeFi USDT-M (публичный bracket требует API-key).
+ * Источник: анонсы Binance listing; при появлении leverageFilter в exchangeInfo — не используется.
+ */
+const BN_TRADEFI_MAX_LEVERAGE_FALLBACK: Record<string, number> = {
+  XAUUSDT: 100,
+  XAGUSDT: 100,
+  XPTUSDT: 50,
+  XPDUSDT: 50,
+  BZUSDT: 50,
+  NATGASUSDT: 50,
+}
+
 /**
  * Initial 24hr ticker → last + prev (дальше live через WS markPrice).
  */

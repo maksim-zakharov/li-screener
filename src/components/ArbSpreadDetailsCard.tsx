@@ -13,6 +13,7 @@ import {
   calcSpreadMovePnlRub,
   calcSpreadPointValueRub,
 } from '@/arbitrages/moex-iss-margin'
+import { useCexLegMeta } from '@/arbitrages/useCexLegMeta'
 import { useLegFunding } from '@/arbitrages/useLegFunding'
 import { useLegMargins } from '@/arbitrages/useLegMargins'
 import { useMetalTripleLots } from '@/arbitrages/useMetalTripleLots'
@@ -64,6 +65,11 @@ export function ArbSpreadDetailsCard({
     loading: fundingLoading,
     error: fundingError,
   } = useLegFunding(codes)
+  const {
+    legs: cexLegs,
+    hasCex,
+    loading: cexMetaLoading,
+  } = useCexLegMeta(codes)
 
   useEffect(() => {
     setBaseLots(effectivePair.defaultBaseLots)
@@ -169,6 +175,31 @@ export function ArbSpreadDetailsCard({
                 : '—'}
             </span>
           </span>
+          {hasCex
+            ? cexLegs.map((leg) => (
+                <span key={`cex-meta-${leg.code}`} className="flex flex-wrap gap-x-3">
+                  <span>
+                    Фандинг:{' '}
+                    <span className="tabular-nums text-foreground">
+                      {cexMetaLoading && leg.fundingRate == null
+                        ? '…'
+                        : formatCexFundingRate(
+                            leg.fundingRate,
+                            leg.fundingIntervalHours,
+                          )}
+                    </span>
+                  </span>
+                  <span>
+                    Макс. плечо:{' '}
+                    <span className="tabular-nums text-foreground">
+                      {cexMetaLoading && leg.maxLeverage == null
+                        ? '…'
+                        : formatCexMaxLeverage(leg.maxLeverage)}
+                    </span>
+                  </span>
+                </span>
+              ))
+            : null}
         </div>
       </div>
 
@@ -390,6 +421,33 @@ function fundingToneClass(value: number | null): string {
     return ''
   }
   return value > 0 ? 'profitCell' : 'lossCell'
+}
+
+/** Ставка CEX-фандинга: доля за интервал → %/Nч. */
+function formatCexFundingRate(
+  rate: number | null,
+  intervalHours: number | null,
+): string {
+  if (rate == null || !Number.isFinite(rate)) {
+    return '—'
+  }
+  const formatted = new Intl.NumberFormat('ru-RU', {
+    style: 'percent',
+    minimumFractionDigits: 3,
+    maximumFractionDigits: 4,
+    signDisplay: 'exceptZero',
+  }).format(rate)
+  const hours =
+    intervalHours != null && intervalHours > 0 ? intervalHours : 1
+  return `${formatted.replace(/[\s\u00A0]+(?=%)/g, '')}/${hours}ч`
+}
+
+/** Макс. плечо CEX. */
+function formatCexMaxLeverage(leverage: number | null): string {
+  if (leverage == null || !Number.isFinite(leverage) || leverage <= 0) {
+    return '—'
+  }
+  return `x${Math.round(leverage)}`
 }
 
 function formatLevel(value: number): string {

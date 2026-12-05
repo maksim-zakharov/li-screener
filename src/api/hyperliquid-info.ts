@@ -102,6 +102,91 @@ export interface HyperliquidCoinQuote {
   prevDay: number | null
 }
 
+/** Интервал фандинга HL, часы. */
+export const HYPERLIQUID_FUNDING_INTERVAL_HOURS = 1
+
+/** Фандинг и макс. плечо HL perp (из metaAndAssetCtxs). */
+export interface HyperliquidPerpMeta {
+  /** Ставка фандинга (доля за 1 ч) */
+  fundingRate: number | null
+  /** Интервал фандинга, ч (на HL всегда 1) */
+  fundingIntervalHours: number
+  /** Макс. плечо */
+  maxLeverage: number | null
+}
+
+/**
+ * Фандинг и maxLeverage по монетам (metaAndAssetCtxs, main + нужные dex).
+ */
+export async function fetchHyperliquidPerpMeta(
+  coins: readonly string[],
+): Promise<Map<string, HyperliquidPerpMeta>> {
+  const out = new Map<string, HyperliquidPerpMeta>()
+  const want = new Set(coins.map((c) => String(c).trim()).filter(Boolean))
+  if (want.size === 0) {
+    return out
+  }
+
+  const dexSet = new Set<string>()
+  let needMain = false
+  for (const coin of want) {
+    const dex = hyperliquidDexFromCoin(coin)
+    if (dex) {
+      dexSet.add(dex)
+    } else {
+      needMain = true
+    }
+  }
+
+  const dexKeys: Array<string | null> = [
+    ...(needMain ? [null] : []),
+    ...[...dexSet],
+  ]
+
+  await Promise.all(
+    dexKeys.map(async (dex) => {
+      try {
+        const body =
+          dex == null
+            ? { type: 'metaAndAssetCtxs' }
+            : { type: 'metaAndAssetCtxs', dex }
+        const raw = await postHyperliquidInfo(body)
+        if (!Array.isArray(raw) || raw.length < 2) {
+          return
+        }
+        const meta = raw[0] as {
+          universe?: Array<{ name?: string; maxLeverage?: number }>
+        }
+        const ctxs = raw[1] as Array<Record<string, unknown>>
+        const universe = meta?.universe
+        if (!Array.isArray(universe) || !Array.isArray(ctxs)) {
+          return
+        }
+        for (let i = 0; i < universe.length; i++) {
+          const name = String(universe[i]?.name ?? '').trim()
+          if (!name || !want.has(name)) {
+            continue
+          }
+          const maxLevRaw = universe[i]?.maxLeverage
+          const maxLev = maxLevRaw != null ? Number(maxLevRaw) : Number.NaN
+          const rateRaw = ctxs[i]?.funding
+          const rate = rateRaw != null ? Number(rateRaw) : Number.NaN
+          out.set(name, {
+            fundingRate: Number.isFinite(rate) ? rate : null,
+            fundingIntervalHours: HYPERLIQUID_FUNDING_INTERVAL_HOURS,
+            maxLeverage:
+              Number.isFinite(maxLev) && maxLev > 0 ? maxLev : null,
+          })
+        }
+      } catch (error) {
+        console.warn('HL perp meta', dex ?? 'main', error)
+      }
+    }),
+  )
+
+  return out
+}
+
 /**
  * Котировки HIP-3 dex через metaAndAssetCtxs (mid + prevDayPx).
  * Недостающие монеты — fallback на allMids с `dex` (только mid).
