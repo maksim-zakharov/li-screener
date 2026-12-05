@@ -7,8 +7,8 @@ import { UNDERLINE_TAB_MUTED } from './underline-tabs';
  */
 export function mobileBottomNavItemClassName(active: boolean): string {
   return cn(
-    // pb меньше py: подпись ближе к Home Indicator, safe-area остаётся на контейнере.
-    'flex flex-1 flex-col items-center justify-center gap-0.5 pt-2 pb-1 text-sm transition-colors',
+    // pb-0: подпись ближе к safe-area контейнера (inset уже ужат в CSS).
+    'flex flex-1 flex-col items-center justify-center gap-0.5 pt-2 pb-0 text-sm transition-colors',
     active ? 'font-semibold text-foreground' : 'font-medium',
   );
 }
