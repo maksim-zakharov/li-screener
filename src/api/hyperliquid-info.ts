@@ -6,9 +6,10 @@ const HL_INFO_DEV_PROXY = '/hyperliquid-api/info'
 
 /**
  * Base URL для POST /info.
+ * В Vite DEV (в т.ч. tauri:dev на :5173) — proxy; в prod — публичный API (CORS *).
  */
 export function resolveHyperliquidInfoUrl(): string {
-  if (import.meta.env.DEV && !import.meta.env.TAURI_ENV_PLATFORM) {
+  if (import.meta.env.DEV) {
     return HL_INFO_DEV_PROXY
   }
   return HL_INFO_PUBLIC
@@ -50,19 +51,171 @@ export async function postHyperliquidInfo(body: unknown): Promise<unknown> {
   return JSON.parse(trimmed) as unknown
 }
 
+/** HIP-3 / TradeFi dex (как hlTradefiDexKeys в crypto-signals-bot). */
+const HL_TRADEFI_DEX_KEYS = ['xyz', 'flx', 'km', 'cash'] as const
+
 /**
- * allMids → Map coin → mid.
+ * Dex из монеты: `xyz:GOLD` → `xyz`; main perp без префикса → null.
  */
-export async function fetchHyperliquidAllMids(): Promise<Map<string, number>> {
-  const raw = await postHyperliquidInfo({ type: 'allMids' })
-  const out = new Map<string, number>()
-  if (!raw || typeof raw !== 'object') {
-    return out
+export function hyperliquidDexFromCoin(coin: string): string | null {
+  const m = /^([a-z0-9]+):/i.exec(String(coin ?? '').trim())
+  return m ? m[1]!.toLowerCase() : null
+}
+
+function mergeHyperliquidMidsInto(
+  out: Map<string, number>,
+  raw: unknown,
+): void {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return
   }
   for (const [coin, value] of Object.entries(raw as Record<string, unknown>)) {
     const n = typeof value === 'number' ? value : Number(value)
     if (coin && Number.isFinite(n) && n > 0) {
       out.set(coin, n)
+    }
+  }
+}
+
+/**
+ * allMids main + TradeFi dex (`xyz` …) → Map coin → mid.
+ * Без `dex: "xyz"` монеты `xyz:GOLD` и т.п. не приходят.
+ */
+export async function fetchHyperliquidAllMids(
+  coins?: readonly string[],
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>()
+  const dexSet = new Set<string>()
+  if (coins && coins.length > 0) {
+    for (const coin of coins) {
+      const dex = hyperliquidDexFromCoin(coin)
+      if (dex) {
+        dexSet.add(dex)
+      } else {
+        dexSet.add('')
+      }
+    }
+  } else {
+    dexSet.add('')
+    for (const dex of HL_TRADEFI_DEX_KEYS) {
+      dexSet.add(dex)
+    }
+  }
+
+  await Promise.all(
+    [...dexSet].map(async (dex) => {
+      try {
+        const body =
+          dex === ''
+            ? { type: 'allMids' }
+            : { type: 'allMids', dex }
+        const raw = await postHyperliquidInfo(body)
+        mergeHyperliquidMidsInto(out, raw)
+      } catch (error) {
+        console.warn('HL allMids', dex || 'main', error)
+      }
+    }),
+  )
+  return out
+}
+
+/** Котировка монеты HL (mid + prev day). */
+export interface HyperliquidCoinQuote {
+  /** Mid / mark */
+  mid: number
+  /** prevDayPx (для Изм.%) */
+  prevDay: number | null
+}
+
+/**
+ * Котировки HIP-3 dex через metaAndAssetCtxs (mid + prevDayPx).
+ * Недостающие монеты — fallback на allMids с `dex` (только mid).
+ */
+export async function fetchHyperliquidCoinQuotes(
+  coins: readonly string[],
+): Promise<Map<string, HyperliquidCoinQuote>> {
+  const out = new Map<string, HyperliquidCoinQuote>()
+  if (coins.length === 0) {
+    return out
+  }
+  const want = new Set(coins.map((c) => String(c).trim()).filter(Boolean))
+  const dexSet = new Set<string>()
+  for (const coin of want) {
+    const dex = hyperliquidDexFromCoin(coin)
+    if (dex) {
+      dexSet.add(dex)
+    }
+  }
+  // Main perp без dex-префикса — через allMids (без prevDay).
+  const mainCoins = [...want].filter((c) => !hyperliquidDexFromCoin(c))
+  if (mainCoins.length > 0) {
+    try {
+      const mids = await fetchHyperliquidAllMids(mainCoins)
+      for (const coin of mainCoins) {
+        const mid = mids.get(coin)
+        if (mid != null) {
+          out.set(coin, { mid, prevDay: null })
+        }
+      }
+    } catch (error) {
+      console.warn('HL main mids:', error)
+    }
+  }
+
+  await Promise.all(
+    [...dexSet].map(async (dex) => {
+      try {
+        const raw = await postHyperliquidInfo({ type: 'metaAndAssetCtxs', dex })
+        if (!Array.isArray(raw) || raw.length < 2) {
+          return
+        }
+        const meta = raw[0] as { universe?: Array<{ name?: string }> }
+        const ctxs = raw[1] as Array<Record<string, unknown>>
+        const universe = meta?.universe
+        if (!Array.isArray(universe) || !Array.isArray(ctxs)) {
+          return
+        }
+        for (let i = 0; i < universe.length; i++) {
+          const name = String(universe[i]?.name ?? '').trim()
+          if (!name || !want.has(name)) {
+            continue
+          }
+          const ctx = ctxs[i]
+          if (!ctx) {
+            continue
+          }
+          const mid =
+            Number(ctx.midPx) ||
+            Number(ctx.markPx) ||
+            Number(ctx.oraclePx)
+          const prevDay = Number(ctx.prevDayPx)
+          if (!(mid > 0) || !Number.isFinite(mid)) {
+            continue
+          }
+          out.set(name, {
+            mid,
+            prevDay: Number.isFinite(prevDay) && prevDay > 0 ? prevDay : null,
+          })
+        }
+      } catch (error) {
+        console.warn('HL metaAndAssetCtxs', dex, error)
+      }
+    }),
+  )
+
+  // Fallback: allMids по dex для монет без mid из meta.
+  const missing = [...want].filter((coin) => !out.has(coin))
+  if (missing.length > 0) {
+    try {
+      const mids = await fetchHyperliquidAllMids(missing)
+      for (const coin of missing) {
+        const mid = mids.get(coin)
+        if (mid != null) {
+          out.set(coin, { mid, prevDay: null })
+        }
+      }
+    } catch (error) {
+      console.warn('HL allMids fallback:', error)
     }
   }
   return out

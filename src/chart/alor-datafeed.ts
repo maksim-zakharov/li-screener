@@ -21,7 +21,7 @@ import type {
 import { ensureAlorAccessToken } from '@/api/alor-client'
 import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
 import {
-  fetchHyperliquidAllMids,
+  fetchHyperliquidCoinQuotes,
   fetchHyperliquidCandles,
   hyperliquidCoinFromChartTicker,
   isHyperliquidChartTicker,
@@ -392,17 +392,24 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       }
       if (hlCodes.length > 0) {
         try {
-          const mids = await fetchHyperliquidAllMids()
+          const coins = hlCodes
+            .map((code) => hyperliquidCoinFromChartTicker(code))
+            .filter((coin): coin is string => Boolean(coin))
+          const quotes = await fetchHyperliquidCoinQuotes(coins)
           for (const code of hlCodes) {
             const coin = hyperliquidCoinFromChartTicker(code)
-            const mid = coin ? mids.get(coin) : undefined
-            if (mid == null) {
+            const q = coin ? quotes.get(coin) : undefined
+            if (!q) {
               continue
             }
-            byCode.set(code, { symbol: code, last_price: mid } as AlorSymbol)
+            byCode.set(code, {
+              symbol: code,
+              last_price: q.mid,
+              prev_close_price: q.prevDay ?? undefined,
+            } as AlorSymbol)
           }
         } catch (error) {
-          console.warn('HL allMids snapshot:', error)
+          console.warn('HL quotes snapshot:', error)
         }
       }
 
@@ -501,24 +508,31 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       }
 
       if (hlLegCodes.size > 0) {
+        const hlCodesList = [...hlLegCodes]
         const refreshHl = async () => {
           if (subState.cancelled) {
             return
           }
           try {
-            const mids = await fetchHyperliquidAllMids()
-            for (const code of hlLegCodes) {
+            const coins = hlCodesList
+              .map((code) => hyperliquidCoinFromChartTicker(code))
+              .filter((coin): coin is string => Boolean(coin))
+            const quotes = await fetchHyperliquidCoinQuotes(coins)
+            for (const code of hlCodesList) {
               const coin = hyperliquidCoinFromChartTicker(code)
-              const mid = coin ? mids.get(coin) : undefined
-              if (mid == null) {
+              const q = coin ? quotes.get(coin) : undefined
+              if (!q) {
                 continue
               }
-              const row = { symbol: code, last_price: mid } as AlorSymbol
-              compositeLegs.set(code, row)
+              compositeLegs.set(code, {
+                symbol: code,
+                last_price: q.mid,
+                prev_close_price: q.prevDay ?? undefined,
+              } as AlorSymbol)
             }
             emitComposites()
           } catch (error) {
-            console.warn('HL allMids quotes:', error)
+            console.warn('HL quotes poll:', error)
           }
         }
         void refreshHl()

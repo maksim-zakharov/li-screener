@@ -3,7 +3,7 @@ import type { Symbol as AlorSymbol } from 'alor-api'
 import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
 import { getAlorRefreshToken } from '@/api/alor-client'
 import {
-  fetchHyperliquidAllMids,
+  fetchHyperliquidCoinQuotes,
   hyperliquidCoinFromChartTicker,
   isHyperliquidChartTicker,
 } from '@/api/hyperliquid-info'
@@ -14,21 +14,27 @@ import {
 } from '@/arbitrages/arb-quote'
 import type { ArbPair } from '@/arbitrages/arb-pairs'
 
-/** Poll HL allMids, мс. */
-const HL_MIDS_POLL_MS = 2_000
+/** Poll HL quotes, мс. */
+const HL_QUOTES_POLL_MS = 2_000
 
 /**
- * Минимальный «Alor Symbol» из mid HL для композита.
+ * Минимальный «Alor Symbol» из котировки HL для композита.
  */
-function hlMidAsAlorSymbol(code: string, mid: number): AlorSymbol {
+function hlQuoteAsAlorSymbol(
+  code: string,
+  mid: number,
+  prevDay: number | null,
+): AlorSymbol {
   return {
     symbol: code,
     last_price: mid,
+    prev_close_price: prevDay ?? undefined,
   } as AlorSymbol
 }
 
 /**
- * Live-котировки арбитражных спредов: Alor quotes + HL allMids → композит.
+ * Live-котировки арбитражных спредов: Alor quotes + HL meta/mids → композит.
+ * Alor и HL стартуют параллельно (HL не ждёт REST Alor).
  */
 export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
   const tickersKey = useMemo(() => pairs.map((p) => p.ticker).join('|'), [pairs])
@@ -66,82 +72,86 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
     const codes = [...new Set([...pairCodes.values()].flat())]
     const moexCodes = codes.filter((code) => !isHyperliquidChartTicker(code))
     const hlCodes = codes.filter((code) => isHyperliquidChartTicker(code))
-    const needsAlor = moexCodes.length > 0
+    const hlCoins = hlCodes
+      .map((code) => hyperliquidCoinFromChartTicker(code))
+      .filter((coin): coin is string => Boolean(coin))
 
-    if (needsAlor && !getAlorRefreshToken()) {
-      // HL-only список без Alor-токена — всё равно крутим mids.
-    }
-
-    void (async () => {
+    const startAlor = async () => {
+      if (moexCodes.length === 0 || !getAlorRefreshToken()) {
+        return
+      }
       try {
-        if (moexCodes.length > 0 && getAlorRefreshToken()) {
-          try {
-            const snapshot = await fetchAlorQuotesSnapshot(moexCodes, 'MOEX')
-            if (cancelled) {
-              return
-            }
-            for (const [code, row] of snapshot) {
-              legs.set(code, row)
-            }
-            emitAll()
-          } catch (error) {
-            console.warn('Arb quotes REST:', error)
-          }
-
-          for (const code of moexCodes) {
-            if (cancelled) {
-              return
-            }
-            unsubs.push(
-              subscribeAlorQuotes(code, 'MOEX', (data) => {
-                if (cancelled || !data) {
-                  return
-                }
-                const sym = String(data.symbol ?? code).trim() || code
-                legs.set(sym, data)
-                legs.set(code, data)
-                emitAll()
-              }),
-            )
-          }
-        }
-
-        if (hlCodes.length === 0) {
+        const snapshot = await fetchAlorQuotesSnapshot(moexCodes, 'MOEX')
+        if (cancelled) {
           return
         }
+        for (const [code, row] of snapshot) {
+          legs.set(code, row)
+        }
+        emitAll()
+      } catch (error) {
+        console.warn('Arb quotes REST:', error)
+      }
 
-        const refreshHlMids = async () => {
-          try {
-            const mids = await fetchHyperliquidAllMids()
-            if (cancelled) {
+      for (const code of moexCodes) {
+        if (cancelled) {
+          return
+        }
+        unsubs.push(
+          subscribeAlorQuotes(code, 'MOEX', (data) => {
+            if (cancelled || !data) {
               return
             }
-            for (const code of hlCodes) {
-              const coin = hyperliquidCoinFromChartTicker(code)
-              if (!coin) {
-                continue
-              }
-              const mid = mids.get(coin)
-              if (mid == null) {
-                continue
-              }
-              legs.set(code, hlMidAsAlorSymbol(code, mid))
-            }
+            const sym = String(data.symbol ?? code).trim() || code
+            legs.set(sym, data)
+            legs.set(code, data)
             emitAll()
-          } catch (error) {
-            console.warn('Arb HL allMids:', error)
-          }
-        }
-
-        await refreshHlMids()
-        const timer = setInterval(() => {
-          void refreshHlMids()
-        }, HL_MIDS_POLL_MS)
-        unsubs.push(() => clearInterval(timer))
-      } catch (error) {
-        console.warn('Arb quotes: ошибка подписки', error)
+          }),
+        )
       }
-    })()
+    }
+
+    const startHl = async () => {
+      if (hlCodes.length === 0 || hlCoins.length === 0) {
+        return
+      }
+
+      const refreshHl = async () => {
+        try {
+          const quotes = await fetchHyperliquidCoinQuotes(hlCoins)
+          if (cancelled) {
+            return
+          }
+          for (const code of hlCodes) {
+            const coin = hyperliquidCoinFromChartTicker(code)
+            if (!coin) {
+              continue
+            }
+            const q = quotes.get(coin)
+            if (!q) {
+              continue
+            }
+            legs.set(code, hlQuoteAsAlorSymbol(code, q.mid, q.prevDay))
+          }
+          emitAll()
+        } catch (error) {
+          console.warn('Arb HL quotes:', error)
+        }
+      }
+
+      await refreshHl()
+      if (cancelled) {
+        return
+      }
+      const timer = setInterval(() => {
+        void refreshHl()
+      }, HL_QUOTES_POLL_MS)
+      unsubs.push(() => clearInterval(timer))
+    }
+
+    void Promise.all([startAlor(), startHl()]).catch((error) => {
+      console.warn('Arb quotes: ошибка подписки', error)
+    })
 
     return () => {
       cancelled = true
