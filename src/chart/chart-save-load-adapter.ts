@@ -12,11 +12,39 @@ import type {
   StudyTemplateMetaInfo,
 } from '@/assets/charting_library'
 
-const LAYOUT_KEY = 'li-screener.tv.chart-layout'
-const LAYOUT_META_KEY = 'li-screener.tv.chart-meta'
-const LINETOOLS_PREFIX = 'li-screener.tv.linetools:'
-const STUDY_TEMPLATES_KEY = 'li-screener.tv.study-templates'
-const DEFAULT_CHART_ID = 'li-screener-default'
+/** Ключи localStorage для namespace адаптера. */
+interface SaveLoadStorageKeys {
+  /** Полный layout JSON. */
+  layout: string
+  /** Meta layout. */
+  layoutMeta: string
+  /** Префикс ключей рисунков. */
+  lineToolsPrefix: string
+  /** Study templates. */
+  studyTemplates: string
+  /** id чарта по умолчанию. */
+  defaultChartId: string
+}
+
+function storageKeysForNamespace(namespace?: string): SaveLoadStorageKeys {
+  const ns = namespace?.trim()
+  if (!ns) {
+    return {
+      layout: 'li-screener.tv.chart-layout',
+      layoutMeta: 'li-screener.tv.chart-meta',
+      lineToolsPrefix: 'li-screener.tv.linetools:',
+      studyTemplates: 'li-screener.tv.study-templates',
+      defaultChartId: 'li-screener-default',
+    }
+  }
+  return {
+    layout: `li-screener.tv.${ns}.chart-layout`,
+    layoutMeta: `li-screener.tv.${ns}.chart-meta`,
+    lineToolsPrefix: `li-screener.tv.${ns}.linetools:`,
+    studyTemplates: `li-screener.tv.${ns}.study-templates`,
+    defaultChartId: `li-screener-${ns}-default`,
+  }
+}
 
 interface PersistedLineTools {
   /** Тикер */
@@ -47,10 +75,15 @@ function writeJson(key: string, value: unknown): void {
   }
 }
 
-function lineToolsKey(layoutId: string | undefined, chartId: string | number, symbol?: string): string {
+function lineToolsKey(
+  prefix: string,
+  layoutId: string | undefined,
+  chartId: string | number,
+  symbol?: string,
+): string {
   const layout = (layoutId ?? 'default').trim() || 'default'
   const sym = symbol?.trim().toUpperCase() ?? ''
-  return `${LINETOOLS_PREFIX}${layout}:${chartId}${sym ? `:${sym}` : ''}`
+  return `${prefix}${layout}:${chartId}${sym ? `:${sym}` : ''}`
 }
 
 function serializeLineTools(state: LineToolsAndGroupsState): PersistedLineTools {
@@ -97,65 +130,72 @@ function deserializeLineTools(raw: PersistedLineTools | null): Partial<LineTools
 
 /**
  * Save/load adapter: layout + рисунки в localStorage (переживают reload).
+ * @param namespace — отдельное хранилище (например `oi`), чтобы не пересекаться с основным графиком.
  */
-export function createLocalChartSaveLoadAdapter(): IExternalSaveLoadAdapter {
+export function createLocalChartSaveLoadAdapter(namespace?: string): IExternalSaveLoadAdapter {
+  const keys = storageKeysForNamespace(namespace)
   return {
     async getAllCharts(): Promise<ChartMetaInfo[]> {
-      const meta = readJson<ChartMetaInfo | null>(LAYOUT_META_KEY, null)
+      const meta = readJson<ChartMetaInfo | null>(keys.layoutMeta, null)
       return meta ? [meta] : []
     },
 
     async removeChart(_id: string | number): Promise<void> {
-      localStorage.removeItem(LAYOUT_KEY)
-      localStorage.removeItem(LAYOUT_META_KEY)
+      localStorage.removeItem(keys.layout)
+      localStorage.removeItem(keys.layoutMeta)
     },
 
     async saveChart(chartData: ChartData): Promise<string | number> {
-      const id = chartData.id != null && String(chartData.id) ? String(chartData.id) : DEFAULT_CHART_ID
+      const id =
+        chartData.id != null && String(chartData.id) ? String(chartData.id) : keys.defaultChartId
       const content =
         typeof chartData.content === 'string' ? chartData.content : JSON.stringify(chartData.content ?? chartData)
-      writeJson(LAYOUT_KEY, { id, content })
+      writeJson(keys.layout, { id, content })
       const meta: ChartMetaInfo = {
         id,
-        name: chartData.name || 'li-screener',
+        name: chartData.name || (namespace ? `li-screener-${namespace}` : 'li-screener'),
         symbol: chartData.symbol || '',
         resolution: (chartData.resolution || '15') as ResolutionString,
         timestamp: Date.now(),
       }
-      writeJson(LAYOUT_META_KEY, meta)
+      writeJson(keys.layoutMeta, meta)
       return id
     },
 
     async getChartContent(chartId: number | string): Promise<string> {
-      const saved = readJson<{ id?: string; content?: string } | null>(LAYOUT_KEY, null)
+      const saved = readJson<{ id?: string; content?: string } | null>(keys.layout, null)
       if (!saved?.content) {
         return ''
       }
-      if (saved.id != null && String(saved.id) !== String(chartId) && String(chartId) !== DEFAULT_CHART_ID) {
+      if (
+        saved.id != null &&
+        String(saved.id) !== String(chartId) &&
+        String(chartId) !== keys.defaultChartId
+      ) {
         return saved.content
       }
       return saved.content
     },
 
     async getAllStudyTemplates(): Promise<StudyTemplateMetaInfo[]> {
-      const all = readJson<Record<string, StudyTemplateData>>(STUDY_TEMPLATES_KEY, {})
+      const all = readJson<Record<string, StudyTemplateData>>(keys.studyTemplates, {})
       return Object.keys(all).map((name) => ({ name }))
     },
 
     async removeStudyTemplate(studyTemplateInfo: StudyTemplateMetaInfo): Promise<void> {
-      const all = readJson<Record<string, StudyTemplateData>>(STUDY_TEMPLATES_KEY, {})
+      const all = readJson<Record<string, StudyTemplateData>>(keys.studyTemplates, {})
       delete all[studyTemplateInfo.name]
-      writeJson(STUDY_TEMPLATES_KEY, all)
+      writeJson(keys.studyTemplates, all)
     },
 
     async saveStudyTemplate(studyTemplateData: StudyTemplateData): Promise<void> {
-      const all = readJson<Record<string, StudyTemplateData>>(STUDY_TEMPLATES_KEY, {})
+      const all = readJson<Record<string, StudyTemplateData>>(keys.studyTemplates, {})
       all[studyTemplateData.name] = studyTemplateData
-      writeJson(STUDY_TEMPLATES_KEY, all)
+      writeJson(keys.studyTemplates, all)
     },
 
     async getStudyTemplateContent(studyTemplateInfo: StudyTemplateMetaInfo): Promise<string> {
-      const all = readJson<Record<string, StudyTemplateData>>(STUDY_TEMPLATES_KEY, {})
+      const all = readJson<Record<string, StudyTemplateData>>(keys.studyTemplates, {})
       return all[studyTemplateInfo.name]?.content ?? ''
     },
 
@@ -197,11 +237,11 @@ export function createLocalChartSaveLoadAdapter(): IExternalSaveLoadAdapter {
       state: LineToolsAndGroupsState,
     ): Promise<void> {
       const symbol = state.symbol?.trim()
-      const key = lineToolsKey(layoutId, chartId, symbol)
+      const key = lineToolsKey(keys.lineToolsPrefix, layoutId, chartId, symbol)
       writeJson(key, serializeLineTools(state))
       // Дублируем без symbol — fallback при load без context.symbol
       if (symbol) {
-        writeJson(lineToolsKey(layoutId, chartId), serializeLineTools(state))
+        writeJson(lineToolsKey(keys.lineToolsPrefix, layoutId, chartId), serializeLineTools(state))
       }
     },
 
@@ -212,10 +252,11 @@ export function createLocalChartSaveLoadAdapter(): IExternalSaveLoadAdapter {
       requestContext: LineToolsAndGroupsLoadRequestContext,
     ): Promise<Partial<LineToolsAndGroupsState> | null> {
       const symbol = requestContext?.symbol?.trim()
-      const keys = [lineToolsKey(layoutId, chartId, symbol), lineToolsKey(layoutId, chartId)].filter(
-        (k, i, arr) => arr.indexOf(k) === i,
-      )
-      for (const key of keys) {
+      const candidateKeys = [
+        lineToolsKey(keys.lineToolsPrefix, layoutId, chartId, symbol),
+        lineToolsKey(keys.lineToolsPrefix, layoutId, chartId),
+      ].filter((k, i, arr) => arr.indexOf(k) === i)
+      for (const key of candidateKeys) {
         const raw = readJson<PersistedLineTools | null>(key, null)
         const state = deserializeLineTools(raw)
         if (state) {

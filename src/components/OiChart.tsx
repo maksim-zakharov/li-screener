@@ -1,0 +1,488 @@
+import { useEffect, useRef, useState } from 'react'
+import type {
+  ChartingLibraryFeatureset,
+  EntityId,
+  IChartingLibraryWidget,
+  LanguageCode,
+  ResolutionString,
+  Timezone,
+  TradingTerminalFeatureset,
+  TradingTerminalWidgetOptions,
+} from '@/assets/charting_library'
+import { ChartStyle, widget } from '@/assets/charting_library'
+import { ALOR_TOKEN_CHANGED_EVENT, getAlorRefreshToken } from '@/api/alor-client'
+import { getOiServiceToken } from '@/api/oi-service'
+import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
+import { createLocalChartSaveLoadAdapter } from '@/chart/chart-save-load-adapter'
+import { OiAlorDatafeed } from '@/chart/oi-alor-datafeed'
+import {
+  formatOiChartSymbol,
+  OI_COMPARE_SERIES,
+  OI_VOLUME_DOWN_COLOR,
+  OI_VOLUME_UP_COLOR,
+  oiCompareSymbolsForTicker,
+} from '@/chart/oi-symbols'
+import { CHARTING_LIBRARY_PATH } from '@/lib/charting-library-path'
+
+interface OiChartProps {
+  /** Базовый тикер MOEX/Alor (свечи). */
+  symbol: string
+  /** Стартовый ТФ TradingView. */
+  interval?: ResolutionString
+  /** Высота контейнера. */
+  height?: number | string
+  /** Локаль виджета. */
+  locale?: LanguageCode
+}
+
+const DISABLED_FEATURES: TradingTerminalFeatureset[] = [
+  'widget_logo' as ChartingLibraryFeatureset as TradingTerminalFeatureset,
+  'trading_account_manager',
+  'open_account_manager',
+  'order_panel',
+  'order_info',
+  'buy_sell_buttons',
+  'broker_button',
+  'trading_notifications',
+  'show_trading_notifications_history',
+  'show_order_panel_on_start',
+  'dom_widget',
+  'right_toolbar',
+  'show_right_widgets_panel_by_default',
+]
+
+const ENABLED_FEATURES: TradingTerminalFeatureset[] = [
+  'side_toolbar_in_fullscreen_mode',
+  'header_in_fullscreen_mode',
+  'chart_crosshair_menu',
+  'seconds_resolution',
+  'study_templates',
+  'datasource_copypaste',
+  /** Рисуки отдельно от layout — saveLineToolsAndGroups / loadLineToolsAndGroups */
+  'saveload_separate_drawings_storage',
+  'determine_first_data_request_size_using_visible_range' as TradingTerminalFeatureset,
+]
+
+/** localStorage: последний ТФ страницы ОИ. */
+const OI_INTERVAL_STORAGE_KEY = 'li-screener.oi.chart-interval'
+
+/** Читает сохранённый ТФ; иначе fallback. */
+function readSavedOiInterval(fallback: ResolutionString): ResolutionString {
+  try {
+    const raw = localStorage.getItem(OI_INTERVAL_STORAGE_KEY)?.trim()
+    if (raw) {
+      return raw as ResolutionString
+    }
+  } catch {
+    // ignore
+  }
+  return fallback
+}
+
+/** Пишет выбранный ТФ. */
+function writeSavedOiInterval(interval: string): void {
+  const trimmed = interval.trim()
+  if (!trimmed) {
+    return
+  }
+  try {
+    localStorage.setItem(OI_INTERVAL_STORAGE_KEY, trimmed)
+  } catch {
+    // ignore
+  }
+}
+
+/** Нормализация тикера для сравнения. */
+function normalizeChartSymbol(value: string): string {
+  return value
+    .trim()
+    .replace(/^MOEX:/i, '')
+    .replace(/^SPBX:/i, '')
+    .toUpperCase()
+}
+
+/**
+ * Ставит основной тикер (если сменился) и один раз вешает Overlay Δ ОИ.
+ */
+async function applyOiSymbolAndStudies(
+  chartWidget: IChartingLibraryWidget,
+  symbol: string,
+  genRef: { current: number },
+  studyIdsRef: { current: EntityId[] },
+  syncedTickerRef: { current: string },
+): Promise<void> {
+  const next = symbol.trim()
+  if (!next) {
+    return
+  }
+  const gen = ++genRef.current
+
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (gen !== genRef.current) {
+      return
+    }
+    try {
+      const chartApi = chartWidget.activeChart()
+      if (!chartApi) {
+        await new Promise((resolve) => window.setTimeout(resolve, 50))
+        continue
+      }
+
+      const current = normalizeChartSymbol(String(chartApi.symbol?.() ?? ''))
+      const want = normalizeChartSymbol(next)
+      const symbolChanged = current !== want
+
+      if (symbolChanged) {
+        // Смена тикера сбрасывает Overlay — помечаем, что studies надо заново.
+        syncedTickerRef.current = ''
+        studyIdsRef.current = []
+        const ok = await Promise.resolve(chartApi.setSymbol(next))
+        if (gen !== genRef.current) {
+          return
+        }
+        const after = normalizeChartSymbol(String(chartApi.symbol?.() ?? ''))
+        if (ok === false && after !== want) {
+          await new Promise((resolve) => window.setTimeout(resolve, 80))
+          continue
+        }
+        try {
+          chartApi.reloadLineToolsFromServer?.()
+        } catch {
+          // ignore
+        }
+      }
+
+      if (normalizeChartSymbol(syncedTickerRef.current) === want && studyIdsRef.current.length > 0) {
+        return
+      }
+
+      await syncOiCompareStudies(chartWidget, next, genRef, studyIdsRef, syncedTickerRef)
+      return
+    } catch (err) {
+      if (gen !== genRef.current) {
+        return
+      }
+      console.warn('OiChart setSymbol/studies:', err)
+      await new Promise((resolve) => window.setTimeout(resolve, 80))
+    }
+  }
+}
+
+/**
+ * Снимает прошлые OI Overlay и вешает 4 серии Δ ОИ на отдельные панели.
+ */
+async function syncOiCompareStudies(
+  chartWidget: IChartingLibraryWidget,
+  ticker: string,
+  genRef: { current: number },
+  studyIdsRef: { current: EntityId[] },
+  syncedTickerRef: { current: string },
+): Promise<void> {
+  const chartApi = chartWidget.activeChart()
+  if (!chartApi) {
+    return
+  }
+
+  for (const id of studyIdsRef.current) {
+    try {
+      chartApi.removeEntity(id)
+    } catch {
+      // уже снято
+    }
+  }
+  studyIdsRef.current = []
+  syncedTickerRef.current = ''
+
+  if (!getOiServiceToken()) {
+    return
+  }
+
+  const created: EntityId[] = []
+  const gen = genRef.current
+  for (const series of OI_COMPARE_SERIES) {
+    if (gen !== genRef.current) {
+      return
+    }
+    const oiSymbol = formatOiChartSymbol(ticker, series.metric)
+    try {
+      const id = await chartApi.createStudy(
+        'Overlay',
+        true,
+        false,
+        { symbol: oiSymbol },
+        {
+          style: ChartStyle.Column,
+          showPriceLine: false,
+          allowExtendTimeScale: true,
+          transparency: 50,
+          /** На шкале основной серии не дублировать; в легенде панели — лейбл+value. */
+          showLabelsOnPriceScale: false,
+          showLegendValues: true,
+          'columnStyle.upColor': OI_VOLUME_UP_COLOR,
+          'columnStyle.downColor': OI_VOLUME_DOWN_COLOR,
+          'columnStyle.barColorsOnPrevClose': false,
+        },
+        { priceScale: 'new-right', disableUndo: true, checkLimit: false },
+      )
+      if (gen !== genRef.current) {
+        if (id) {
+          try {
+            chartApi.removeEntity(id)
+          } catch {
+            // ignore
+          }
+        }
+        return
+      }
+      if (id) {
+        try {
+          chartApi.getStudyById(id).unmergeDown()
+        } catch {
+          // остаётся на основной панели / new-right
+        }
+        created.push(id)
+      }
+    } catch (err) {
+      console.warn(`OiChart Overlay ${series.metric}:`, err)
+    }
+  }
+  studyIdsRef.current = created
+  if (created.length > 0 && gen === genRef.current) {
+    syncedTickerRef.current = ticker.trim()
+  }
+}
+
+/**
+ * TradingView-график страницы ОИ: свечи Alor + Overlay Column по Δ ОИ.
+ * Виджет создаётся один раз; смена тикера — setSymbol без remount.
+ */
+export function OiChart({
+  symbol,
+  interval = '60' as ResolutionString,
+  height = '100%',
+  locale = 'ru',
+}: OiChartProps) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const widgetRef = useRef<IChartingLibraryWidget | null>(null)
+  const studyIdsRef = useRef<EntityId[]>([])
+  const syncedTickerRef = useRef('')
+  const chartReadyOnceRef = useRef(false)
+  const propsRef = useRef({ symbol, interval, locale })
+  propsRef.current = { symbol, interval, locale }
+  const setSymbolGenRef = useRef(0)
+
+  const [tokenMissing, setTokenMissing] = useState(() => !getAlorRefreshToken())
+  const [oiTokenMissing, setOiTokenMissing] = useState(() => !getOiServiceToken())
+  const [error, setError] = useState<string | null>(null)
+  /** Инкремент только при смене Alor-токена — единственный повод пересоздать виджет. */
+  const [chartEpoch, setChartEpoch] = useState(0)
+  /** Бамп один раз после onChartReady. */
+  const [chartReadyVersion, setChartReadyVersion] = useState(0)
+
+  useEffect(() => {
+    const onTokenChanged = () => {
+      setTokenMissing(!getAlorRefreshToken())
+      setOiTokenMissing(!getOiServiceToken())
+      setChartEpoch((epoch) => epoch + 1)
+    }
+    window.addEventListener(ALOR_TOKEN_CHANGED_EVENT, onTokenChanged)
+    return () => {
+      window.removeEventListener(ALOR_TOKEN_CHANGED_EVENT, onTokenChanged)
+    }
+  }, [])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) {
+      return
+    }
+
+    if (!getAlorRefreshToken()) {
+      setTokenMissing(true)
+      return
+    }
+
+    setTokenMissing(false)
+    setError(null)
+    setOiTokenMissing(!getOiServiceToken())
+    setChartReadyVersion(0)
+    chartReadyOnceRef.current = false
+    studyIdsRef.current = []
+    syncedTickerRef.current = ''
+
+    const {
+      symbol: currentSymbol,
+      interval: fallbackInterval,
+      locale: currentLocale,
+    } = propsRef.current
+    if (!currentSymbol.trim()) {
+      return
+    }
+
+    const savedInterval = readSavedOiInterval(fallbackInterval)
+    const datafeed = new OiAlorDatafeed()
+    const config: TradingTerminalWidgetOptions = {
+      debug: false,
+      container,
+      symbol: currentSymbol.trim(),
+      interval: savedInterval,
+      locale: currentLocale,
+      library_path: CHARTING_LIBRARY_PATH,
+      datafeed,
+      fullscreen: false,
+      autosize: true,
+      timezone: 'Europe/Moscow' as Timezone,
+      theme: 'dark',
+      overrides: {
+        'paneProperties.background': 'rgb(16,16,20)',
+        'paneProperties.backgroundType': 'solid',
+        /** Имена Overlay не клеить к основной price series на шкале. */
+        'scalesProperties.showSymbolLabels': false,
+      },
+      loading_screen: {
+        backgroundColor: 'rgb(16,16,20)',
+        foregroundColor: 'rgb(173,177,184)',
+      },
+      disabled_features: DISABLED_FEATURES,
+      enabled_features: ENABLED_FEATURES,
+      custom_css_url: `${CHARTING_LIBRARY_PATH}tw-chart-theme.css`,
+      auto_save_delay: 1,
+      client_id: 'li-screener-oi',
+      user_id: 'local',
+      /** Не грузим полный layout — иначе снесёт Overlay Δ ОИ; рисунки — отдельно. */
+      load_last_chart: false,
+      save_load_adapter: createLocalChartSaveLoadAdapter('oi'),
+      compare_symbols: oiCompareSymbolsForTicker(currentSymbol.trim()),
+      studies_overrides: {
+        'overlay.style': ChartStyle.Column,
+        'overlay.showPriceLine': false,
+        'overlay.showLabelsOnPriceScale': false,
+        'overlay.showLegendValues': true,
+        'volume.volume.color.0': OI_VOLUME_DOWN_COLOR,
+        'volume.volume.color.1': OI_VOLUME_UP_COLOR,
+        'volume.volume.transparency': 50,
+      },
+      widgetbar: {
+        details: false,
+        watchlist: false,
+        news: false,
+        datawindow: false,
+      },
+    }
+
+    let chartWidget: IChartingLibraryWidget
+    try {
+      chartWidget = new widget(config)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err))
+      return
+    }
+
+    widgetRef.current = chartWidget
+
+    chartWidget.onChartReady(() => {
+      if (widgetRef.current !== chartWidget) {
+        return
+      }
+      // unmergeDown/Overlay не должны повторно бампить ready и крутить remount studies.
+      if (chartReadyOnceRef.current) {
+        return
+      }
+      chartReadyOnceRef.current = true
+      try {
+        chartWidget.activeChart().getTimezoneApi().setTimezone('Europe/Moscow')
+      } catch {
+        // ignore
+      }
+      try {
+        chartWidget
+          .activeChart()
+          .onIntervalChanged()
+          .subscribe(null, (nextInterval: ResolutionString) => {
+            writeSavedOiInterval(String(nextInterval))
+          })
+      } catch {
+        // ignore
+      }
+      try {
+        chartWidget.subscribe('onAutoSaveNeeded', () => {
+          if (widgetRef.current !== chartWidget) {
+            return
+          }
+          void chartWidget.saveChartToServer({ defaultChartName: 'li-screener-oi' }).catch((err) => {
+            console.warn('OiChart auto-save:', err)
+          })
+        })
+      } catch {
+        // ignore
+      }
+      try {
+        chartWidget.activeChart().reloadLineToolsFromServer?.()
+      } catch {
+        // ignore
+      }
+      setChartReadyVersion((v) => v + 1)
+    })
+
+    return () => {
+      setSymbolGenRef.current += 1
+      chartReadyOnceRef.current = false
+      studyIdsRef.current = []
+      syncedTickerRef.current = ''
+      try {
+        chartWidget.remove()
+      } catch {
+        // already removed
+      }
+      if (widgetRef.current === chartWidget) {
+        widgetRef.current = null
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- symbol меняется через setSymbol
+  }, [chartEpoch])
+
+  useEffect(() => {
+    const chartWidget = widgetRef.current
+    const next = symbol.trim()
+    if (!next || !chartWidget || chartReadyVersion <= 0) {
+      return
+    }
+    setOiTokenMissing(!getOiServiceToken())
+    void applyOiSymbolAndStudies(
+      chartWidget,
+      next,
+      setSymbolGenRef,
+      studyIdsRef,
+      syncedTickerRef,
+    )
+  }, [symbol, chartReadyVersion])
+
+  const sizeStyle = typeof height === 'number' ? { height } : { height }
+
+  return (
+    <div className="relative size-full min-h-0 overflow-hidden bg-tmp-17181e" style={sizeStyle}>
+      {tokenMissing ? (
+        <div className="absolute inset-0 z-10 flex items-center justify-center bg-tmp-17181e px-4">
+          <div className="w-full max-w-md rounded-md border border-[rgba(166,189,213,0.2)] bg-[rgb(19,19,23)] px-4 py-4 shadow-lg">
+            <div className="mb-1 text-sm font-semibold text-foreground">Нужен Alor refresh token</div>
+            <p className="mb-3 text-xs text-muted-foreground">
+              Откройте «Настройки» в шапке и вставьте API-ключ. Как получить:
+            </p>
+            <AlorTokenSetupGuide />
+          </div>
+        </div>
+      ) : null}
+      {!tokenMissing && oiTokenMissing ? (
+        <div className="absolute inset-x-0 top-0 z-10 bg-amber-500/15 px-3 py-2 text-sm text-amber-200">
+          Нет AlgoPack API key — свечи будут без панелей Δ ОИ. Добавьте ключ в Настройках.
+        </div>
+      ) : null}
+      {error ? (
+        <div className="absolute inset-x-0 top-0 z-10 bg-destructive/20 px-3 py-2 text-sm text-destructive">
+          {error}
+        </div>
+      ) : null}
+      <div ref={containerRef} className="size-full min-h-0" />
+    </div>
+  )
+}
