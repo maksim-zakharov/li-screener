@@ -14,6 +14,7 @@ import { ALOR_TOKEN_CHANGED_EVENT, getAlorRefreshToken } from '@/api/alor-client
 import { getOiServiceToken } from '@/api/oi-service'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
 import { createLocalChartSaveLoadAdapter } from '@/chart/chart-save-load-adapter'
+import { loadOiDrawingsForSymbol, saveOiDrawingsForSymbol } from '@/chart/oi-drawings-storage'
 import { OiAlorDatafeed } from '@/chart/oi-alor-datafeed'
 import {
   formatOiChartSymbol,
@@ -101,6 +102,43 @@ function normalizeChartSymbol(value: string): string {
     .toUpperCase()
 }
 
+/** Снимок рисунков с графика → localStorage (по тикеру). */
+function persistOiChartDrawings(chartWidget: IChartingLibraryWidget, symbolHint?: string): void {
+  try {
+    const chartApi = chartWidget.activeChart()
+    if (!chartApi?.getLineToolsState) {
+      return
+    }
+    const symbol = symbolHint?.trim() || String(chartApi.symbol?.() ?? '')
+    if (!symbol.trim()) {
+      return
+    }
+    saveOiDrawingsForSymbol(symbol, chartApi.getLineToolsState())
+  } catch (error) {
+    console.warn('OiChart persist drawings:', error)
+  }
+}
+
+/** Восстанавливает рисунки тикера на график. */
+async function restoreOiChartDrawings(
+  chartWidget: IChartingLibraryWidget,
+  symbol: string,
+): Promise<void> {
+  const state = loadOiDrawingsForSymbol(symbol)
+  if (!state) {
+    return
+  }
+  try {
+    const chartApi = chartWidget.activeChart()
+    if (!chartApi?.applyLineToolsState) {
+      return
+    }
+    await chartApi.applyLineToolsState(state)
+  } catch (error) {
+    console.warn('OiChart restore drawings:', error)
+  }
+}
+
 /**
  * Ставит основной тикер (если сменился) и один раз вешает Overlay Δ ОИ.
  */
@@ -145,11 +183,7 @@ async function applyOiSymbolAndStudies(
           await new Promise((resolve) => window.setTimeout(resolve, 80))
           continue
         }
-        try {
-          chartApi.reloadLineToolsFromServer?.()
-        } catch {
-          // ignore
-        }
+        await restoreOiChartDrawings(chartWidget, next)
       }
 
       if (normalizeChartSymbol(syncedTickerRef.current) === want && studyIdsRef.current.length > 0) {
@@ -157,6 +191,8 @@ async function applyOiSymbolAndStudies(
       }
 
       await syncOiCompareStudies(chartWidget, next, genRef, studyIdsRef, syncedTickerRef)
+      // После Overlay — ещё раз подтянуть рисунки (createStudy мог сбросить shapes).
+      await restoreOiChartDrawings(chartWidget, next)
       return
     } catch (err) {
       if (gen !== genRef.current) {
@@ -379,6 +415,18 @@ export function OiChart({
     }
 
     widgetRef.current = chartWidget
+    let drawingsSaveTimer: number | undefined
+    const schedulePersistDrawings = () => {
+      if (drawingsSaveTimer != null) {
+        window.clearTimeout(drawingsSaveTimer)
+      }
+      drawingsSaveTimer = window.setTimeout(() => {
+        if (widgetRef.current !== chartWidget) {
+          return
+        }
+        persistOiChartDrawings(chartWidget, propsRef.current.symbol)
+      }, 300)
+    }
 
     chartWidget.onChartReady(() => {
       if (widgetRef.current !== chartWidget) {
@@ -405,19 +453,32 @@ export function OiChart({
         // ignore
       }
       try {
-        chartWidget.subscribe('onAutoSaveNeeded', () => {
-          if (widgetRef.current !== chartWidget) {
-            return
+        chartWidget.subscribe('drawing_event', (_id, eventType) => {
+          if (
+            eventType === 'create' ||
+            eventType === 'remove' ||
+            eventType === 'move' ||
+            eventType === 'points_changed' ||
+            eventType === 'properties_changed' ||
+            eventType === 'hide' ||
+            eventType === 'show'
+          ) {
+            schedulePersistDrawings()
           }
-          void chartWidget.saveChartToServer({ defaultChartName: 'li-screener-oi' }).catch((err) => {
-            console.warn('OiChart auto-save:', err)
-          })
         })
       } catch {
         // ignore
       }
       try {
-        chartWidget.activeChart().reloadLineToolsFromServer?.()
+        chartWidget.subscribe('onAutoSaveNeeded', () => {
+          if (widgetRef.current !== chartWidget) {
+            return
+          }
+          persistOiChartDrawings(chartWidget, propsRef.current.symbol)
+          void chartWidget.saveChartToServer({ defaultChartName: 'li-screener-oi' }).catch((err) => {
+            console.warn('OiChart auto-save:', err)
+          })
+        })
       } catch {
         // ignore
       }
@@ -429,6 +490,11 @@ export function OiChart({
       chartReadyOnceRef.current = false
       studyIdsRef.current = []
       syncedTickerRef.current = ''
+      if (drawingsSaveTimer != null) {
+        window.clearTimeout(drawingsSaveTimer)
+      }
+      // Финальный снимок перед unmount.
+      persistOiChartDrawings(chartWidget, propsRef.current.symbol)
       try {
         chartWidget.remove()
       } catch {

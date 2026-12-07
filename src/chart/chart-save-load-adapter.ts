@@ -91,18 +91,54 @@ function serializeLineTools(state: LineToolsAndGroupsState): PersistedLineTools 
   const groups: [string, unknown][] = []
   if (state.sources) {
     for (const [id, value] of state.sources.entries()) {
-      sources.push([String(id), value])
+      if (value != null) {
+        sources.push([String(id), value])
+      }
     }
   }
   if (state.groups) {
     for (const [id, value] of state.groups.entries()) {
-      groups.push([String(id), value])
+      if (value != null) {
+        groups.push([String(id), value])
+      }
     }
   }
   return {
     symbol: state.symbol,
     sources,
     groups,
+  }
+}
+
+/** Мержит инкремент TV (null = удалить) в уже сохранённый снимок. */
+function mergePersistedLineTools(
+  prev: PersistedLineTools | null,
+  state: LineToolsAndGroupsState,
+): PersistedLineTools {
+  const sources = new Map<string, unknown>(prev?.sources ?? [])
+  const groups = new Map<string, unknown>(prev?.groups ?? [])
+  if (state.sources) {
+    for (const [id, value] of state.sources.entries()) {
+      if (value == null) {
+        sources.delete(String(id))
+      } else {
+        sources.set(String(id), value)
+      }
+    }
+  }
+  if (state.groups) {
+    for (const [id, value] of state.groups.entries()) {
+      if (value == null) {
+        groups.delete(String(id))
+      } else {
+        groups.set(String(id), value)
+      }
+    }
+  }
+  return {
+    symbol: state.symbol ?? prev?.symbol,
+    sources: [...sources.entries()].map(([id, value]) => [id, value]),
+    groups: [...groups.entries()].map(([id, value]) => [id, value]),
   }
 }
 
@@ -238,10 +274,14 @@ export function createLocalChartSaveLoadAdapter(namespace?: string): IExternalSa
     ): Promise<void> {
       const symbol = state.symbol?.trim()
       const key = lineToolsKey(keys.lineToolsPrefix, layoutId, chartId, symbol)
-      writeJson(key, serializeLineTools(state))
-      // Дублируем без symbol — fallback при load без context.symbol
+      // Инкрементальный merge: null = tombstone (TV не шлёт полный снимок).
+      const prev = readJson<PersistedLineTools | null>(key, null)
+      const merged = mergePersistedLineTools(prev, state)
+      writeJson(key, merged)
       if (symbol) {
-        writeJson(lineToolsKey(keys.lineToolsPrefix, layoutId, chartId), serializeLineTools(state))
+        const fallbackKey = lineToolsKey(keys.lineToolsPrefix, layoutId, chartId)
+        const prevFallback = readJson<PersistedLineTools | null>(fallbackKey, null)
+        writeJson(fallbackKey, mergePersistedLineTools(prevFallback, state))
       }
     },
 
