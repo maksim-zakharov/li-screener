@@ -239,7 +239,7 @@ async function syncOiCompareStudies(
     if (gen !== genRef.current) {
       return
     }
-    const oiSymbol = formatOiChartSymbol(ticker, series.metric)
+    const oiSymbol = formatOiChartSymbol(series.metric)
     try {
       const id = await chartApi.createStudy(
         'Overlay',
@@ -250,6 +250,7 @@ async function syncOiCompareStudies(
           style: ChartStyle.Column,
           showPriceLine: false,
           allowExtendTimeScale: true,
+          /** Как Volume: полупрозрачные столбцы (rgba уже в цветах). */
           transparency: 50,
           /** На шкале основной серии не дублировать; в легенде панели — лейбл+value. */
           showLabelsOnPriceScale: false,
@@ -257,6 +258,8 @@ async function syncOiCompareStudies(
           'columnStyle.upColor': OI_VOLUME_UP_COLOR,
           'columnStyle.downColor': OI_VOLUME_DOWN_COLOR,
           'columnStyle.barColorsOnPrevClose': false,
+          /** От нуля вверх/вниз (не как Volume от низа панели). */
+          'columnStyle.baselinePosition': 'zero',
         },
         { priceScale: 'new-right', disableUndo: true, checkLimit: false },
       )
@@ -300,6 +303,7 @@ export function OiChart({
 }: OiChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const widgetRef = useRef<IChartingLibraryWidget | null>(null)
+  const datafeedRef = useRef<OiAlorDatafeed | null>(null)
   const studyIdsRef = useRef<EntityId[]>([])
   const syncedTickerRef = useRef('')
   const chartReadyOnceRef = useRef(false)
@@ -357,6 +361,8 @@ export function OiChart({
 
     const savedInterval = readSavedOiInterval(fallbackInterval)
     const datafeed = new OiAlorDatafeed()
+    datafeed.setBaseTicker(currentSymbol.trim())
+    datafeedRef.current = datafeed
     const config: TradingTerminalWidgetOptions = {
       debug: false,
       container,
@@ -394,8 +400,8 @@ export function OiChart({
         'overlay.showPriceLine': false,
         'overlay.showLabelsOnPriceScale': false,
         'overlay.showLegendValues': true,
-        'volume.volume.color.0': OI_VOLUME_DOWN_COLOR,
-        'volume.volume.color.1': OI_VOLUME_UP_COLOR,
+        'volume.volume.color.0': '#ef5350',
+        'volume.volume.color.1': '#26a69a',
         'volume.volume.transparency': 50,
       },
       widgetbar: {
@@ -503,6 +509,7 @@ export function OiChart({
       if (widgetRef.current === chartWidget) {
         widgetRef.current = null
       }
+      datafeedRef.current = null
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- symbol меняется через setSymbol
   }, [chartEpoch])
@@ -513,6 +520,7 @@ export function OiChart({
     if (!next || !chartWidget || chartReadyVersion <= 0) {
       return
     }
+    datafeedRef.current?.setBaseTicker(next)
     setOiTokenMissing(!getOiServiceToken())
     void applyOiSymbolAndStudies(
       chartWidget,

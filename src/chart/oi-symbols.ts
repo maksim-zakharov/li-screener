@@ -5,19 +5,16 @@ export type OiChartMetric = 'fizLong' | 'fizShort' | 'yurLong' | 'yurShort'
 export interface OiCompareSeriesConfig {
   /** Ключ метрики. */
   metric: OiChartMetric
-  /** Подпись в легенде (как на старом LWC). */
+  /** Подпись в легенде (как на старом LWC) — она же TV `name`/`ticker`. */
   title: string
 }
 
-/** Префикс синтетических тикеров datafeed. */
-export const OI_SYMBOL_PREFIX = 'OI:'
-
 /**
- * Цвета столбцов как у Volume на TradingView:
- * up `#26a69a`, down `#ef5350`.
+ * Цвета столбцов как у Volume на тёмном фоне
+ * (`#26a69a` / `#ef5350` при transparency 50 → только #RRGGBB).
  */
-export const OI_VOLUME_UP_COLOR = '#26a69a'
-export const OI_VOLUME_DOWN_COLOR = '#ef5350'
+export const OI_VOLUME_UP_COLOR = '#1B5B55'
+export const OI_VOLUME_DOWN_COLOR = '#7F3130'
 
 /** Четыре панели Δ ОИ (лейблы как на старом lightweight-charts). */
 export const OI_COMPARE_SERIES: readonly OiCompareSeriesConfig[] = [
@@ -27,8 +24,12 @@ export const OI_COMPARE_SERIES: readonly OiCompareSeriesConfig[] = [
   { metric: 'yurShort', title: 'ОИ Δ Юр Short' },
 ]
 
+const TITLE_TO_METRIC = new Map(
+  OI_COMPARE_SERIES.map((item) => [item.title, item.metric] as const),
+)
+
 /**
- * Разобранный синтетический тикер `OI:SI-12.26:fizLong`.
+ * Разобранный OI-символ: метрика + базовый Alor-тикер (из datafeed context).
  */
 export interface ParsedOiChartSymbol {
   /** Базовый Alor/MOEX тикер. */
@@ -37,36 +38,60 @@ export interface ParsedOiChartSymbol {
   metric: OiChartMetric
 }
 
-const OI_METRICS = new Set<string>(['fizLong', 'fizShort', 'yurLong', 'yurShort'])
-
-/** Собирает синтетический тикер для datafeed / Compare. */
-export function formatOiChartSymbol(ticker: string, metric: OiChartMetric): string {
-  return `${OI_SYMBOL_PREFIX}${ticker.trim()}:${metric}`
+/**
+ * Символ для createStudy / resolve.
+ * Без `:` — иначе TV ломает ticker (док: colon только в формате EXCHANGE:SYMBOL).
+ * name === ticker === title → без двойного resolveSymbol.
+ */
+export function formatOiChartSymbol(metric: OiChartMetric): string {
+  const series = OI_COMPARE_SERIES.find((item) => item.metric === metric)
+  return series?.title ?? metric
 }
 
-/** Разбирает `OI:TICKER:metric`; иначе null. */
-export function parseOiChartSymbol(symbolName: string): ParsedOiChartSymbol | null {
+/** Разбирает title / metric-ключ в метрику; иначе null. */
+export function parseOiMetric(symbolName: string): OiChartMetric | null {
   const raw = symbolName.trim().replace(/^\[/, '').replace(/\]$/, '')
-  if (!raw.toUpperCase().startsWith('OI:')) {
+  if (!raw) {
     return null
   }
-  const body = raw.slice(OI_SYMBOL_PREFIX.length)
-  const sep = body.lastIndexOf(':')
-  if (sep <= 0) {
-    return null
+  const byTitle = TITLE_TO_METRIC.get(raw)
+  if (byTitle) {
+    return byTitle
   }
-  const ticker = body.slice(0, sep).trim()
-  const metric = body.slice(sep + 1).trim()
-  if (!ticker || !OI_METRICS.has(metric)) {
-    return null
+  // Legacy wire `OI:TICKER:metric` / `OI_metric`
+  if (raw.toUpperCase().startsWith('OI:')) {
+    const metric = raw.slice(raw.lastIndexOf(':') + 1).trim()
+    if (TITLE_TO_METRIC.has(metric) || isOiMetric(metric)) {
+      return metric as OiChartMetric
+    }
   }
-  return { ticker, metric: metric as OiChartMetric }
+  if (raw.toUpperCase().startsWith('OI_')) {
+    const metric = raw.slice(3).trim()
+    if (isOiMetric(metric)) {
+      return metric
+    }
+  }
+  if (isOiMetric(raw)) {
+    return raw
+  }
+  return null
 }
 
-/** Список символов для окна Compare у выбранного тикера. */
-export function oiCompareSymbolsForTicker(ticker: string): Array<{ symbol: string; title: string }> {
+function isOiMetric(value: string): value is OiChartMetric {
+  return (
+    value === 'fizLong' ||
+    value === 'fizShort' ||
+    value === 'yurLong' ||
+    value === 'yurShort'
+  )
+}
+
+/** Список символов для окна Compare (titles). */
+export function oiCompareSymbolsForTicker(
+  _ticker: string,
+): Array<{ symbol: string; title: string }> {
   return OI_COMPARE_SERIES.map((item) => ({
-    symbol: formatOiChartSymbol(ticker, item.metric),
+    symbol: item.title,
     title: item.title,
   }))
 }

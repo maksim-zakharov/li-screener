@@ -27,17 +27,32 @@ import {
 } from '@/api/oi-service'
 import { AlorDatafeed, mapResolutionToAlorTf } from '@/chart/alor-datafeed'
 import {
+  formatOiChartSymbol,
   OI_COMPARE_SERIES,
-  parseOiChartSymbol,
+  parseOiMetric,
   type OiChartMetric,
   type ParsedOiChartSymbol,
 } from '@/chart/oi-symbols'
+
+/** Сессия как у основного Alor-графика — иначе Overlay не стыкуется по времени. */
+const MOEX_SESSION = '0700-2350|1000-1900:17'
+const MOEX_TIMEZONE = 'Europe/Moscow'
 
 /** Интервал poll последнего OI (один на тикер на все Overlay). */
 const OI_POLL_INTERVAL_MS = 5_000
 
 /** Сколько дней OI догружать за один запрос истории влево. */
 const OI_HISTORY_CHUNK_DAYS = 30
+
+const SUPPORTED_RESOLUTIONS = [
+  '1',
+  '5',
+  '15',
+  '60',
+  '240',
+  'D',
+  'W',
+] as ResolutionString[]
 
 /** Кэш абсолютных точек OI по базовому тикеру. */
 interface OiHistoryCacheEntry {
@@ -66,16 +81,24 @@ interface OiTickerPoll {
 }
 
 /**
- * Datafeed: Alor + синтетические `OI:ticker:metric` для Compare/Overlay.
- * Δ ОИ отдаётся как OHLC (close = дельта), чтобы Overlay Column красился up/down как Volume.
+ * Datafeed: Alor + синтетические OI titles для Overlay.
+ * Δ ОИ → OHLC (close = дельта), Column как Volume.
  */
 export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   private readonly alor = new AlorDatafeed()
   private readonly oiCache = new Map<string, OiHistoryCacheEntry>()
-  /** listenerGuid → базовый тикер (для unsubscribe). */
   private readonly oiListenerTicker = new Map<string, string>()
-  /** Один poll на базовый тикер. */
   private readonly oiPollByTicker = new Map<string, OiTickerPoll>()
+  /** Базовый Alor-тикер текущей вкладки (SI-12.26 …). */
+  private baseTicker = 'SI-12.26'
+
+  /** Обновляет базовый тикер для всех OI Overlay. */
+  setBaseTicker(ticker: string): void {
+    const next = ticker.trim()
+    if (next) {
+      this.baseTicker = next
+    }
+  }
 
   onReady(callback: OnReadyCallback): void {
     this.alor.onReady((config: DatafeedConfiguration) => {
@@ -96,30 +119,30 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     onResult: SearchSymbolsCallback,
   ): void {
     const q = userInput.trim().toLowerCase()
-    if (symbolType === 'oi' || q.startsWith('oi') || q.includes('ои') || q.includes('oi')) {
-      const matches = OI_COMPARE_SERIES.filter(
-        (item) =>
-          !q ||
-          item.title.toLowerCase().includes(q) ||
-          item.metric.toLowerCase().includes(q) ||
-          'oi'.includes(q),
-      ).map((item) => ({
-        symbol: `OI:SI-12.26:${item.metric}`,
-        full_name: `OI:SI-12.26:${item.metric}`,
-        description: item.title,
-        exchange: 'OI',
-        ticker: `OI:SI-12.26:${item.metric}`,
-        type: 'oi',
-      }))
-      onResult(matches)
+    if (symbolType === 'oi' || q.includes('ои') || q.includes('oi')) {
+      onResult(
+        OI_COMPARE_SERIES.filter(
+          (item) =>
+            !q ||
+            item.title.toLowerCase().includes(q) ||
+            item.metric.toLowerCase().includes(q),
+        ).map((item) => ({
+          symbol: item.title,
+          full_name: item.title,
+          description: item.title,
+          exchange: 'OI',
+          ticker: item.title,
+          type: 'oi',
+        })),
+      )
       return
     }
     this.alor.searchSymbols(userInput, exchange, symbolType, onResult)
   }
 
   resolveSymbol(symbolName: string, onResolve: ResolveCallback, onError: DatafeedErrorCallback): void {
-    const oi = parseOiChartSymbol(symbolName)
-    if (!oi) {
+    const metric = parseOiMetric(symbolName)
+    if (!metric) {
       this.alor.resolveSymbol(symbolName, onResolve, onError)
       return
     }
@@ -127,18 +150,15 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       onError('Добавьте AlgoPack API key в Настройках')
       return
     }
-    const series = OI_COMPARE_SERIES.find((item) => item.metric === oi.metric)
-    const title = series?.title ?? oi.metric
-    const wire = symbolName.trim()
+    const title = formatOiChartSymbol(metric)
+    // name === ticker: иначе TV делает второй resolve по name и ломает Overlay.
     const info: LibrarySymbolInfo = {
-      /** Wire-id для getBars / subscribe (не показывать в легенде). */
-      ticker: wire,
-      /** Лейбл слева как раньше: «ОИ Δ Физ Long». */
+      ticker: title,
       name: title,
       description: title,
       type: 'oi',
-      session: '24x7',
-      timezone: 'Europe/Moscow',
+      session: MOEX_SESSION,
+      timezone: MOEX_TIMEZONE,
       exchange: 'OI',
       listed_exchange: 'OI',
       format: 'price',
@@ -147,18 +167,12 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       has_intraday: true,
       has_daily: true,
       has_weekly_and_monthly: true,
-      supported_resolutions: [
-        '1',
-        '5',
-        '15',
-        '60',
-        '240',
-        'D',
-        'W',
-      ] as ResolutionString[],
+      intraday_multipliers: ['1', '5', '15', '60', '240'],
+      supported_resolutions: SUPPORTED_RESOLUTIONS,
       volume_precision: 0,
       data_status: 'streaming',
       visible_plots_set: 'ohlc',
+      has_empty_bars: false,
     }
     setTimeout(() => onResolve(info), 0)
   }
@@ -238,7 +252,7 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     const oiSymbols: string[] = []
     const rest: string[] = []
     for (const symbol of symbols) {
-      if (parseOiChartSymbol(symbol)) {
+      if (parseOiMetric(symbol)) {
         oiSymbols.push(symbol)
       } else {
         rest.push(symbol)
@@ -247,14 +261,14 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
 
     const emitOi = (): QuoteData[] =>
       oiSymbols.map((n) => {
-        const parsed = parseOiChartSymbol(n)!
-        const series = OI_COMPARE_SERIES.find((item) => item.metric === parsed.metric)
+        const metric = parseOiMetric(n)
+        const title = metric ? formatOiChartSymbol(metric) : n
         return {
           n,
           s: 'ok' as const,
           v: {
-            short_name: series?.title ?? parsed.metric,
-            description: series?.title ?? parsed.metric,
+            short_name: title,
+            description: title,
             original_name: n,
             exchange: 'OI',
           },
@@ -281,8 +295,8 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     onRealtimeCallback: QuotesCallback,
     listenerGUID: string,
   ): void {
-    const rest = symbols.filter((s) => !parseOiChartSymbol(s))
-    const restFast = fastSymbols.filter((s) => !parseOiChartSymbol(s))
+    const rest = symbols.filter((s) => !parseOiMetric(s))
+    const restFast = fastSymbols.filter((s) => !parseOiMetric(s))
     if (rest.length === 0 && restFast.length === 0) {
       return
     }
@@ -293,13 +307,13 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     this.alor.unsubscribeQuotes(listenerGUID)
   }
 
-  /** ticker из wire-id; name в легенде — человекочитаемый. */
   private resolveOiFromSymbolInfo(symbolInfo: LibrarySymbolInfo): ParsedOiChartSymbol | null {
-    return (
-      parseOiChartSymbol(symbolInfo.ticker || '') ||
-      parseOiChartSymbol(symbolInfo.name || '') ||
-      null
-    )
+    const metric =
+      parseOiMetric(symbolInfo.ticker || '') || parseOiMetric(symbolInfo.name || '')
+    if (!metric) {
+      return null
+    }
+    return { ticker: this.baseTicker, metric }
   }
 
   private async pollOiTicker(ticker: string): Promise<void> {
@@ -353,19 +367,40 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         }
       }
 
-      const bars = this.buildOiDeltaBars(points, oi.metric, resolution).filter((bar) => {
+      const allBars = this.buildOiDeltaBars(points, oi.metric, resolution)
+      // TV: важнее countBack, чем точное попадание в [from, to).
+      let bars = allBars.filter((bar) => {
         const t = Math.floor(bar.time / 1000)
-        if (t < periodParams.from) {
-          return false
-        }
-        if (periodParams.to > 0 && t > periodParams.to) {
+        if (periodParams.to > 0 && t >= periodParams.to) {
           return false
         }
         return true
       })
 
+      if (periodParams.countBack > 0 && bars.length > periodParams.countBack) {
+        // Оставляем правый хвост до `to`, длиной countBack.
+        const right = bars.filter((bar) => {
+          if (!(periodParams.to > 0)) {
+            return true
+          }
+          return Math.floor(bar.time / 1000) < periodParams.to
+        })
+        bars = right.slice(Math.max(0, right.length - periodParams.countBack))
+      } else if (fromSec > 0) {
+        const inRange = bars.filter((bar) => Math.floor(bar.time / 1000) >= fromSec)
+        // Если в [from,to) мало — всё равно отдаём хвост countBack из allBars.
+        if (inRange.length >= Math.min(2, periodParams.countBack || 2)) {
+          bars = inRange
+        } else if (periodParams.countBack > 0) {
+          bars = allBars
+            .filter((bar) => !(periodParams.to > 0) || Math.floor(bar.time / 1000) < periodParams.to)
+            .slice(Math.max(0, allBars.length - periodParams.countBack))
+        }
+      }
+
       if (bars.length === 0) {
-        const noMore = points[0] == null || Math.floor(points[0]?.time ?? 0) >= fromSec
+        const oldest = points[0]?.time
+        const noMore = oldest == null || oldest >= fromSec
         onResult([], { noData: noMore })
         return
       }
@@ -410,9 +445,9 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const prev = pickOiMetric(aggregated[i - 1]!, metric)
       const curr = pickOiMetric(aggregated[i]!, metric)
       const delta = curr - prev
-      const timeMs = aggregated[i]!.time * 1000
+      // open=0, close=Δ → Column up/down по знаку (как LWC Histogram).
       out.push({
-        time: timeMs,
+        time: aggregated[i]!.time * 1000,
         open: 0,
         high: Math.max(0, delta),
         low: Math.min(0, delta),
