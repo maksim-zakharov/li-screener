@@ -22,6 +22,7 @@ import {
   OI_VOLUME_DOWN_COLOR,
   OI_VOLUME_UP_COLOR,
   oiCompareSymbolsForTicker,
+  parseOiMetric,
 } from '@/chart/oi-symbols'
 import { CHARTING_LIBRARY_PATH } from '@/lib/charting-library-path'
 
@@ -139,6 +140,107 @@ async function restoreOiChartDrawings(
   }
 }
 
+type OiChartApi = NonNullable<ReturnType<IChartingLibraryWidget['activeChart']>>
+
+/** Собирает id всех OI Overlay на графике. */
+function collectOiStudyIds(chartApi: OiChartApi, extra: readonly EntityId[] = []): EntityId[] {
+  const ids = new Set<EntityId>(extra)
+  try {
+    for (const info of chartApi.getAllStudies()) {
+      if (parseOiMetric(info.name)) {
+        ids.add(info.id)
+        continue
+      }
+      const studyName = info.name.trim().toLowerCase()
+      if (studyName !== 'overlay' && studyName !== 'compare') {
+        continue
+      }
+      try {
+        const inputs = chartApi.getStudyById(info.id).getInputValues()
+        const symbolValue = inputs.find((item) => item.id === 'symbol')?.value
+        if (parseOiMetric(String(symbolValue ?? ''))) {
+          ids.add(info.id)
+        }
+      } catch {
+        // не трогаем чужой Overlay
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return [...ids]
+}
+
+/**
+ * Схлопывает панели без основной серии — иначе после removeEntity
+ * новый Overlay садится в пустую панель, unmergeDown не работает, «Физ Long» пропадает.
+ */
+function collapseNonMainPanes(chartApi: OiChartApi): void {
+  try {
+    const panes = chartApi.getPanes()
+    for (let i = panes.length - 1; i >= 0; i -= 1) {
+      const pane = panes[i]
+      if (!pane || pane.hasMainSeries()) {
+        continue
+      }
+      try {
+        pane.collapse()
+      } catch {
+        // ignore
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Снимает все OI Overlay: по сохранённым id и sweep getAllStudies
+ * (иначе при смене тикера старые панели остаются).
+ */
+function removeOiCompareStudies(
+  chartApi: ReturnType<IChartingLibraryWidget['activeChart']>,
+  studyIdsRef: { current: EntityId[] },
+): void {
+  if (!chartApi) {
+    studyIdsRef.current = []
+    return
+  }
+  for (const id of collectOiStudyIds(chartApi, studyIdsRef.current)) {
+    try {
+      chartApi.removeEntity(id)
+    } catch {
+      // уже снято
+    }
+  }
+  studyIdsRef.current = []
+  collapseNonMainPanes(chartApi)
+}
+
+/**
+ * Overlay — price study: сначала на main с ценой, потом unmergeDown на свою панель.
+ */
+function moveOverlayToOwnPane(chartApi: OiChartApi, id: EntityId): void {
+  try {
+    const study = chartApi.getStudyById(id)
+    // Если TV положил Overlay в пустую панель — подтянуть к main, иначе unmergeDown no-op.
+    for (let step = 0; step < 8; step += 1) {
+      const pane = chartApi.getPanes()[study.paneIndex()]
+      if (!pane || pane.hasMainSeries()) {
+        break
+      }
+      try {
+        study.mergeUp()
+      } catch {
+        break
+      }
+    }
+    study.unmergeDown()
+  } catch {
+    // остаётся на текущей панели
+  }
+}
+
 /**
  * Ставит основной тикер (если сменился) и один раз вешает Overlay Δ ОИ.
  */
@@ -171,9 +273,9 @@ async function applyOiSymbolAndStudies(
       const symbolChanged = current !== want
 
       if (symbolChanged) {
-        // Смена тикера сбрасывает Overlay — помечаем, что studies надо заново.
+        // Сначала снять панели — иначе id теряются, а Overlay остаются.
+        removeOiCompareStudies(chartApi, studyIdsRef)
         syncedTickerRef.current = ''
-        studyIdsRef.current = []
         const ok = await Promise.resolve(chartApi.setSymbol(next))
         if (gen !== genRef.current) {
           return
@@ -186,7 +288,11 @@ async function applyOiSymbolAndStudies(
         await restoreOiChartDrawings(chartWidget, next)
       }
 
-      if (normalizeChartSymbol(syncedTickerRef.current) === want && studyIdsRef.current.length > 0) {
+      if (
+        normalizeChartSymbol(syncedTickerRef.current) === want &&
+        studyIdsRef.current.length === OI_COMPARE_SERIES.length &&
+        collectOiStudyIds(chartApi).length === OI_COMPARE_SERIES.length
+      ) {
         return
       }
 
@@ -219,24 +325,24 @@ async function syncOiCompareStudies(
     return
   }
 
-  for (const id of studyIdsRef.current) {
-    try {
-      chartApi.removeEntity(id)
-    } catch {
-      // уже снято
-    }
-  }
-  studyIdsRef.current = []
+  removeOiCompareStudies(chartApi, studyIdsRef)
   syncedTickerRef.current = ''
+  const gen = genRef.current
+  // Дать TV убрать пустые панели после removeEntity.
+  await new Promise((resolve) => window.setTimeout(resolve, 40))
+  if (gen !== genRef.current) {
+    return
+  }
+  collapseNonMainPanes(chartApi)
 
   if (!getOiServiceToken()) {
     return
   }
 
   const created: EntityId[] = []
-  const gen = genRef.current
   for (const series of OI_COMPARE_SERIES) {
     if (gen !== genRef.current) {
+      removeOiCompareStudies(chartApi, { current: created })
       return
     }
     const oiSymbol = formatOiChartSymbol(series.metric)
@@ -265,29 +371,37 @@ async function syncOiCompareStudies(
       )
       if (gen !== genRef.current) {
         if (id) {
-          try {
-            chartApi.removeEntity(id)
-          } catch {
-            // ignore
-          }
+          created.push(id)
         }
+        removeOiCompareStudies(chartApi, { current: created })
         return
       }
       if (id) {
-        try {
-          chartApi.getStudyById(id).unmergeDown()
-        } catch {
-          // остаётся на основной панели / new-right
-        }
+        // Сначала все на main — иначе следующий createStudy ловит пустую панель.
         created.push(id)
       }
     } catch (err) {
       console.warn(`OiChart Overlay ${series.metric}:`, err)
     }
   }
+
+  if (gen !== genRef.current) {
+    removeOiCompareStudies(chartApi, { current: created })
+    return
+  }
+
+  // Отделяем сверху вниз: первый (Физ Long) — ближайшая панель под свечами.
+  for (const id of created) {
+    moveOverlayToOwnPane(chartApi, id)
+  }
+
   studyIdsRef.current = created
-  if (created.length > 0 && gen === genRef.current) {
+  if (created.length === OI_COMPARE_SERIES.length && gen === genRef.current) {
     syncedTickerRef.current = ticker.trim()
+  } else if (created.length > 0 && gen === genRef.current) {
+    // Частичный набор — не помечаем synced, чтобы следующий apply добил.
+    studyIdsRef.current = created
+    syncedTickerRef.current = ''
   }
 }
 
