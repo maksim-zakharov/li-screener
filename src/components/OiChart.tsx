@@ -390,9 +390,13 @@ async function syncOiCompareStudies(
     return
   }
 
-  // Отделяем сверху вниз: первый (Физ Long) — ближайшая панель под свечами.
-  for (const id of created) {
-    moveOverlayToOwnPane(chartApi, id)
+  // unmergeDown вставляет панель сразу под main → отделяем с конца,
+  // чтобы сверху вниз: Физ Long → Физ Short → Юр Long → Юр Short.
+  for (let i = created.length - 1; i >= 0; i -= 1) {
+    const id = created[i]
+    if (id) {
+      moveOverlayToOwnPane(chartApi, id)
+    }
   }
 
   studyIdsRef.current = created
