@@ -86,30 +86,6 @@ function lineToolsKey(
   return `${prefix}${layout}:${chartId}${sym ? `:${sym}` : ''}`
 }
 
-function serializeLineTools(state: LineToolsAndGroupsState): PersistedLineTools {
-  const sources: [string, unknown][] = []
-  const groups: [string, unknown][] = []
-  if (state.sources) {
-    for (const [id, value] of state.sources.entries()) {
-      if (value != null) {
-        sources.push([String(id), value])
-      }
-    }
-  }
-  if (state.groups) {
-    for (const [id, value] of state.groups.entries()) {
-      if (value != null) {
-        groups.push([String(id), value])
-      }
-    }
-  }
-  return {
-    symbol: state.symbol,
-    sources,
-    groups,
-  }
-}
-
 /** Мержит инкремент TV (null = удалить) в уже сохранённый снимок. */
 function mergePersistedLineTools(
   prev: PersistedLineTools | null,
