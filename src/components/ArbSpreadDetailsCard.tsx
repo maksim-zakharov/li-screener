@@ -13,6 +13,11 @@ import {
   calcSpreadMovePnlRub,
   calcSpreadPointValueRub,
 } from '@/arbitrages/moex-iss-margin'
+import {
+  calcFuturesDailyRepoRub,
+  calcFuturesRepoBaseRub,
+  MOEX_FUTURES_REPO_ANNUAL_RATE,
+} from '@/arbitrages/moex-futures-repo'
 import { useCexLegMeta } from '@/arbitrages/useCexLegMeta'
 import { useLegFunding } from '@/arbitrages/useLegFunding'
 import { useLegMargins } from '@/arbitrages/useLegMargins'
@@ -30,6 +35,9 @@ import {
 
 /** Смещение стоп/тейк по умолчанию, % от текущего спреда. */
 const DEFAULT_STOP_TAKE_PCT = 0.1
+
+/** localStorage: депозит для расчёта РЕПО фьючерсов. */
+const DEPOSIT_STORAGE_KEY = 'li-screener.arb-deposit'
 
 interface ArbSpreadDetailsCardProps {
   /** Выбранная пара */
@@ -57,6 +65,7 @@ export function ArbSpreadDetailsCard({
   const [baseLots, setBaseLots] = useState(effectivePair.defaultBaseLots)
   const [takeInput, setTakeInput] = useState('')
   const [stopInput, setStopInput] = useState('')
+  const [depositInput, setDepositInput] = useState(loadDepositInput)
   const seededPairId = useRef<string | null>(null)
   const { marginByCode, volumeByCode, loading, error } = useLegMargins(codes)
   const {
@@ -109,6 +118,17 @@ export function ArbSpreadDetailsCard({
   const hasAnyMargin = marginRows.length > 0
   const waitingMargins =
     loading && rows.some((row) => row.go == null) && !hasAnyMargin
+
+  /** Депозит и суточное РЕПО площадки «Фьючерсы»: (Σ КЛ×ГО − Д) × 0,15 / 365. */
+  const depositRub = parseDeposit(depositInput)
+  const repoBaseRub =
+    hasAnyMargin && !waitingMargins
+      ? calcFuturesRepoBaseRub(totalMargin, depositRub ?? 0)
+      : null
+  const dailyRepoRub =
+    repoBaseRub != null
+      ? calcFuturesDailyRepoRub(totalMargin, depositRub ?? 0)
+      : null
 
   /** Референс для пункта спреда — последняя нога (метал / валюта). */
   const refIdx = codes.length > 0 ? codes.length - 1 : -1
@@ -256,6 +276,48 @@ export function ArbSpreadDetailsCard({
         </TableFooter>
       </Table>
 
+      {hasAnyMargin ? (
+        <div className="mt-3 space-y-1.5">
+          <div className="text-[11px] font-medium text-foreground">
+            РЕПО · фьючерсы
+            <span className="ml-1 font-normal text-muted-foreground">
+              ((Σ КЛ×ГО − Д) × {Math.round(MOEX_FUTURES_REPO_ANNUAL_RATE * 100)}% / 365)
+            </span>
+          </div>
+          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+            <span className="shrink-0">Депозит</span>
+            <Input
+              type="number"
+              min={0}
+              step={1}
+              value={depositInput}
+              onChange={(e) => {
+                const next = e.target.value
+                setDepositInput(next)
+                persistDepositInput(next)
+              }}
+              placeholder="0"
+              className="h-8 w-36 text-right tabular-nums"
+            />
+            <span className="text-[11px]">₽</span>
+          </label>
+          <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-[rgb(156,165,178)]">
+            <span>
+              База (ГО − Д):{' '}
+              <span className="tabular-nums text-foreground">
+                {waitingMargins ? '…' : formatRub(repoBaseRub)}
+              </span>
+            </span>
+            <span>
+              РЕПО / сутки:{' '}
+              <span className="tabular-nums font-medium text-foreground">
+                {waitingMargins ? '…' : formatRepoRub(dailyRepoRub)}
+              </span>
+            </span>
+          </div>
+        </div>
+      ) : null}
+
       {hasRubf ? (
         <div className="mt-3 space-y-1.5">
           <div className="text-[11px] font-medium text-foreground">
@@ -394,6 +456,52 @@ function formatRub(value: number | null): string {
   return `${value.toLocaleString('ru-RU', {
     maximumFractionDigits: 0,
   })} ₽`
+}
+
+/** РЕПО с копейками (как в брокерском примере). */
+function formatRepoRub(value: number | null): string {
+  if (value == null || !Number.isFinite(value)) {
+    return '—'
+  }
+  return `${value.toLocaleString('ru-RU', {
+    maximumFractionDigits: 2,
+    minimumFractionDigits: 2,
+  })} ₽`
+}
+
+/** Читает сохранённый депозит. */
+function loadDepositInput(): string {
+  try {
+    const raw = localStorage.getItem(DEPOSIT_STORAGE_KEY)
+    if (raw == null || raw.trim() === '') {
+      return ''
+    }
+    return raw
+  } catch {
+    return ''
+  }
+}
+
+/** Сохраняет депозит в localStorage. */
+function persistDepositInput(raw: string): void {
+  try {
+    if (raw.trim() === '') {
+      localStorage.removeItem(DEPOSIT_STORAGE_KEY)
+      return
+    }
+    localStorage.setItem(DEPOSIT_STORAGE_KEY, raw)
+  } catch {
+    // ignore quota / private mode
+  }
+}
+
+/** Парсит депозит из инпута. */
+function parseDeposit(raw: string): number | null {
+  const n = Number(raw.replace(/\s/g, '').replace(',', '.'))
+  if (!Number.isFinite(n) || n < 0) {
+    return null
+  }
+  return n
 }
 
 function formatSignedRub(value: number | null): string {
