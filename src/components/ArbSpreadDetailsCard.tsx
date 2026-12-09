@@ -16,7 +16,9 @@ import {
 import {
   calcFuturesDailyRepoRub,
   calcFuturesRepoBaseRub,
+  isFuturesRepoApplicable,
   MOEX_FUTURES_REPO_ANNUAL_RATE,
+  MOEX_FUTURES_REPO_MIN_MARGIN_MULTIPLE,
 } from '@/arbitrages/moex-futures-repo'
 import { useCexLegMeta } from '@/arbitrages/useCexLegMeta'
 import { useLegFunding } from '@/arbitrages/useLegFunding'
@@ -119,12 +121,15 @@ export function ArbSpreadDetailsCard({
   const waitingMargins =
     loading && rows.some((row) => row.go == null) && !hasAnyMargin
 
-  /** Депозит и суточное РЕПО площадки «Фьючерсы»: (Σ КЛ×ГО − Д) × 0,15 / 365. */
+  /** Депозит и суточное РЕПО площадки «Фьючерсы»: (Σ КЛ×ГО − Д) × 0,15 / 365, если ГО ≥ 5×Д. */
   const depositRub = parseDeposit(depositInput)
-  const repoBaseRub =
-    hasAnyMargin && !waitingMargins
-      ? calcFuturesRepoBaseRub(totalMargin, depositRub ?? 0)
-      : null
+  const repoReady = hasAnyMargin && !waitingMargins
+  const repoCharged = repoReady
+    ? isFuturesRepoApplicable(totalMargin, depositRub ?? 0)
+    : false
+  const repoBaseRub = repoReady
+    ? calcFuturesRepoBaseRub(totalMargin, depositRub ?? 0)
+    : null
   const dailyRepoRub =
     repoBaseRub != null
       ? calcFuturesDailyRepoRub(totalMargin, depositRub ?? 0)
@@ -281,7 +286,8 @@ export function ArbSpreadDetailsCard({
           <div className="text-[11px] font-medium text-foreground">
             РЕПО · фьючерсы
             <span className="ml-1 font-normal text-muted-foreground">
-              ((Σ КЛ×ГО − Д) × {Math.round(MOEX_FUTURES_REPO_ANNUAL_RATE * 100)}% / 365)
+              ((Σ КЛ×ГО − Д) × {Math.round(MOEX_FUTURES_REPO_ANNUAL_RATE * 100)}% / 365 ·
+              порог x{MOEX_FUTURES_REPO_MIN_MARGIN_MULTIPLE} Д)
             </span>
           </div>
           <label className="flex items-center gap-2 text-xs text-muted-foreground">
@@ -315,6 +321,11 @@ export function ArbSpreadDetailsCard({
               </span>
             </span>
           </div>
+          {repoReady && !repoCharged && (depositRub ?? 0) > 0 ? (
+            <div className="text-[10px] text-muted-foreground">
+              ГО &lt; x{MOEX_FUTURES_REPO_MIN_MARGIN_MULTIPLE} депозита — РЕПО не начисляется
+            </div>
+          ) : null}
         </div>
       ) : null}
 
