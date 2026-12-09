@@ -3,7 +3,17 @@ import { OiChart } from '@/components/OiChart'
 import { Tabs } from '@/components/ui/tabs'
 import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
 
-const OI_TABS = ['SI-12.26', 'CNY-12.26', 'CNYRUBF', 'USDRUBF', 'EU-12.26', 'EURRUBF'] as const
+const OI_TABS = [
+  'SI-12.26',
+  'SI-3.27',
+  'CNY-12.26',
+  'CNY-3.27',
+  'EU-12.26',
+  'EU-3.27',
+  'CNYRUBF',
+  'USDRUBF',
+  'EURRUBF',
+] as const
 type OiTabTicker = (typeof OI_TABS)[number]
 
 /**
