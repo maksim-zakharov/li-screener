@@ -1250,6 +1250,7 @@ export function drawClusterColumns(
 
   /**
    * Лучший айс-маркер для цены колонки с учётом окна from/to.
+   * Эпизоды с from/to важнее sticky без окна (иначе заливка тянется после проедания).
    */
   const resolveIceMetaForColumn = (
     price: number,
@@ -1257,14 +1258,19 @@ export function drawClusterColumns(
   ): IcebergCellMeta | null => {
     let best: IcebergCellMeta | null = null;
     let bestVol = -1;
+    let bestTimed = false;
     for (const mark of icebergMarksEffective) {
       if (Math.abs(mark.price - price) > priceEps) continue;
       if (!clusterChartColumnOverlapsIceEpisode(bucketStartMs, bucketMs, mark)) continue;
       const volume = mark.volume != null && mark.volume > 0 ? mark.volume : 0;
       const sweep = mark.sweepVolume != null && mark.sweepVolume > 0 ? mark.sweepVolume : 0;
       const score = volume > 0 ? volume : sweep;
-      if (score < bestVol) continue;
+      const timed =
+        mark.fromMs != null && mark.fromMs > 0 && mark.toMs != null && mark.toMs > 0;
+      if (bestTimed && !timed) continue;
+      if (timed === bestTimed && score < bestVol) continue;
       bestVol = score;
+      bestTimed = timed;
       const fromKey = mark.fromMs != null && mark.fromMs > 0 ? String(mark.fromMs) : 'all';
       const toKey = mark.toMs != null && mark.toMs > 0 ? String(mark.toMs) : 'all';
       const episodeKey = `${price.toFixed(10)}|${mark.side ?? ''}|${fromKey}|${toKey}`;

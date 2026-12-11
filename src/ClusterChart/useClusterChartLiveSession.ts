@@ -104,7 +104,7 @@ import {
   collectClusterChartTapeIcebergLevels,
   filterClusterChartIcebergLevels,
   mapClusterChartIcebergLevelsToMarks,
-  useClusterChartIcebergPrices,
+  useClusterChartIcebergLevels,
 } from './use-cluster-chart-icebergs';
 import { useClusterChartTwapAndPosition } from './use-cluster-chart-twap-position';
 
@@ -339,12 +339,18 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   const [twapLanes, setTwapLanes] = useState(readClusterChartTwapLanes);
   const [volumePanelH, setVolumePanelH] = useState(readClusterChartVolumeH);
   const [oiPanelH, setOiPanelH] = useState(readClusterChartOiH);
-  /** Book-ice (не tape): sticky-цены без окна — только для SI и т.п. */
-  const bookIcebergPrices = useClusterChartIcebergPrices({
+  /** Book-ice (не tape): sticky уровни с side/volume — SI и т.п. (иначе клик без тултипа). */
+  const bookIcebergLevelsRaw = useClusterChartIcebergLevels({
     symbol,
     enabled: icesEnabled && !usesMoexTapeIceDetection(symbol),
-    minVolume: iceMinVolumeFilter,
   })
+  const bookIcebergLevels = useMemo(
+    () =>
+      icesEnabled && !usesMoexTapeIceDetection(symbol)
+        ? filterClusterChartIcebergLevels(bookIcebergLevelsRaw, iceMinVolumeFilter)
+        : [],
+    [icesEnabled, symbol, bookIcebergLevelsRaw, iceMinVolumeFilter],
+  )
 
   /** Tape-ice по сделкам дня: эпизоды с from/to (после проедания заливка не тянется). */
   const tapeIcebergLevels = useMemo(() => {
@@ -697,19 +703,17 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   const icebergMarks = useMemo(
     () =>
       mapClusterChartIcebergLevelsToMarks([
+        ...bookIcebergLevels,
         ...tapeIcebergLevels,
         ...marketIcebergLevels,
       ]),
-    [tapeIcebergLevels, marketIcebergLevels],
+    [bookIcebergLevels, tapeIcebergLevels, marketIcebergLevels],
   );
 
-  const icebergPrices = useMemo(() => {
-    const prices = [...bookIcebergPrices];
-    for (const mark of icebergMarks) {
-      if (mark.price > 0) prices.push(mark.price);
-    }
-    return prices;
-  }, [bookIcebergPrices, icebergMarks]);
+  const icebergPrices = useMemo(
+    () => icebergMarks.map((mark) => mark.price),
+    [icebergMarks],
+  );
 
   const sizeAndIceMarkers = useMemo(
     () => mergeClusterChartTradeAndIceMarkers(largeTradeMarkers, marketIceMarkers),
