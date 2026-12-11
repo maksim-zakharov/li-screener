@@ -242,7 +242,7 @@ function moveOverlayToOwnPane(chartApi: OiChartApi, id: EntityId): void {
 }
 
 /**
- * Ставит основной тикер (если сменился) и один раз вешает Overlay Δ ОИ.
+ * Ставит основной тикер (если сменился) и один раз вешает Overlay ОИ.
  */
 async function applyOiSymbolAndStudies(
   chartWidget: IChartingLibraryWidget,
@@ -311,7 +311,7 @@ async function applyOiSymbolAndStudies(
 }
 
 /**
- * Снимает прошлые OI Overlay и вешает 4 серии Δ ОИ на отдельные панели.
+ * Снимает прошлые OI Overlay и вешает серии ОИ на отдельные панели.
  */
 async function syncOiCompareStudies(
   chartWidget: IChartingLibraryWidget,
@@ -391,7 +391,7 @@ async function syncOiCompareStudies(
   }
 
   // unmergeDown вставляет панель сразу под main → отделяем с конца,
-  // чтобы сверху вниз: Физ Long → Физ Short → Юр Long → Юр Short.
+  // чтобы сверху вниз: Нараст физ → Δ физ/юр.
   for (let i = created.length - 1; i >= 0; i -= 1) {
     const id = created[i]
     if (id) {
@@ -410,7 +410,7 @@ async function syncOiCompareStudies(
 }
 
 /**
- * TradingView-график страницы ОИ: свечи Alor + Overlay Column по Δ ОИ.
+ * TradingView-график страницы ОИ: свечи Alor + Overlay Column (Δ и нарастание).
  * Виджет создаётся один раз; смена тикера — setSymbol без remount.
  */
 export function OiChart({
@@ -509,7 +509,7 @@ export function OiChart({
       auto_save_delay: 1,
       client_id: 'li-screener-oi',
       user_id: 'local',
-      /** Не грузим полный layout — иначе снесёт Overlay Δ ОИ; рисунки — отдельно. */
+      /** Не грузим полный layout — иначе снесёт Overlay ОИ; рисунки — отдельно. */
       load_last_chart: false,
       save_load_adapter: createLocalChartSaveLoadAdapter('oi'),
       compare_symbols: oiCompareSymbolsForTicker(currentSymbol.trim()),
@@ -666,7 +666,7 @@ export function OiChart({
       ) : null}
       {!tokenMissing && oiTokenMissing ? (
         <div className="absolute inset-x-0 top-0 z-10 bg-amber-500/15 px-3 py-2 text-sm text-amber-200">
-          Нет AlgoPack API key — свечи будут без панелей Δ ОИ. Добавьте ключ в Настройках.
+          Нет AlgoPack API key — свечи будут без панелей ОИ. Добавьте ключ в Настройках.
         </div>
       ) : null}
       {error ? (

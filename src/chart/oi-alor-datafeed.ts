@@ -30,6 +30,8 @@ import {
   formatOiChartSymbol,
   OI_COMPARE_SERIES,
   parseOiMetric,
+  resolveOiAbsoluteMetric,
+  resolveOiMetricMode,
   type OiChartMetric,
   type ParsedOiChartSymbol,
 } from '@/chart/oi-symbols'
@@ -80,9 +82,12 @@ interface OiTickerPoll {
   listeners: Map<string, OiBarListener>
 }
 
+/** Секунд от полуночи МСК: старт нарастания ОИ (10:00). */
+const OI_CUM_SESSION_START_MSK_SEC = 10 * 3600
+
 /**
  * Datafeed: Alor + синтетические OI titles для Overlay.
- * Δ ОИ → OHLC (close = дельта), Column как Volume.
+ * Δ ОИ / нарастание с 10:00 МСК → OHLC Column.
  */
 export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   private readonly alor = new AlorDatafeed()
@@ -327,7 +332,7 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const merged = mergeOiHistoryPoints(entry?.points ?? [], latest)
       this.oiCache.set(ticker, { points: merged, loading: null })
       for (const listener of poll.listeners.values()) {
-        const bars = this.buildOiDeltaBars(merged, listener.metric, listener.resolution)
+        const bars = this.buildOiBars(merged, listener.metric, listener.resolution)
         const last = bars[bars.length - 1]
         if (last) {
           listener.onTick(last)
@@ -367,7 +372,7 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         }
       }
 
-      const allBars = this.buildOiDeltaBars(points, oi.metric, resolution)
+      const allBars = this.buildOiBars(points, oi.metric, resolution)
       // TV: важнее countBack, чем точное попадание в [from, to).
       let bars = allBars.filter((bar) => {
         const t = Math.floor(bar.time / 1000)
@@ -433,6 +438,18 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     return loading
   }
 
+  private buildOiBars(
+    points: readonly OiHistoryPoint[],
+    metric: OiChartMetric,
+    resolution: ResolutionString,
+  ): Bar[] {
+    const mode = resolveOiMetricMode(metric)
+    if (mode === 'cumFromMsk10') {
+      return this.buildOiCumFromMsk10Bars(points, metric, resolution)
+    }
+    return this.buildOiDeltaBars(points, metric, resolution)
+  }
+
   private buildOiDeltaBars(
     points: readonly OiHistoryPoint[],
     metric: OiChartMetric,
@@ -440,10 +457,11 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   ): Bar[] {
     const alorTf = mapResolutionToAlorTf(resolution)
     const aggregated = aggregateOiHistoryForChartTf(points, alorTf)
+    const absMetric = resolveOiAbsoluteMetric(metric)
     const out: Bar[] = []
     for (let i = 1; i < aggregated.length; i += 1) {
-      const prev = pickOiMetric(aggregated[i - 1]!, metric)
-      const curr = pickOiMetric(aggregated[i]!, metric)
+      const prev = pickOiAbsoluteMetric(aggregated[i - 1]!, absMetric)
+      const curr = pickOiAbsoluteMetric(aggregated[i]!, absMetric)
       const delta = curr - prev
       // open=0, close=Δ → Column up/down по знаку (как LWC Histogram).
       out.push({
@@ -456,9 +474,103 @@ export class OiAlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     }
     return out
   }
+
+  /**
+   * Нарастание ОИ с 10:00 МСК: OI(t) − OI(10:00) по физ. лонгу/шорту.
+   * Падает при уменьшении ОИ; сброс на каждом новом дне МСК; до 10:00 баров нет.
+   */
+  private buildOiCumFromMsk10Bars(
+    points: readonly OiHistoryPoint[],
+    metric: OiChartMetric,
+    resolution: ResolutionString,
+  ): Bar[] {
+    const absMetric = resolveOiAbsoluteMetric(metric)
+    const cumPoints = buildOiCumFromMsk10Points(points, absMetric)
+    const alorTf = mapResolutionToAlorTf(resolution)
+    const aggregated = aggregateOiHistoryForChartTf(cumPoints, alorTf)
+    const out: Bar[] = []
+    for (const point of aggregated) {
+      const value = pickOiAbsoluteMetric(point, absMetric)
+      out.push({
+        time: point.time * 1000,
+        open: 0,
+        high: Math.max(0, value),
+        low: Math.min(0, value),
+        close: value,
+      })
+    }
+    return out
+  }
 }
 
-function pickOiMetric(point: OiHistoryPoint, metric: OiChartMetric): number {
+/**
+ * Точки нарастания с 10:00 МСК: value = absolute(t) − absolute(база дня).
+ * В остальных полях — 0 (агрегатор берёт только нужную метрику).
+ */
+export function buildOiCumFromMsk10Points(
+  points: readonly OiHistoryPoint[],
+  absMetric: 'fizLong' | 'fizShort' | 'yurLong' | 'yurShort',
+): OiHistoryPoint[] {
+  const out: OiHistoryPoint[] = []
+  let dayKey: number | null = null
+  let baseline: number | null = null
+
+  for (const point of points) {
+    const dayStart = mskDayStartUnix(point.time)
+    const tod = mskSecondsFromMidnight(point.time)
+    if (dayKey !== dayStart) {
+      dayKey = dayStart
+      baseline = null
+    }
+    if (tod < OI_CUM_SESSION_START_MSK_SEC) {
+      continue
+    }
+    const absolute = pickOiAbsoluteMetric(point, absMetric)
+    if (baseline == null) {
+      baseline = absolute
+      out.push(makeOiCumPoint(point.time, absMetric, 0))
+      continue
+    }
+    out.push(makeOiCumPoint(point.time, absMetric, absolute - baseline))
+  }
+  return out
+}
+
+/** Точка только с заполненным полем метрики (остальное 0). */
+function makeOiCumPoint(
+  time: number,
+  absMetric: 'fizLong' | 'fizShort' | 'yurLong' | 'yurShort',
+  value: number,
+): OiHistoryPoint {
+  return {
+    time,
+    fizLong: absMetric === 'fizLong' ? value : 0,
+    fizShort: absMetric === 'fizShort' ? value : 0,
+    yurLong: absMetric === 'yurLong' ? value : 0,
+    yurShort: absMetric === 'yurShort' ? value : 0,
+    value: absMetric === 'fizLong' || absMetric === 'yurLong' ? value : 0,
+  }
+}
+
+/** Unix sec начала календарного дня МСК. */
+function mskDayStartUnix(unixSec: number): number {
+  const mskOffsetSec = 3 * 3600
+  const msk = unixSec + mskOffsetSec
+  const day = Math.floor(msk / 86_400)
+  return day * 86_400 - mskOffsetSec
+}
+
+/** Секунды от полуночи МСК. */
+function mskSecondsFromMidnight(unixSec: number): number {
+  const mskOffsetSec = 3 * 3600
+  const msk = unixSec + mskOffsetSec
+  return ((msk % 86_400) + 86_400) % 86_400
+}
+
+function pickOiAbsoluteMetric(
+  point: OiHistoryPoint,
+  metric: 'fizLong' | 'fizShort' | 'yurLong' | 'yurShort',
+): number {
   switch (metric) {
     case 'fizLong':
       return point.fizLong

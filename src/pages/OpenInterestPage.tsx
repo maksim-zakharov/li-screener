@@ -17,7 +17,7 @@ const OI_TABS = [
 type OiTabTicker = (typeof OI_TABS)[number]
 
 /**
- * Страница ОИ: TradingView (Alor) + Overlay Column по Δ ОИ (физ/юр long/short).
+ * Страница ОИ: TradingView (Alor) + Overlay Column (Δ ОИ + нарастание физ с 10:00 МСК).
  */
 export function OpenInterestPage() {
   const [ticker, setTicker] = useState<OiTabTicker>('SI-12.26')
