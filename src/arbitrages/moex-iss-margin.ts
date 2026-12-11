@@ -158,11 +158,11 @@ export async function lookupMoexIssContractVolumeRub(symbol: string): Promise<nu
 /**
  * Доп. делитель PnL для GLDRUBF×31.1 / GOLD: объём GOLD ISS vs ось спреда.
  */
-export const ARB_GLD_GOLD_PNL_DIVISOR = 1000
+export const ARB_GLD_GOLD_PNL_DIVISOR = 100
 
 /**
  * Делитель PnL по тикеру спреда (1 — без доп. масштаба).
- * GLDRUBF + GOLD-* → /1000.
+ * GLDRUBF + GOLD-* → /100.
  */
 export function resolveArbSpreadPnlDivisor(ticker: string): number {
   const parts = ticker
