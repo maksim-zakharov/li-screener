@@ -18,6 +18,7 @@ export const CLUSTER_CHART_TODAY_PREFETCH_VISIBLE_RATIO = 1.25;
 /**
  * Потолок длины одного REST-чанка (не всего дня): пагинация newest-first.
  * Общее окно «сегодня» — с начала дня MSK, без лимита.
+ * Корректность при плотном SI — не здесь, а в truncated→coverage (догружаем хвост).
  */
 export const CLUSTER_CHART_TODAY_FETCH_CHUNK_MAX_MS = 2 * 60 * 60_000;
 
@@ -218,6 +219,44 @@ export function resolveClusterChartTodayNeededWindow(options: {
   const toMs = Math.min(nowMs, Math.max(lastVisible + bucketMs, nowMs));
 
   return { fromMs, toMs };
+}
+
+/**
+ * Coverage после REST-чанка: при обрыве пагинации не помечаем весь интервал
+ * (иначе дырка в плотном окне больше не догружается).
+ */
+export function resolveClusterChartChunkCoverageAfterFetch(options: {
+  /** Запрошенный чанк */
+  chunk: ClusterChartLoadedCoverage;
+  /** Фактически полученные сделки */
+  trades: readonly { timeMs: number }[];
+  /** Упёрлись в лимит страниц Alor */
+  truncated: boolean;
+  /** Как в запросе Alor (`false` = старые→новые) */
+  descending?: boolean;
+}): ClusterChartLoadedCoverage {
+  const { chunk, trades, truncated } = options;
+  const descending = options.descending === true;
+  if (!truncated || !trades.length) return chunk;
+  let minMs = trades[0]!.timeMs;
+  let maxMs = minMs;
+  for (const trade of trades) {
+    if (trade.timeMs < minMs) minMs = trade.timeMs;
+    if (trade.timeMs > maxMs) maxMs = trade.timeMs;
+  }
+  if (!(maxMs >= minMs)) return chunk;
+  if (descending) {
+    // Получили хвост окна (новые) — дырка слева.
+    return {
+      fromMs: Math.max(chunk.fromMs, minMs),
+      toMs: chunk.toMs,
+    };
+  }
+  // Получили начало окна (старые) — дырка справа.
+  return {
+    fromMs: chunk.fromMs,
+    toMs: Math.min(chunk.toMs, maxMs + 1),
+  };
 }
 
 /**

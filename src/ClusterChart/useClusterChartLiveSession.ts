@@ -76,6 +76,7 @@ import {
   mapAlorAlltradeToClusterChartTrade,
   mergeClusterChartCoverage,
   mergeClusterChartTrades,
+  resolveClusterChartChunkCoverageAfterFetch,
   resolveClusterChartCoverageGaps,
   resolveClusterChartFetchChunkMs,
   resolveClusterChartTodayNeededWindow,
@@ -846,11 +847,13 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
         const chunks = splitClusterChartCoverageNewestFirst(gap, fetchChunkMs);
         for (const chunk of chunks) {
           if (ac.signal.aborted || loadGenRef.current !== gen) return;
+          const truncatedOut = { value: false }
           const raw = await fetchAlorAlltrades(symbol, {
             fromSec: Math.floor(chunk.fromMs / 1000),
             toSec: Math.ceil(chunk.toMs / 1000),
             descending: false,
             signal: ac.signal,
+            truncatedOut,
           })
           if (ac.signal.aborted || loadGenRef.current !== gen) return;
           const mapped: ClusterChartTrade[] = [];
@@ -862,7 +865,13 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
           setTapeClusters((prev) =>
             mergeScalpingOrderbookTradeClusters(prev, mapped, tapeAggregateMsRef.current),
           );
-          coverageRef.current = mergeClusterChartCoverage(coverageRef.current, chunk);
+          const covered = resolveClusterChartChunkCoverageAfterFetch({
+            chunk,
+            trades: mapped,
+            truncated: truncatedOut.value,
+            descending: false,
+          });
+          coverageRef.current = mergeClusterChartCoverage(coverageRef.current, covered);
           if (!centerSeeded && mapped.length) {
             centerSeeded = true;
             const last = mapped.reduce((a, b) => (a.timeMs >= b.timeMs ? a : b));

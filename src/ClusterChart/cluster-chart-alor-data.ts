@@ -9,8 +9,10 @@ import {
 } from '@/ClusterChart/deps/api/alor-alltrade-map'
 
 const ALOR_MD_BASE = 'https://api.alor.ru'
-const ALOR_ALLTRADES_PAGE_TAKE = 1000
-const ALOR_ALLTRADES_MAX_PAGES = 200
+/** Размер страницы Alor REST alltrades (`take`). */
+export const ALOR_ALLTRADES_PAGE_TAKE = 1000
+/** Safety: макс. страниц на один from/to-чанк. */
+export const ALOR_ALLTRADES_MAX_PAGES = 250
 
 const alltradesStreams = new Map<string, Observable<AlorMoexAlltrade>>()
 const orderbookStreams = new Map<string, Observable<Orderbook>>()
@@ -20,6 +22,8 @@ export interface FetchAlorAlltradesOptions {
   toSec?: number
   descending?: boolean
   signal?: AbortSignal
+  /** Если задан — `true`, когда упёрлись в MAX_PAGES при полной последней странице */
+  truncatedOut?: { value: boolean }
 }
 
 /**
@@ -31,6 +35,7 @@ export async function fetchAlorAlltrades(
 ): Promise<AlorMoexAlltrade[]> {
   const ticker = seccode.trim()
   if (!ticker) return []
+  if (options?.truncatedOut) options.truncatedOut.value = false
   if (options?.signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError')
   }
@@ -84,6 +89,10 @@ export async function fetchAlorAlltrades(
     if (!batch.length) break
     out.push(...batch)
     if (batch.length < ALOR_ALLTRADES_PAGE_TAKE) break
+    if (page >= ALOR_ALLTRADES_MAX_PAGES - 1) {
+      if (options?.truncatedOut) options.truncatedOut.value = true
+      break
+    }
     offset += batch.length
   }
   return out
