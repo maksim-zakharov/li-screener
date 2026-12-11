@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Subscription } from 'rxjs'
 import type { Orderbook } from 'alor-api'
 import {
@@ -260,7 +260,7 @@ export function collectClusterChartTapeIcebergPrices(
 
 /**
  * Live-детект айсбергов для кластерного графика (та же логика, что стакан).
- * Проеденные уровни остаются; volume — high-water на цене.
+ * Только активные уровни: проеденные снимаем (не sticky на весь день).
  */
 export function useClusterChartIcebergLevels(opts: {
   /** Тикер MOEX */
@@ -270,16 +270,14 @@ export function useClusterChartIcebergLevels(opts: {
 }): readonly ClusterChartIcebergLevel[] {
   const { symbol, enabled } = opts
   const [levels, setLevels] = useState<readonly ClusterChartIcebergLevel[]>([])
-  const stickyRef = useRef<Map<string, ClusterChartIcebergLevel>>(new Map())
 
   useEffect(() => {
-    stickyRef.current.clear()
     setLevels([])
   }, [symbol])
 
   useEffect(() => {
     if (!enabled || !symbol.trim()) {
-      setLevels(stickyRef.current.size ? Array.from(stickyRef.current.values()) : [])
+      setLevels([])
       return
     }
 
@@ -295,9 +293,11 @@ export function useClusterChartIcebergLevels(opts: {
 
     const publish = () => {
       if (disposed) return
+      /** Снимок только текущих кандидатов — без вечного sticky после проедания. */
+      const next = new Map<string, ClusterChartIcebergLevel>()
       if (tapeMode) {
         for (const level of tapeTracker?.getActiveLevels() ?? []) {
-          upsertStickyIcebergLevel(stickyRef.current, level.price, level.volume, level.side)
+          upsertStickyIcebergLevel(next, level.price, level.volume, level.side)
         }
       } else {
         for (const candidate of detector?.getCandidates(Date.now()) ?? []) {
@@ -309,10 +309,10 @@ export function useClusterChartIcebergLevels(opts: {
                 : candidate.peakVisibleVolume
           const side =
             candidate.side === 'ask' || candidate.side === 'bid' ? candidate.side : undefined
-          upsertStickyIcebergLevel(stickyRef.current, candidate.price, volume, side)
+          upsertStickyIcebergLevel(next, candidate.price, volume, side)
         }
       }
-      setLevels(Array.from(stickyRef.current.values()))
+      setLevels(Array.from(next.values()))
     }
 
     const schedulePublish = () => {
