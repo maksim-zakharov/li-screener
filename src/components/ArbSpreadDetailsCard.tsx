@@ -228,21 +228,36 @@ export function ArbSpreadDetailsCard({
         </div>
       </div>
 
-      <label className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
-        <span className="shrink-0">Объём (1-я нога)</span>
-        <Input
-          type="number"
-          min={1}
-          step={1}
-          value={baseLots}
-          onChange={(e) => {
-            const n = Number(e.target.value)
-            setBaseLots(Number.isFinite(n) && n > 0 ? n : 1)
-          }}
-          className="h-8 w-24 text-right tabular-nums"
-        />
-        <span className="text-[11px]">лот.</span>
-      </label>
+      <div
+        className="mb-2 grid gap-2"
+        style={{
+          gridTemplateColumns: `repeat(${Math.max(codes.length, 1)}, minmax(0, 1fr))`,
+        }}
+      >
+        {codes.map((code, index) => (
+          <label key={code} className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
+            <span className="truncate font-medium text-foreground" title={code}>
+              {code}
+            </span>
+            <Input
+              type="number"
+              min={1}
+              step={1}
+              value={lots[index] ?? 0}
+              onChange={(e) => {
+                const n = Number(e.target.value)
+                if (!Number.isFinite(n) || n <= 0) {
+                  setBaseLots(1)
+                  return
+                }
+                setBaseLots(baseLotsFromEditedLeg(effectivePair, index, n))
+              }}
+              className="h-8 w-full text-right tabular-nums"
+              aria-label={`Объём ${code}`}
+            />
+          </label>
+        ))}
+      </div>
 
       <Table className="rounded-none">
         <TableHeader>
@@ -451,6 +466,22 @@ function LevelField({ label, value, onChange, pnl }: LevelFieldProps) {
       </span>
     </label>
   )
+}
+
+/**
+ * Базовый объём 1-й ноги, чтобы resolveLegLots дал `legQty` на ноге `legIndex`.
+ */
+function baseLotsFromEditedLeg(pair: ArbPair, legIndex: number, legQty: number): number {
+  const ratios = pair.lotRatios
+  const ratio = ratios[legIndex]
+  const baseRatio = ratios[0]
+  if (ratio == null || !(ratio > 0) || baseRatio == null || !(baseRatio > 0) || !(legQty > 0)) {
+    return 1
+  }
+  if (legIndex === 0) {
+    return Math.round(legQty)
+  }
+  return Math.max(1, Math.round((legQty * baseRatio) / ratio))
 }
 
 function formatRatio(value: number): string {
