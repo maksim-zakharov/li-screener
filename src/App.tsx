@@ -1,4 +1,5 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { YandexMetrikaHits } from '@/analytics/YandexMetrikaHits'
 import { ThemeProvider } from '@/components/theme-provider'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Toaster } from '@/components/ui/sonner'
@@ -23,6 +24,7 @@ function App() {
   return (
     <ThemeProvider defaultTheme="dark" storageKey="li-screener-ui-theme">
       <HashRouter>
+        <YandexMetrikaHits />
         <Routes>
           <Route element={<AppLayout />}>
             <Route index element={<HomePage />} />
