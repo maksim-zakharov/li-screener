@@ -12,6 +12,7 @@ import {
 import {
   calcSpreadMovePnlRub,
   calcSpreadPointValueRub,
+  resolveArbSpreadPnlDivisor,
 } from '@/arbitrages/moex-iss-margin'
 import {
   calcFuturesDailyRepoRub,
@@ -140,7 +141,12 @@ export function ArbSpreadDetailsCard({
   const refCode = refIdx >= 0 ? codes[refIdx] : null
   const refLots = refIdx >= 0 ? (lots[refIdx] ?? 0) : 0
   const refVolume = refCode != null ? volumeByCode[refCode] : null
-  const pointValueRub = calcSpreadPointValueRub(refVolume, refLots)
+  const pointValueRub = calcSpreadPointValueRub(
+    refVolume,
+    refLots,
+    undefined,
+    resolveArbSpreadPnlDivisor(pair.ticker),
+  )
 
   const takeLevel = parseLevel(takeInput)
   const stopLevel = parseLevel(stopInput)

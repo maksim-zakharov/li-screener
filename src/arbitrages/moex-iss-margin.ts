@@ -156,18 +156,44 @@ export async function lookupMoexIssContractVolumeRub(symbol: string): Promise<nu
 }
 
 /**
- * ₽ за 1 пункт спреда на оси ×100: volume×lots / 100.
+ * Доп. делитель PnL для GLDRUBF×31.1 / GOLD: объём GOLD ISS vs ось спреда.
+ */
+export const ARB_GLD_GOLD_PNL_DIVISOR = 1000
+
+/**
+ * Делитель PnL по тикеру спреда (1 — без доп. масштаба).
+ * GLDRUBF + GOLD-* → /1000.
+ */
+export function resolveArbSpreadPnlDivisor(ticker: string): number {
+  const parts = ticker
+    .replace(/^MOEX:/i, '')
+    .split('/')
+    .map((part) => {
+      const stripped = part.trim().toUpperCase()
+      const star = stripped.indexOf('*')
+      return star > 0 ? stripped.slice(0, star).trim() : stripped
+    })
+    .filter(Boolean)
+  const hasGld = parts.some((code) => code === 'GLDRUBF')
+  const hasGold = parts.some((code) => code === 'GOLD' || /^GOLD-\d/i.test(code))
+  return hasGld && hasGold ? ARB_GLD_GOLD_PNL_DIVISOR : 1
+}
+
+/**
+ * ₽ за 1 пункт спреда на оси ×100: volume×lots / 100 [/ pnlDivisor].
  * Референс — обычно последняя нога (GOLD/SILV/USDRUBF).
  */
 export function calcSpreadPointValueRub(
   contractVolumeRub: number | null | undefined,
   lots: number,
   multiple = MOEX_SPREAD_MULTIPLE,
+  pnlDivisor = 1,
 ): number | null {
   if (contractVolumeRub == null || !(contractVolumeRub > 0) || !(lots > 0) || !(multiple > 0)) {
     return null
   }
-  return (contractVolumeRub * lots) / multiple
+  const div = pnlDivisor > 0 && Number.isFinite(pnlDivisor) ? pnlDivisor : 1
+  return (contractVolumeRub * lots) / multiple / div
 }
 
 /**

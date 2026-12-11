@@ -105,8 +105,9 @@ export function calcPositionPnlRub(
   refContractVolumeRub: number | null | undefined,
   refLots: number,
   side: ArbPositionSide = 'buy',
+  pnlDivisor = 1,
 ): number | null {
-  const pointValue = calcSpreadPointValueRub(refContractVolumeRub, refLots)
+  const pointValue = calcSpreadPointValueRub(refContractVolumeRub, refLots, undefined, pnlDivisor)
   const longPnl = calcSpreadMovePnlRub(avgSpread, currentSpread, pointValue)
   if (longPnl == null) {
     return null
@@ -128,11 +129,19 @@ export function calcPositionLivePnl(
   refContractVolumeRub: number | null | undefined,
   refLots: number,
   side: ArbPositionSide = 'buy',
+  pnlDivisor = 1,
 ): ArbPositionPnl | null {
   if (currentSpread == null || !Number.isFinite(currentSpread) || !Number.isFinite(avgSpread)) {
     return null
   }
-  const rub = calcPositionPnlRub(avgSpread, currentSpread, refContractVolumeRub, refLots, side)
+  const rub = calcPositionPnlRub(
+    avgSpread,
+    currentSpread,
+    refContractVolumeRub,
+    refLots,
+    side,
+    pnlDivisor,
+  )
   if (rub != null) {
     return { kind: 'rub', value: rub }
   }
