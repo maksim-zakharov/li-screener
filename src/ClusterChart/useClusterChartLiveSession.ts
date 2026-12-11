@@ -99,7 +99,10 @@ import {
   readClusterChartTwapMinVolumePerMinForSymbol,
   writeClusterChartTwapMinVolumePerMinForSymbol,
 } from './cluster-chart-twap-filter';
+import { usesMoexTapeIceDetection } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-tape-ice-detection'
 import {
+  collectClusterChartTapeIcebergLevels,
+  filterClusterChartIcebergLevels,
   mapClusterChartIcebergLevelsToMarks,
   useClusterChartIcebergPrices,
 } from './use-cluster-chart-icebergs';
@@ -336,11 +339,21 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   const [twapLanes, setTwapLanes] = useState(readClusterChartTwapLanes);
   const [volumePanelH, setVolumePanelH] = useState(readClusterChartVolumeH);
   const [oiPanelH, setOiPanelH] = useState(readClusterChartOiH);
+  /** Book-ice (не tape): sticky-цены без окна — только для SI и т.п. */
   const bookIcebergPrices = useClusterChartIcebergPrices({
     symbol,
-    enabled: icesEnabled,
+    enabled: icesEnabled && !usesMoexTapeIceDetection(symbol),
     minVolume: iceMinVolumeFilter,
   })
+
+  /** Tape-ice по сделкам дня: эпизоды с from/to (после проедания заливка не тянется). */
+  const tapeIcebergLevels = useMemo(() => {
+    if (!icesEnabled || !usesMoexTapeIceDetection(symbol) || !trades.length) return []
+    return filterClusterChartIcebergLevels(
+      collectClusterChartTapeIcebergLevels(symbol, trades),
+      iceMinVolumeFilter,
+    )
+  }, [icesEnabled, symbol, trades, iceMinVolumeFilter])
 
   const abortRef = useRef<AbortController | null>(null);
   const loadGenRef = useRef(0);
@@ -682,8 +695,12 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   }, [trades]);
 
   const icebergMarks = useMemo(
-    () => mapClusterChartIcebergLevelsToMarks(marketIcebergLevels),
-    [marketIcebergLevels],
+    () =>
+      mapClusterChartIcebergLevelsToMarks([
+        ...tapeIcebergLevels,
+        ...marketIcebergLevels,
+      ]),
+    [tapeIcebergLevels, marketIcebergLevels],
   );
 
   const icebergPrices = useMemo(() => {
