@@ -1,41 +1,84 @@
 /**
- * Browser polyfill for Node-style `ws` (EventEmitter API: on/off/emit).
+ * Browser polyfill for Node-style `ws` (EventEmitter API: on/off/emit/listeners).
  * Wired in vite.config.ts: resolve.alias.ws → this file.
  * Нужен, чтобы alor-api subscriptions работали в браузере.
+ *
+ * Важно: для `message` DOM получает MessageEvent, а alor-api ждёт raw data —
+ * поэтому вешаем обёртку. Обёртка должна жить в Map, иначе `off(handler)`
+ * не снимает anonymous wrapper → утечка слушателей → OOM на арбитражах.
  */
 class UpWS extends WebSocket {
-  ws
-
   constructor(...args) {
     super(...args)
 
     this.ws = this
+    /** @type {Map<string, Map<Function, EventListenerOrEventListenerObject>>} */
+    this._handlerWrappers = new Map()
   }
+
   setMaxListeners = (_val) => {}
+
+  /**
+   * @param {string} type
+   * @param {Function} handler
+   * @returns {EventListenerOrEventListenerObject}
+   */
+  _getOrCreateWrapper(type, handler) {
+    let byType = this._handlerWrappers.get(type)
+    if (!byType) {
+      byType = new Map()
+      this._handlerWrappers.set(type, byType)
+    }
+    let wrapped = byType.get(handler)
+    if (!wrapped) {
+      wrapped =
+        type === 'message'
+          ? (event) => {
+              handler(event.data)
+            }
+          : handler
+      byType.set(handler, wrapped)
+    }
+    return wrapped
+  }
+
+  /**
+   * @param {string} type
+   * @param {Function} handler
+   * @returns {EventListenerOrEventListenerObject | undefined}
+   */
+  _takeWrapper(type, handler) {
+    const byType = this._handlerWrappers.get(type)
+    if (!byType) {
+      return undefined
+    }
+    const wrapped = byType.get(handler)
+    byType.delete(handler)
+    if (byType.size === 0) {
+      this._handlerWrappers.delete(type)
+    }
+    return wrapped
+  }
+
   on = (type, handler) => {
+    const listener = this._getOrCreateWrapper(type, handler)
     switch (type) {
       case 'error':
-        return this.addEventListener('error', handler)
       case 'open':
-        return this.addEventListener('open', handler)
       case 'message':
-        return this.addEventListener('message', (event) => {
-          handler(event.data)
-        })
       case 'close':
-        return this.addEventListener('close', handler)
+        return this.addEventListener(type, listener)
     }
   }
+
   off = (type, handler) => {
+    const listener = this._takeWrapper(type, handler) ?? handler
     switch (type) {
       case 'error':
-        return this.removeEventListener('error', handler)
       case 'open':
-        return this.removeEventListener('open', handler)
       case 'message':
-        return this.removeEventListener('message', handler)
       case 'close':
-        return this.removeEventListener('close', handler)
+        return this.removeEventListener(type, listener)
     }
   }
 
@@ -46,7 +89,18 @@ class UpWS extends WebSocket {
     }
   }
 
-  listeners = (_val) => []
+  /**
+   * Как EventEmitter.listeners — оригинальные handler'ы (для alor-api hasListener).
+   * @param {string} type
+   * @returns {Function[]}
+   */
+  listeners = (type) => {
+    const byType = this._handlerWrappers.get(type)
+    if (!byType) {
+      return []
+    }
+    return [...byType.keys()]
+  }
 }
 
 export { UpWS as WebSocket }

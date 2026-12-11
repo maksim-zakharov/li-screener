@@ -89,6 +89,14 @@ export function createHlInfoQueue(opts: HlInfoQueueOptions) {
     }
   }
 
+  function pruneExpiredCache(now = Date.now()): void {
+    for (const [key, entry] of cache) {
+      if (entry.expiresAt <= now) {
+        cache.delete(key)
+      }
+    }
+  }
+
   function cacheGet(key: string): unknown | undefined {
     const entry = cache.get(key)
     if (!entry) {
@@ -106,6 +114,8 @@ export function createHlInfoQueue(opts: HlInfoQueueOptions) {
     if (ttl <= 0) {
       return
     }
+    // candleSnapshot ключи с уникальным from/to иначе копятся навсегда (TTL без sweep).
+    pruneExpiredCache()
     cache.set(key, { data, expiresAt: Date.now() + ttl })
   }
 
