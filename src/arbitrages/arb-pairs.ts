@@ -397,6 +397,7 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   calendarPair('GOLD-12.26/GOLD-3.27'),
   calendarPair('SILV-12.26/SILV-3.27'),
   calendarPair('ED-12.26/ED-3.27'),
+  calendarPair('EU-12.26/EU-3.27'),
   calendarPair('CNY-12.26/CNYRUBF'),
   calendarPair('CNY-3.27/CNYRUBF'),
   calendarPair('SI-12.26/USDRUBF'),
