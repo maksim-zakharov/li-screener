@@ -407,6 +407,8 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   calendarPair('MIX-12.26/IMOEXF'),
   siCnyFxPair('SI-12.26/CNY-12.26'),
   siCnyFxPair('SI-3.27/CNY-3.27'),
+  siCnyFxPair('SI-12.26/CNY-3.27'),
+  siCnyFxPair('SI-3.27/CNY-12.26'),
   fxCnyrubfPair('USDRUBF/CNYRUBF'),
   fxCnyrubfPair('EURRUBF/CNYRUBF'),
   edFxTriplePair('EURRUBF/USDRUBF/ED-12.26'),
@@ -425,6 +427,9 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   ucnyFxTriplePair('USDRUBF/CNY-3.27/UCNY-3.27'),
   calendarPair('GLDRUBF/GL-12.26'),
   calendarPair('GLDRUBF/GL-3.27'),
+  /** GLDRUBF×oz / GD: лотности как ноги GLD-тройника (311 г / 10 GD). */
+  ratioPair('GLDRUBF*31.1/GD-12.26', [GOLD_TRIPLE_GRAMS, GOLD_TRIPLE_METAL_LOTS], GOLD_TRIPLE_GRAMS),
+  ratioPair('GLDRUBF*31.1/GD-3.27', [GOLD_TRIPLE_GRAMS, GOLD_TRIPLE_METAL_LOTS], GOLD_TRIPLE_GRAMS),
   metalTriplePair('GLDRUBF*31.1/USDRUBF/GOLD-12.26'),
   metalTriplePair('GLDRUBF*31.1/SI-12.26/GOLD-12.26'),
   metalTriplePair('GLDRUBF*31.1/USDRUBF/GOLD-3.27'),
