@@ -220,7 +220,7 @@ export function AddArbPositionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg" aria-describedby={undefined}>
+      <DialogContent className="sm:max-w-2xl" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>{isEdit ? 'Редактировать позицию' : 'Добавить позицию'}</DialogTitle>
           <DialogDescription>
@@ -268,18 +268,18 @@ export function AddArbPositionDialog({
             </RadioGroup>
           </div>
 
-          <div className="space-y-3">
+          <div
+            className={
+              legs.length >= 3
+                ? 'grid grid-cols-1 gap-3 sm:grid-cols-3'
+                : 'grid grid-cols-1 gap-3 sm:grid-cols-2'
+            }
+          >
             {legs.map((leg, index) => (
-              <div
-                key={leg.code}
-                className="grid grid-cols-[minmax(0,1.1fr)_1fr_1fr] gap-2 rounded border border-[rgba(166,189,213,0.15)] p-2"
-              >
-                <div className="flex flex-col justify-center">
-                  <span className="truncate text-xs text-muted-foreground">Нога</span>
-                  <span className="truncate text-sm font-medium" title={leg.code}>
-                    {leg.code}
-                  </span>
-                </div>
+              <div key={leg.code} className="flex min-w-0 flex-col gap-1.5">
+                <span className="truncate text-xs font-medium text-foreground" title={leg.code}>
+                  {leg.code}
+                </span>
                 <label className="flex flex-col gap-1 text-xs text-muted-foreground">
                   Средняя
                   <Input
