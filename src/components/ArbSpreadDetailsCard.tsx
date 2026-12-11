@@ -7,7 +7,7 @@ import {
 } from '@/arbitrages/arb-pairs'
 import {
   calcMoexRubfFundingPaymentRub,
-  isMoexRubfTicker,
+  isMoexSwaprateFundingTicker,
 } from '@/arbitrages/moex-rubf-funding'
 import {
   calcSpreadMovePnlRub,
@@ -363,7 +363,7 @@ export function ArbSpreadDetailsCard({
             </TableHeader>
             <TableBody>
               {rows
-                .filter((row) => isMoexRubfTicker(row.code))
+                .filter((row) => isMoexSwaprateFundingTicker(row.code))
                 .map((row) => {
                   const perLot = fundingPerLotByCode[row.code]
                   const longPay =

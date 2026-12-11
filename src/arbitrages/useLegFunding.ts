@@ -8,12 +8,12 @@ import {
 const POLL_MS = 60_000
 
 /**
- * Индикативный фандинг *RUBF-ног выбранного спреда (₽/лот).
+ * Индикативный фандинг вечных ног выбранного спреда (₽/лот): *RUBF, BTCUSDF, …
  */
 export function useLegFunding(codes: string[]): {
   /** code → ₽/лот (null — нет/ошибка) */
   fundingPerLotByCode: Record<string, number | null>
-  /** Есть *RUBF среди ног */
+  /** Есть SWAPRATE-нога среди codes */
   hasRubf: boolean
   /** Идёт загрузка */
   loading: boolean

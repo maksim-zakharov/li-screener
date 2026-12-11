@@ -1,10 +1,13 @@
-/** Индикативный фандинг вечных *RUBF с MOEX ISS (FORTS marketdata.SWAPRATE). */
+/** Индикативный фандинг вечных MOEX с ISS (FORTS marketdata.SWAPRATE): *RUBF + именованные перпы. */
+
+import { isMoexNamedPerpetualTicker } from '@/ClusterChart/cluster-chart-tickers'
 
 const MOEX_ISS_ORIGIN = 'https://iss.moex.com'
 const CACHE_TTL_MS = 60_000
 
 /**
- * ISS SWAPRATE → ₽/лот: валютные ×1000, SLVRUBF ×100.
+ * ISS SWAPRATE → ₽/лот: валютные ×1000, SLVRUBF ×100, IMOEXF ×10, SBERF/GAZPF ×100.
+ * BTCUSDF/ETHUSDF — без множителя (ставка уже ₽/лот).
  * Если |rate| ≥ 1 — уже в ₽/лот, повторно не умножаем.
  */
 const LOT_MULTIPLIER: Record<string, number> = {
@@ -12,6 +15,10 @@ const LOT_MULTIPLIER: Record<string, number> = {
   EURRUBF: 1000,
   CNYRUBF: 1000,
   SLVRUBF: 100,
+  IMOEXF: 10,
+  RGBIF: 10,
+  SBERF: 100,
+  GAZPF: 100,
 }
 
 interface MoexIssMarketdataPayload {
@@ -41,9 +48,16 @@ export function isMoexRubfTicker(ticker: string): boolean {
   return /RUBF$/i.test(t)
 }
 
+/**
+ * Вечный MOEX с ISS SWAPRATE: *RUBF или именованный перп (BTCUSDF, ETHUSDF, IMOEXF, …).
+ */
+export function isMoexSwaprateFundingTicker(ticker: string): boolean {
+  return isMoexRubfTicker(ticker) || isMoexNamedPerpetualTicker(ticker)
+}
+
 /** Ноги спреда, по которым грузим фандинг. */
 export function filterRubfLegCodes(codes: readonly string[]): string[] {
-  return codes.filter((code) => isMoexRubfTicker(code))
+  return codes.filter((code) => isMoexSwaprateFundingTicker(code))
 }
 
 /**
@@ -98,8 +112,8 @@ export function resolveArbCompositeLegSide(
 }
 
 /**
- * Ожидаемый нетто-фандинг позиции (*RUBF-ноги) на её лотность, ₽.
- * Нет *RUBF / нет ставки → null.
+ * Ожидаемый нетто-фандинг позиции (SWAPRATE-ноги) на её лотность, ₽.
+ * Нет вечных ног / нет ставки → null.
  */
 export function calcArbPositionExpectedFundingRub(
   legs: ReadonlyArray<{ code: string; qty: number }>,
@@ -107,14 +121,14 @@ export function calcArbPositionExpectedFundingRub(
   fundingPerLotByCode: Readonly<Record<string, number | null | undefined>>,
 ): number | null {
   let total = 0
-  let hasRubf = false
+  let hasFundingLeg = false
   let hasKnownRate = false
   for (let i = 0; i < legs.length; i += 1) {
     const leg = legs[i]!
-    if (!isMoexRubfTicker(leg.code)) {
+    if (!isMoexSwaprateFundingTicker(leg.code)) {
       continue
     }
-    hasRubf = true
+    hasFundingLeg = true
     const perLot = fundingPerLotByCode[leg.code]
     if (perLot == null || !Number.isFinite(perLot)) {
       continue
@@ -123,7 +137,7 @@ export function calcArbPositionExpectedFundingRub(
     const legSide = resolveArbCompositeLegSide(positionSide, i)
     total += calcMoexRubfFundingPaymentRub(perLot, legSide, leg.qty)
   }
-  if (!hasRubf || !hasKnownRate) {
+  if (!hasFundingLeg || !hasKnownRate) {
     return null
   }
   return total
@@ -191,15 +205,15 @@ async function fetchOne(ticker: string): Promise<CacheEntry> {
 }
 
 /**
- * Фандинг ₽/лот по списку *RUBF (кэш 60с).
+ * Фандинг ₽/лот по списку вечных (*RUBF / BTCUSDF / …), кэш 60с.
  */
 export async function fetchMoexRubfFundingPerLotByCodes(
   codes: readonly string[],
 ): Promise<Record<string, number | null>> {
-  const rubf = filterRubfLegCodes(codes)
+  const fundingCodes = filterRubfLegCodes(codes)
   const result: Record<string, number | null> = {}
   await Promise.all(
-    rubf.map(async (code) => {
+    fundingCodes.map(async (code) => {
       try {
         const entry = await fetchOne(code)
         result[code] = entry.perLot

@@ -23,7 +23,7 @@ import {
 import { calcSpreadPointValueRub } from '@/arbitrages/moex-iss-margin'
 import {
   calcArbPositionExpectedFundingRub,
-  isMoexRubfTicker,
+  isMoexSwaprateFundingTicker,
 } from '@/arbitrages/moex-rubf-funding'
 import { useLegFunding } from '@/arbitrages/useLegFunding'
 import { useLegMargins } from '@/arbitrages/useLegMargins'
@@ -151,7 +151,7 @@ export function ArbPositionsPanel({
     const codes = new Set<string>()
     for (const pos of positions) {
       for (const leg of pos.legs) {
-        if (isMoexRubfTicker(leg.code)) {
+        if (isMoexSwaprateFundingTicker(leg.code)) {
           codes.add(leg.code)
         }
       }
