@@ -9,6 +9,7 @@ import type { ReplayAlgoChartMarker } from '@/ClusterChart/replay-algo-types';
 import {
   buildClusterChartInsertionMarkers,
   collectClusterChartInsertionLevels,
+  filterIcebergLevelsOutsideInsertions,
   mapClusterChartInsertionToIcebergLevels,
 } from './cluster-chart-insertion';
 import {
@@ -131,7 +132,14 @@ export function resolveClusterChartTwapAndPosition(
       mapClusterChartInsertionToIcebergLevels(insertions),
       marketIceMinVolume,
     );
-    marketIcebergLevels = [...marketMapped, ...insertionMapped];
+    // Допуск = тик (priceEps обычно tick/2), чтобы POC и sticky-айс на соседнем шаге не двоились.
+    const overlapEps = priceEps > 0 ? priceEps * 2 : 1e-9;
+    const marketWithoutInsertions = filterIcebergLevelsOutsideInsertions(
+      marketMapped,
+      insertions,
+      { priceEps: overlapEps },
+    );
+    marketIcebergLevels = [...marketWithoutInsertions, ...insertionMapped];
     const insertionsForMarks =
       marketIceMinVolume > 0
         ? insertions.filter(
@@ -141,7 +149,7 @@ export function resolveClusterChartTwapAndPosition(
           )
         : insertions;
     marketIceMarkers = [
-      ...buildClusterChartMarketIceMarkers(marketMapped),
+      ...buildClusterChartMarketIceMarkers(marketWithoutInsertions),
       ...buildClusterChartInsertionMarkers(insertionsForMarks),
     ];
   }

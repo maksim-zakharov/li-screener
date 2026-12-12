@@ -642,6 +642,56 @@ const INSERTION_MARKER_COLOR = readCssVar('--tmp-f59e0b', '#f59e0b');
 const INSERTION_MARKER_LETTER_COLOR = '#111827';
 
 /**
+ * Айс (tape/market/book) перекрыт вставкой: та же сторона, цена ≈ stop, окна пересекаются.
+ */
+export function clusterChartIcebergOverlapsInsertion(
+  ice: Pick<ClusterChartIcebergLevel, 'price' | 'side' | 'fromMs' | 'toMs'>,
+  insertion: Pick<ClusterChartInsertionLevel, 'stopPrice' | 'iceSide' | 'fromMs' | 'toMs'>,
+  opts?: {
+    /** Допуск цены */
+    priceEps?: number;
+    /** Пад по времени, ms */
+    padMs?: number;
+  },
+): boolean {
+  const priceEps = opts?.priceEps != null && opts.priceEps > 0 ? opts.priceEps : 1e-9;
+  const padMs = opts?.padMs != null && opts.padMs >= 0 ? opts.padMs : 1_000;
+  if (ice.side && ice.side !== insertion.iceSide) return false;
+  if (Math.abs(ice.price - insertion.stopPrice) > priceEps) return false;
+  const iFrom = insertion.fromMs;
+  const iTo = insertion.toMs;
+  if (!(iFrom > 0) || !(iTo > 0)) return true;
+  const iceFrom = ice.fromMs != null && ice.fromMs > 0 ? ice.fromMs : 0;
+  const iceTo = ice.toMs != null && ice.toMs > 0 ? ice.toMs : 0;
+  if (!(iceFrom > 0) || !(iceTo > 0)) return true;
+  return iceFrom <= iTo + padMs && iceTo >= iFrom - padMs;
+}
+
+/**
+ * Убирает tape/market/book-айс, перекрытый вставкой (на графике остаётся только I).
+ */
+export function filterIcebergLevelsOutsideInsertions(
+  levels: readonly ClusterChartIcebergLevel[],
+  insertions: readonly Pick<
+    ClusterChartInsertionLevel,
+    'stopPrice' | 'iceSide' | 'fromMs' | 'toMs'
+  >[],
+  opts?: {
+    /** Допуск цены */
+    priceEps?: number;
+    /** Пад по времени, ms */
+    padMs?: number;
+  },
+): ClusterChartIcebergLevel[] {
+  if (!levels.length) return [];
+  if (!insertions.length) return levels.slice();
+  return levels.filter((level) => {
+    if (level.source === 'insertion') return true;
+    return !insertions.some((ins) => clusterChartIcebergOverlapsInsertion(level, ins, opts));
+  });
+}
+
+/**
  * Вставки → уровни подсветки footprint (как market-ice).
  */
 export function mapClusterChartInsertionToIcebergLevels(

@@ -3,13 +3,19 @@ import { describe, expect, it } from 'vitest';
 import {
   buildClusterChartInsertionBursts,
   buildClusterChartInsertionLegs,
+  buildClusterChartInsertionMarkers,
   collectClusterChartInsertionLevels,
+  filterIcebergLevelsOutsideInsertions,
   isClusterChartCnyRoundPrice,
   nearestClusterChartCnyRoundPrice,
   pickClusterChartInsertionStopPrice,
   type ClusterChartInsertionLeg,
 } from './cluster-chart-insertion';
-import { collectClusterChartMarketIceLevels } from './cluster-chart-market-ice';
+import {
+  collectClusterChartMarketIceLevels,
+  mapClusterChartMarketIceToIcebergLevels,
+  mergeClusterChartTradeAndIceMarkers,
+} from './cluster-chart-market-ice';
 import type { ClusterChartTrade } from './cluster-chart-types';
 
 const DAY_FIXTURE =
@@ -235,6 +241,102 @@ describe('CNYRUB_TOM 2026-12-11 day run', () => {
     expect(hitD?.kind).toBe('sell-then-buy');
     expect(hitD!.burstVolume).toBeGreaterThan(8_000);
     expect(hitD!.sweepVolume).toBeGreaterThan(15_000);
+
+    // 19:54:03 — market-ice на той же цене не должен дублировать вставку.
+    const marketMapped = mapClusterChartMarketIceToIcebergLevels(marketIce);
+    const rawIceAtD = marketMapped.filter(
+      (l) =>
+        Math.abs(l.price - 12.375) < 0.0025 &&
+        l.fromMs != null &&
+        Math.abs(l.fromMs - KNOWN_MS_D) < 5_000,
+    );
+    expect(rawIceAtD.length).toBeGreaterThan(0);
+    const withoutInsertions = filterIcebergLevelsOutsideInsertions(marketMapped, insertions, {
+      priceEps: 0.0025,
+    });
+    expect(
+      withoutInsertions.filter(
+        (l) =>
+          Math.abs(l.price - 12.375) < 0.0025 &&
+          l.fromMs != null &&
+          Math.abs(l.fromMs - KNOWN_MS_D) < 5_000,
+      ),
+    ).toHaveLength(0);
+
+    const insertionMarkers = buildClusterChartInsertionMarkers([hitD!]);
+    const marketMarkers = rawIceAtD.map((l) => ({
+      time: (l.fromMs ?? KNOWN_MS_D) / 1000,
+      price: l.price,
+      position: 'aboveBar' as const,
+      letter: 'A' as const,
+      fillColor: '#0ea5e9',
+      textColor: '#fff',
+      source: 'largeTrade' as const,
+      hits: [
+        {
+          timeMs: l.fromMs ?? KNOWN_MS_D,
+          volume: l.volume ?? 0,
+          side: 'sell' as const,
+          minPrice: l.price,
+          maxPrice: l.price,
+        },
+      ],
+    }));
+    const merged = mergeClusterChartTradeAndIceMarkers(
+      [],
+      [...marketMarkers, ...insertionMarkers],
+      1_000,
+      0.0025,
+    );
+    const nearDMerged = merged.filter(
+      (m) =>
+        Math.abs(m.price - 12.375) < 0.0025 &&
+        Math.abs((m.hits[0]?.timeMs ?? m.time * 1000) - KNOWN_MS_D) < 5_000,
+    );
+    expect(nearDMerged.every((m) => m.letter === 'I')).toBe(true);
+    expect(nearDMerged.some((m) => m.letter === 'I')).toBe(true);
+  });
+});
+
+describe('filterIcebergLevelsOutsideInsertions', () => {
+  it('убирает market-айс под вставкой на той же цене', () => {
+    const insertions = [
+      {
+        stopPrice: 12.375,
+        iceSide: 'ask' as const,
+        fromMs: 1_000,
+        toMs: 3_000,
+      },
+    ];
+    const levels = [
+      {
+        price: 12.375,
+        volume: 20_000,
+        side: 'ask' as const,
+        source: 'market' as const,
+        fromMs: 1_200,
+        toMs: 2_500,
+      },
+      {
+        price: 12.4,
+        volume: 10_000,
+        side: 'ask' as const,
+        source: 'market' as const,
+        fromMs: 1_200,
+        toMs: 2_500,
+      },
+      {
+        price: 12.375,
+        volume: 15_000,
+        side: 'ask' as const,
+        source: 'insertion' as const,
+        fromMs: 1_000,
+        toMs: 3_000,
+      },
+    ];
+    const out = filterIcebergLevelsOutsideInsertions(levels, insertions, { priceEps: 0.0025 });
+    expect(out).toHaveLength(2);
+    expect(out.every((l) => l.source === 'insertion' || Math.abs(l.price - 12.4) < 1e-9)).toBe(true);
   });
 });
 

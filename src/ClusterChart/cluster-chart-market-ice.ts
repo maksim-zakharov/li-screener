@@ -325,20 +325,37 @@ export function buildClusterChartMarketIceMarkers(
 /**
  * Склеивает маркеры крупных сделок и market-ice / вставок.
  * Вставка (I): любая L/S в [fromMs−pad … toMs+pad] поглощается.
- * Market-ice (A): близкое время той же стороны → оставляем A.
+ * Market-ice (A) в окне вставки на той же цене → только I (без дубля A).
  */
 export function mergeClusterChartTradeAndIceMarkers(
   tradeMarkers: readonly ReplayAlgoChartMarker[],
   iceMarkers: readonly ReplayAlgoChartMarker[],
   nearMs = 1_000,
+  priceEps = 1e-9,
 ): ReplayAlgoChartMarker[] {
-  if (!iceMarkers.length) return tradeMarkers.slice();
-  if (!tradeMarkers.length) return iceMarkers.slice();
-  const out: ReplayAlgoChartMarker[] = iceMarkers.slice();
+  const insertions = iceMarkers.filter((m) => m.letter === 'I');
+  const iceDeduped =
+    insertions.length === 0
+      ? iceMarkers
+      : iceMarkers.filter((m) => {
+          if (m.letter !== 'A') return true;
+          const aMs = m.hits[0]?.timeMs ?? m.time * 1000;
+          const aPrice = m.price;
+          return !insertions.some((ins) => {
+            if (Math.abs(ins.price - aPrice) > priceEps) return false;
+            const from = ins.hits[0]?.timeMs ?? ins.time * 1000;
+            const to =
+              ins.episodeToMs != null && ins.episodeToMs > 0 ? ins.episodeToMs : from;
+            return aMs >= from - nearMs && aMs <= to + nearMs;
+          });
+        });
+  if (!iceDeduped.length) return tradeMarkers.slice();
+  if (!tradeMarkers.length) return iceDeduped.slice();
+  const out: ReplayAlgoChartMarker[] = iceDeduped.slice();
   for (const trade of tradeMarkers) {
     const tradeMs = trade.hits[0]?.timeMs ?? trade.time * 1000;
     const tradeSide = resolveClusterChartMarkerSide(trade);
-    const covered = iceMarkers.some((ice) => {
+    const covered = iceDeduped.some((ice) => {
       const iceMs = ice.hits[0]?.timeMs ?? ice.time * 1000;
       if (ice.letter === 'I') {
         const from = iceMs;

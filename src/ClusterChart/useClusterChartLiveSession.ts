@@ -70,6 +70,7 @@ import {
   resolveClusterChartLargeTradeInterest,
   resolveClusterChartLargeTradesEnabled,
 } from './cluster-chart-large-trades';
+import { filterIcebergLevelsOutsideInsertions } from './cluster-chart-insertion';
 import { mergeClusterChartTradeAndIceMarkers } from './cluster-chart-market-ice';
 import type { ClusterChartTrade } from './cluster-chart-types';
 import {
@@ -701,15 +702,23 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     return { fromMs, toMs };
   }, [trades]);
 
-  const icebergMarks = useMemo(
-    () =>
-      mapClusterChartIcebergLevelsToMarks([
-        ...bookIcebergLevels,
-        ...tapeIcebergLevels,
-        ...marketIcebergLevels,
-      ]),
-    [bookIcebergLevels, tapeIcebergLevels, marketIcebergLevels],
-  );
+  const icebergMarks = useMemo(() => {
+    const insertions = marketIcebergLevels
+      .filter((level) => level.source === 'insertion')
+      .map((level) => ({
+        stopPrice: level.price,
+        iceSide: (level.side === 'ask' ? 'ask' : 'bid') as 'ask' | 'bid',
+        fromMs: level.fromMs ?? 0,
+        toMs: level.toMs ?? 0,
+      }));
+    const overlapEps = tick > 0 ? tick : 1e-9;
+    const bookAndTape = filterIcebergLevelsOutsideInsertions(
+      [...bookIcebergLevels, ...tapeIcebergLevels],
+      insertions,
+      { priceEps: overlapEps },
+    );
+    return mapClusterChartIcebergLevelsToMarks([...bookAndTape, ...marketIcebergLevels]);
+  }, [bookIcebergLevels, tapeIcebergLevels, marketIcebergLevels, tick]);
 
   const icebergPrices = useMemo(
     () => icebergMarks.map((mark) => mark.price),
