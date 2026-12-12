@@ -665,10 +665,15 @@ function drawClusterCandleStrip(
 
 /**
  * Подпись времени колонки.
+ * ТФ < 1s — с миллисекундами (HH:mm:ss.SSS), иначе до секунд / минут.
  */
-function formatClusterChartColumnTime(bucketStartMs: number, bucketMs: number): string {
+export function formatClusterChartColumnTime(bucketStartMs: number, bucketMs: number): string {
   const d = new Date(bucketStartMs);
   const pad = (n: number) => String(n).padStart(2, '0');
+  const pad3 = (n: number) => String(n).padStart(3, '0');
+  if (bucketMs < 1_000) {
+    return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}.${pad3(d.getMilliseconds())}`;
+  }
   if (bucketMs < 60_000) {
     return `${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
   }
@@ -678,9 +683,12 @@ function formatClusterChartColumnTime(bucketStartMs: number, bucketMs: number): 
 /** Мин. ширина на одну подпись времени, px (как у TV / screener). */
 const CLUSTER_CHART_TIME_LABEL_MIN_PX = 72;
 
+/** Мин. ширина подписи с миллисекундами (HH:mm:ss.SSS). */
+const CLUSTER_CHART_TIME_LABEL_MIN_PX_MS = 96;
+
 /** «Круглые» шаги оси времени, мс. */
 const CLUSTER_CHART_NICE_TIME_STEPS_MS = [
-  500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000,
+  200, 500, 1_000, 2_000, 5_000, 10_000, 15_000, 30_000, 60_000, 120_000, 300_000, 600_000,
   900_000, 1_800_000, 3_600_000, 7_200_000, 14_400_000, 43_200_000, 86_400_000,
 ] as const;
 
@@ -697,20 +705,23 @@ function resolveClusterChartNiceTimeStepMs(spanMs: number, targetLabels: number)
 
 /**
  * Индексы колонок для оси времени: не под каждой свечой, а с шагом как у TV.
+ * @param bucketMs — ТФ колонки: для <1s шире мин. зазор под HH:mm:ss.SSS
  */
 export function pickClusterChartTimeLabelIndices(
   columns: readonly { bucketStartMs: number }[],
   plotWidth: number,
   colW: number,
+  bucketMs: number = 60_000,
 ): number[] {
   const n = columns.length;
   if (n <= 0 || !(plotWidth > 0)) return [];
   if (n === 1) return [0];
 
-  const maxLabels = Math.max(
-    2,
-    Math.min(8, Math.floor(plotWidth / CLUSTER_CHART_TIME_LABEL_MIN_PX)),
-  );
+  const labelMinPx =
+    bucketMs > 0 && bucketMs < 1_000
+      ? CLUSTER_CHART_TIME_LABEL_MIN_PX_MS
+      : CLUSTER_CHART_TIME_LABEL_MIN_PX;
+  const maxLabels = Math.max(2, Math.min(8, Math.floor(plotWidth / labelMinPx)));
   if (n <= maxLabels) {
     return Array.from({ length: n }, (_, i) => i);
   }
@@ -719,10 +730,7 @@ export function pickClusterChartTimeLabelIndices(
   const last = columns[n - 1]!.bucketStartMs;
   const spanMs = Math.max(0, last - first);
   const stepMs = resolveClusterChartNiceTimeStepMs(spanMs, maxLabels);
-  const minGapCols = Math.max(
-    1,
-    Math.ceil((CLUSTER_CHART_TIME_LABEL_MIN_PX * 0.85) / Math.max(1, colW)),
-  );
+  const minGapCols = Math.max(1, Math.ceil((labelMinPx * 0.85) / Math.max(1, colW)));
 
   const idxs: number[] = [];
   let lastIdx = Number.NEGATIVE_INFINITY;
@@ -1045,6 +1053,7 @@ function drawClusterChartVolumeAndTime(
     timelineMarks.map((m) => ({ bucketStartMs: m.timeMs })),
     tlWidth,
     colW,
+    bucketMs,
   );
   ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.textAlign = 'center';

@@ -7,6 +7,7 @@ import type { ClusterChartTrade } from './cluster-chart-types';
 
 /** Доступные ТФ столбика кластеров (подпись как у графика стакана + длительность бакета). */
 export const CLUSTER_CHART_TF_OPTIONS = [
+  { label: '0.2s', bucketMs: 200 },
   { label: '0.5s', bucketMs: 500 },
   { label: '1s', bucketMs: 1_000 },
   { label: '15s', bucketMs: 15_000 },
@@ -55,7 +56,7 @@ export const CLUSTER_CHART_DEFAULT_COLUMNS = 10;
 /** Нижняя граница maxColumns (крупный ТФ / короткий span). */
 export const CLUSTER_CHART_MIN_MAX_COLUMNS = 2_000;
 
-/** Потолок maxColumns (защита от 0.5s × много дней). */
+/** Потолок maxColumns (защита от 0.2s/0.5s × много дней). */
 export const CLUSTER_CHART_HARD_MAX_COLUMNS = 200_000;
 
 /** Длина окна, которое обязаны покрывать столбики (календарные сутки). */

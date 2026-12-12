@@ -89,7 +89,7 @@ export interface ReplayAlgoMarkerHit {
  * Маркер алгоса / крупной на свечном графике (буква в круге).
  */
 export interface ReplayAlgoChartMarker {
-  /** Время свечи, sec */
+  /** Время свечи, sec (дробное при субсекундном snap) */
   time: number;
   /** Цена привязки (high/low) */
   price: number;
@@ -164,6 +164,12 @@ export interface LargeTradeMarkerColorOptions {
   colorByNotional?: boolean;
   /** Лотность акции (штук в лоте); по умолчанию 1. */
   lotSize?: number;
+  /**
+   * Шаг склейки маркеров по времени, ms.
+   * Дефолт 1000 (unix-секунда). Для кластеров 0.2s/0.5s — 200/500, иначе два
+   * бакета в одной секунде схлопываются в один L/S.
+   */
+  timeSnapMs?: number;
 }
 
 /**
@@ -426,9 +432,9 @@ export function buildReplayLargeTradeChartMarkers(
 }
 
 /**
- * Маркеры L/S по unix-секунде сделки, без сетки свечей.
- * Бар текущего ТФ выбирает getChartBarMarksForRange (15S / 1 / 5 / …).
- * Сделки одной секунды и стороны склеиваются в hits[].
+ * Маркеры L/S по шагу времени сделки, без сетки свечей.
+ * Дефолт — склейка по unix-секунде; для субсекундного ТФ кластеров — {@link LargeTradeMarkerColorOptions.timeSnapMs}.
+ * Сделки одного snap-бакета и стороны склеиваются в hits[].
  */
 export function buildEventTimeLargeTradeChartMarkers(
   largeTrades: readonly {
@@ -453,12 +459,18 @@ export function buildEventTimeLargeTradeChartMarkers(
   const baselineVolume = options?.baselineVolume ?? 0;
   const colorByNotional = options?.colorByNotional === true;
   const lotSize = options?.lotSize ?? 1;
+  const timeSnapMs =
+    options?.timeSnapMs != null && Number.isFinite(options.timeSnapMs) && options.timeSnapMs > 0
+      ? options.timeSnapMs
+      : 1_000;
   const byKey = new Map<string, { time: number; side: 'buy' | 'sell'; hits: ReplayAlgoMarkerHit[] }>();
   for (const trade of largeTrades) {
     if (!(trade.qty > 0) || (trade.side !== 'buy' && trade.side !== 'sell') || !(trade.timeMs > 0)) continue;
-    const time = Math.floor(trade.timeMs / 1000);
-    if (!(time > 0)) continue;
-    const key = `${time}|${trade.side}`;
+    const snapStartMs = Math.floor(trade.timeMs / timeSnapMs) * timeSnapMs;
+    if (!(snapStartMs > 0)) continue;
+    // Дробные sec при snap < 1s — чтобы marker.time * 1000 сохранял ms.
+    const time = snapStartMs / 1000;
+    const key = `${snapStartMs}|${trade.side}`;
     const existing = byKey.get(key);
     const minPrice =
       Number.isFinite(trade.minPrice) && (trade.minPrice as number) > 0

@@ -597,8 +597,8 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
 
   const largeTradeMarkers = useMemo(() => {
     if (!largeTradesEnabled || !symbol || !twapSetting) return [];
-    return buildClusterChartLargeTradeMarkers(symbol, largeTradeSizes, twapSetting);
-  }, [largeTradesEnabled, symbol, twapSetting, largeTradeSizes]);
+    return buildClusterChartLargeTradeMarkers(symbol, largeTradeSizes, twapSetting, bucketMs);
+  }, [largeTradesEnabled, symbol, twapSetting, largeTradeSizes, bucketMs]);
 
   const largeTradeZones = useMemo(() => {
     if (!largeTradesEnabled || !symbol || !twapSetting) return [];

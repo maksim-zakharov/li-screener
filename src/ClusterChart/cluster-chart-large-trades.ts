@@ -224,16 +224,20 @@ export function mergeClusterChartSizeHits(
 
 /**
  * Строит маркеры L/S из уже отфильтрованных sizes.
+ * @param bucketMs — ТФ колонки кластера: склейка L/S по этому шагу (0.2s → 200), не по целой секунде.
  */
 export function buildClusterChartLargeTradeMarkers(
   ticker: string,
   sizes: readonly AlorServerSizeHit[],
   setting: ChartTwapTickerSetting,
+  bucketMs: number = 1_000,
 ): ReplayAlgoChartMarker[] {
   if (!sizes.length) return [];
   const minVolume = setting.largeTradesMinVolume;
   const baseline = largeTradeColorBaseline(ticker, minVolume);
   const colors = resolveTwChartThemeColors();
+  const timeSnapMs =
+    Number.isFinite(bucketMs) && bucketMs > 0 ? Math.min(bucketMs, 1_000) : 1_000;
   // На canvas alpha 0.35 почти не видно поверх кластеров — плотнее, чем TV SVG.
   return buildEventTimeLargeTradeChartMarkers(
     sizes.map((hit) => ({
@@ -254,6 +258,7 @@ export function buildClusterChartLargeTradeMarkers(
       baselineVolume: baseline,
       colorByNotional: usesStockNotionalRUB(ticker),
       lotSize: stockLotSize(ticker),
+      timeSnapMs,
     },
   );
 }
