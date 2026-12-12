@@ -17,8 +17,18 @@ export async function createAlertPositionLine(
   }
 
   try {
+    let anchorTimeSec = Math.floor(Date.now() / 1000)
+    try {
+      const range = chart.getVisibleRange?.()
+      if (range && Number.isFinite(range.to)) {
+        anchorTimeSec = Math.floor(range.to)
+      }
+    } catch {
+      // visible range недоступен — оставляем текущее время
+    }
+
     return await chart.createShape(
-      { price: alert.price },
+      { time: anchorTimeSec, price: alert.price },
       {
         shape: 'horizontal_line',
         text: getAlertPositionLineText(alert),
