@@ -176,6 +176,8 @@ export const alertsStoreApi = {
   getAlertsByTicker: (ticker: string, onlyEnabled = true) =>
     useAlertsStore.getState().getAlertsByTicker(ticker, onlyEnabled),
   deleteAlert: (alert: Alert) => useAlertsStore.getState().deleteAlert(alert),
+  setAlertEnabled: (alert: Alert, enabled: boolean) =>
+    useAlertsStore.getState().setAlertEnabled(alert, enabled),
   updateAlertPrice: (alert: Alert, price: number) =>
     useAlertsStore.getState().updateAlertPrice(alert, price),
   openAlertDialog: (draft: AlertDraft) => useAlertsStore.getState().openAlertDialog(draft),

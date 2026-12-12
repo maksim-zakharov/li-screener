@@ -30,7 +30,7 @@ export function processChartBarForAlerts(rawTicker: string, close: number): void
         }),
       })
       if (alert.trigger === 'once') {
-        alertsStoreApi.deleteAlert(alert)
+        alertsStoreApi.setAlertEnabled(alert, false)
       }
     }
     if (alert.condition === 'moreThen' && close > alert.price) {
@@ -42,7 +42,7 @@ export function processChartBarForAlerts(rawTicker: string, close: number): void
         }),
       })
       if (alert.trigger === 'once') {
-        alertsStoreApi.deleteAlert(alert)
+        alertsStoreApi.setAlertEnabled(alert, false)
       }
     }
   })

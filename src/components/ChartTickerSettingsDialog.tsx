@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Trash } from 'lucide-react'
 import { getTelegramNotificationsService } from '@/api/telegramNotifications.service'
+import { TelegramSetupGuide } from '@/components/TelegramSetupGuide'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -195,6 +196,15 @@ export function ChartTickerSettingsDialog() {
                   />
                 </div>
               </div>
+
+              <details className="rounded-md border border-[rgba(166,189,213,0.2)] bg-[rgba(255,255,255,0.02)] px-3 py-2">
+                <summary className="cursor-pointer select-none text-xs font-medium text-foreground marker:text-muted-foreground">
+                  Как узнать User ID и получить токен бота
+                </summary>
+                <div className="mt-2 border-t border-[rgba(166,189,213,0.12)] pt-3">
+                  <TelegramSetupGuide />
+                </div>
+              </details>
 
               {!hasTelegramConfigured ? (
                 <p className="text-sm text-muted-foreground">
