@@ -264,7 +264,6 @@ export const ReplayOrderbookCanvas = forwardRef<ReplayOrderbookCanvasHandle, Rep
       playing,
       settings.signalSoundsEnabled,
       settingsKey,
-      symbol,
       tickerLabel,
     ]);
 
