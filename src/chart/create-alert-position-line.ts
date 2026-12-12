@@ -5,7 +5,8 @@ import { getAlertPositionLineText, type Alert } from '@/stores/alerts'
 const LINE_STYLE_DASHED = 2
 
 /**
- * Рисует locked horizontal_line алерта (пунктир, без ручного удаления).
+ * Рисует horizontal_line алерта (белый пунктир).
+ * Можно драгать; с графика не сохраняется и скрыта из дерева объектов.
  */
 export async function createAlertPositionLine(
   chart: IChartWidgetApi,
@@ -21,8 +22,8 @@ export async function createAlertPositionLine(
       {
         shape: 'horizontal_line',
         text: getAlertPositionLineText(alert),
-        lock: true,
-        disableSelection: true,
+        lock: false,
+        disableSelection: false,
         disableSave: true,
         disableUndo: true,
         showInObjectsTree: false,

@@ -8,11 +8,15 @@ export {
   normalizeAlertTickerKey,
 } from './alerts.utils'
 export {
+  findAlertChartShapeByEntityId,
+  isAlertChartRemoveSuppressed,
   notifyAlertChartSubscribers,
+  rebindAlertChartShapePrice,
   registerAlertChartLine,
   removeAlertChartLine,
   removeAlertChartLines,
   subscribeAlertChart,
+  unregisterAlertChartShapeByEntityId,
 } from './alerts-chart-bridge'
 export {
   alertsStoreApi,

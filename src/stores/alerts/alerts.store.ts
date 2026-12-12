@@ -28,6 +28,8 @@ interface AlertsStoreActions {
   addAlert: (alert: Alert) => void
   /** Удаляет алерт. */
   deleteAlert: (alert: Alert) => void
+  /** Обновляет цену алерта (drag линии), без перерисовки с нуля. */
+  updateAlertPrice: (alert: Alert, price: number) => Alert | null
   /** Включает / выключает алерт. */
   setAlertEnabled: (alert: Alert, enabled: boolean) => void
   /** Открывает диалог настройки алерта. */
@@ -84,6 +86,31 @@ export const useAlertsStore = create<AlertsStore>()(
           return
         }
         applyAlertsMutation(set, alerts, [alert], [])
+      },
+
+      updateAlertPrice: (alert, price) => {
+        if (!Number.isFinite(price) || price <= 0) {
+          return null
+        }
+        let updated: Alert | null = null
+        const alerts = get().alerts.map((row) => {
+          if (!areAlertsEqual(row, alert)) {
+            return row
+          }
+          updated = normalizeAlert({ ...row, price: Number(price.toFixed(5)) })
+          return updated
+        })
+        if (!updated) {
+          return null
+        }
+        if (alerts.length === 0) {
+          allowNextEmptyAlertsPersist()
+        }
+        set({
+          alerts,
+          alertsByTicker: buildAlertsByTickerIndex(alerts),
+        })
+        return updated
       },
 
       setAlertEnabled: (alert, enabled) => {
@@ -149,6 +176,8 @@ export const alertsStoreApi = {
   getAlertsByTicker: (ticker: string, onlyEnabled = true) =>
     useAlertsStore.getState().getAlertsByTicker(ticker, onlyEnabled),
   deleteAlert: (alert: Alert) => useAlertsStore.getState().deleteAlert(alert),
+  updateAlertPrice: (alert: Alert, price: number) =>
+    useAlertsStore.getState().updateAlertPrice(alert, price),
   openAlertDialog: (draft: AlertDraft) => useAlertsStore.getState().openAlertDialog(draft),
 }
 
