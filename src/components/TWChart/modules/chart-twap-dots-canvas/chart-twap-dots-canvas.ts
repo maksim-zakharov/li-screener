@@ -1,6 +1,7 @@
-// @ts-nocheck
-const _h: any = new Proxy(function(){}, { get: () => _h, apply: () => _h, construct: () => ({}) })
-export default _h
-export const __stub = _h
-export const CHART_TWAP_DOT_BAR_OFFSET_PX = _h
-export const CHART_TWAP_DOT_RADIUS_PX = _h
+/** Радиус точки TWAP (CSS px). */
+export const CHART_TWAP_DOT_RADIUS_PX = 2.5
+
+/**
+ * Смещение от high/low (CSS px): чуть больше радиуса.
+ */
+export const CHART_TWAP_DOT_BAR_OFFSET_PX = 3

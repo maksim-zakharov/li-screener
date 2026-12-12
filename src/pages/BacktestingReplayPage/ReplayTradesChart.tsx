@@ -14,9 +14,12 @@ import {
 } from './replay-chart-tooltip-layout';
 import { GripVertical, Trash2, X } from 'lucide-react';
 import {
+  CandlestickSeries,
   ColorType,
   CrosshairMode,
   createChart,
+  HistogramSeries,
+  LineSeries,
   LineStyle,
   type IChartApi,
   type IPriceLine,
@@ -1204,7 +1207,8 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       },
     });
 
-    const series = chart.addCandlestickSeries({
+    // LWC v5: addSeries(Definition, options) вместо addCandlestickSeries / addLineSeries.
+    const series = chart.addSeries(CandlestickSeries, {
       upColor: colors.success,
       downColor: colors.destructive,
       borderUpColor: colors.success,
@@ -1218,7 +1222,7 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       },
     });
 
-    const volume = chart.addHistogramSeries({
+    const volume = chart.addSeries(HistogramSeries, {
       priceFormat: { type: 'volume' },
       priceScaleId: 'volume',
       lastValueVisible: false,
@@ -1229,7 +1233,7 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       borderVisible: false,
     });
 
-    const oiFizLong = chart.addLineSeries({
+    const oiFizLong = chart.addSeries(LineSeries, {
       color: 'var(--tmp-22c55e)',
       lineWidth: 2,
       priceScaleId: 'oi',
@@ -1238,7 +1242,7 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       title: 'OI физ Long',
       visible: false,
     });
-    const oiFizShort = chart.addLineSeries({
+    const oiFizShort = chart.addSeries(LineSeries, {
       color: 'var(--tmp-ef4444)',
       lineWidth: 2,
       priceScaleId: 'oi',
@@ -1247,7 +1251,7 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       title: 'OI физ Short',
       visible: false,
     });
-    const oiYurLong = chart.addLineSeries({
+    const oiYurLong = chart.addSeries(LineSeries, {
       color: 'var(--tmp-3b82f6)',
       lineWidth: 2,
       priceScaleId: 'oi',
@@ -1256,7 +1260,7 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       title: 'OI юр Long',
       visible: false,
     });
-    const oiYurShort = chart.addLineSeries({
+    const oiYurShort = chart.addSeries(LineSeries, {
       color: 'var(--tmp-f97316)',
       lineWidth: 2,
       priceScaleId: 'oi',
@@ -1265,7 +1269,7 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       title: 'OI юр Short',
       visible: false,
     });
-    const oiFizLongClients = chart.addLineSeries({
+    const oiFizLongClients = chart.addSeries(LineSeries, {
       color: 'var(--tmp-86efac)',
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,
@@ -1275,7 +1279,7 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       title: 'Участн. физ Long',
       visible: false,
     });
-    const oiFizShortClients = chart.addLineSeries({
+    const oiFizShortClients = chart.addSeries(LineSeries, {
       color: 'var(--tmp-fca5a5)',
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,
@@ -1285,7 +1289,7 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       title: 'Участн. физ Short',
       visible: false,
     });
-    const oiYurLongClients = chart.addLineSeries({
+    const oiYurLongClients = chart.addSeries(LineSeries, {
       color: 'var(--tmp-93c5fd)',
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,
@@ -1295,7 +1299,7 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       title: 'Участн. юр Long',
       visible: false,
     });
-    const oiYurShortClients = chart.addLineSeries({
+    const oiYurShortClients = chart.addSeries(LineSeries, {
       color: 'var(--tmp-fdba74)',
       lineWidth: 1,
       lineStyle: LineStyle.Dashed,

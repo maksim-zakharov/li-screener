@@ -1,8 +1,26 @@
 import { useCallback, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
-import { getCurrentWindow } from '@tauri-apps/api/window'
+import { getCurrentWindow, type Window as TauriWindow } from '@tauri-apps/api/window'
 import { Minus, Square, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
+
+/**
+ * Безопасный доступ к текущему окну Tauri.
+ * `VITE_TAURI=1` включает shell-режим и без `__TAURI_INTERNALS__` (браузерный DEV) —
+ * прямой `getCurrentWindow()` тогда падает на `.metadata` и роняет всё дерево React.
+ */
+function tryGetCurrentWindow(): TauriWindow | null {
+  if (typeof window === 'undefined') return null
+  const internals = (
+    window as typeof window & { __TAURI_INTERNALS__?: { metadata?: unknown } }
+  ).__TAURI_INTERNALS__
+  if (internals?.metadata == null) return null
+  try {
+    return getCurrentWindow()
+  } catch {
+    return null
+  }
+}
 
 /** Высота кастомного title bar (совпадает с CSS `--tauri-titlebar-h`). */
 export const TAURI_TITLE_BAR_H_PX = 24
@@ -95,7 +113,8 @@ export function TauriTitleBar() {
   useEffect(() => {
     if (!isTauriShell()) return
     let cancelled = false
-    const win = getCurrentWindow()
+    const win = tryGetCurrentWindow()
+    if (!win) return
 
     const sync = async () => {
       try {
@@ -137,32 +156,32 @@ export function TauriTitleBar() {
     if (event.button !== 0) return
     const target = event.target as HTMLElement | null
     if (target?.closest('[data-tauri-no-drag]')) return
-    void getCurrentWindow()
-      .startDragging()
+    void tryGetCurrentWindow()
+      ?.startDragging()
       .catch(() => undefined)
   }, [])
 
   const onTitleDoubleClick = useCallback(() => {
-    void getCurrentWindow()
-      .toggleMaximize()
+    void tryGetCurrentWindow()
+      ?.toggleMaximize()
       .catch(() => undefined)
   }, [])
 
   const onMinimize = useCallback(() => {
-    void getCurrentWindow()
-      .minimize()
+    void tryGetCurrentWindow()
+      ?.minimize()
       .catch(() => undefined)
   }, [])
 
   const onToggleMaximize = useCallback(() => {
-    void getCurrentWindow()
-      .toggleMaximize()
+    void tryGetCurrentWindow()
+      ?.toggleMaximize()
       .catch(() => undefined)
   }, [])
 
   const onClose = useCallback(() => {
-    void getCurrentWindow()
-      .close()
+    void tryGetCurrentWindow()
+      ?.close()
       .catch(() => undefined)
   }, [])
 

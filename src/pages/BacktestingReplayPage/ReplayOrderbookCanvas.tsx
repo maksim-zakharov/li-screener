@@ -8,7 +8,6 @@ import React, {
   useRef,
   useState,
 } from 'react';
-import { useTranslation } from 'react-i18next';
 import { Snowflake } from 'lucide-react';
 import { toast } from 'sonner';
 import {
@@ -163,7 +162,6 @@ export const ReplayOrderbookCanvas = forwardRef<ReplayOrderbookCanvasHandle, Rep
     },
     ref,
   ) {
-    const { t } = useTranslation();
     const canvasApiRef = useRef<ScalpingOrderbookCanvasHandle | null>(null);
     const onTicksAggregateMsChangeRef = useRef(onTicksAggregateMsChange);
     onTicksAggregateMsChangeRef.current = onTicksAggregateMsChange;
@@ -253,16 +251,11 @@ export const ReplayOrderbookCanvas = forwardRef<ReplayOrderbookCanvasHandle, Rep
       }
       const details = appeared
         .map((level) => {
-          const sideLabel = t(
-            level.side === 'bid' ? 'scalpingMoex.icebergSideBid' : 'scalpingMoex.icebergSideAsk',
-          );
-          return t('scalpingMoex.icebergToastDescription', {
-            side: sideLabel,
-            price: formatScalpingOrderbookPrice(level.price),
-          });
+          const sideLabel = level.side === 'bid' ? 'бид' : 'аск';
+          return `${sideLabel} · ${formatScalpingOrderbookPrice(level.price)}`;
         })
         .join(', ');
-      toast.message(t('scalpingMoex.icebergToastTitle', { ticker: symbol }), {
+      toast.message(`Айс · ${symbol}`, {
         description: details,
         icon: <Snowflake className="size-4 text-sky-400" aria-hidden />,
       });
@@ -271,7 +264,7 @@ export const ReplayOrderbookCanvas = forwardRef<ReplayOrderbookCanvasHandle, Rep
       playing,
       settings.signalSoundsEnabled,
       settingsKey,
-      t,
+      symbol,
       tickerLabel,
     ]);
 

@@ -4,6 +4,15 @@ import { isTauriShell } from '@/tauri/is-tauri-shell'
 let cachedBase = ''
 let inflight: Promise<string> | null = null
 
+/** Есть ли runtime IPC Tauri (не только `VITE_TAURI=1` в браузере). */
+function hasTauriInvoke(): boolean {
+  if (typeof window === 'undefined') return false
+  const internals = (
+    window as typeof window & { __TAURI_INTERNALS__?: { invoke?: unknown } }
+  ).__TAURI_INTERNALS__
+  return typeof internals?.invoke === 'function'
+}
+
 /**
  * Absolute origin локального Rust replay API (Tauri).
  * В WebView без Tauri — пусто (страница недоступна).
@@ -25,18 +34,33 @@ export function getReplayApiBaseUrl(): string {
 export async function ensureReplayApiBaseUrl(): Promise<string> {
   const current = getReplayApiBaseUrl()
   if (current) return current
-  if (!isTauriShell()) {
+  if (!isTauriShell() || !hasTauriInvoke()) {
     throw new Error('Replay API доступен только в Tauri')
   }
   if (!inflight) {
-    inflight = invoke<string>('get_replay_api_base')
-      .then((base) => {
-        cachedBase = String(base ?? '').trim().replace(/\/$/, '')
-        return cachedBase
-      })
-      .finally(() => {
-        inflight = null
-      })
+    inflight = (async () => {
+      // Сервер поднимается в setup() асинхронно — несколько попыток.
+      const delaysMs = [0, 150, 400, 800, 1500]
+      let lastError: unknown
+      for (const delay of delaysMs) {
+        if (delay > 0) {
+          await new Promise((r) => setTimeout(r, delay))
+        }
+        try {
+          const base = await invoke<string>('get_replay_api_base')
+          cachedBase = String(base ?? '').trim().replace(/\/$/, '')
+          if (cachedBase) return cachedBase
+          lastError = new Error('Пустой replay API base')
+        } catch (err) {
+          lastError = err
+        }
+      }
+      throw lastError instanceof Error
+        ? lastError
+        : new Error(String(lastError ?? 'Replay API недоступен'))
+    })().finally(() => {
+      inflight = null
+    })
   }
   return inflight
 }
