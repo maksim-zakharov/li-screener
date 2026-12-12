@@ -3,6 +3,8 @@ import {
   buildMoexAlgoDetectionOptions,
   detectMoexAlgosFromPrints,
   isMoexAlgoPatternConfirmed,
+  resolveMoexAlgoDebounceMultiplier,
+  shouldKeepMoexAlgoPatternInList,
 } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
 import { resolveTwChartThemeColors, withAlpha } from '@/ClusterChart/deps/components/tw-chart-theme';
 import { formatMarkVolume } from '@/ClusterChart/deps/components/chart-bar-marks';
@@ -41,11 +43,12 @@ export function resolveClusterChartTwapConfirmedEndMs(
  * Только live-серия: lastTime … lastTime + intervalMs.
  */
 export function resolveClusterChartTwapUnconfirmedEndMs(
-  pattern: Pick<MoexAlgoPattern, 'lastTime' | 'intervalMs'>,
+  pattern: Pick<MoexAlgoPattern, 'lastTime' | 'intervalMs' | 'count'>,
   nowMs: number = Date.now(),
 ): number {
   if (!(pattern.lastTime > 0) || !(pattern.intervalMs > 0)) return 0;
-  if (!isServerTwapLive(pattern, nowMs)) return 0;
+  const debounceMult = resolveMoexAlgoDebounceMultiplier(pattern);
+  if (!isServerTwapLive(pattern, nowMs, debounceMult)) return 0;
   return pattern.lastTime + pattern.intervalMs;
 }
 
@@ -53,7 +56,7 @@ export function resolveClusterChartTwapUnconfirmedEndMs(
  * Правый край занятости дорожки (confirmed + optional unconfirmed clip).
  */
 export function resolveClusterChartTwapLaneEndMs(
-  pattern: Pick<MoexAlgoPattern, 'lastTime' | 'intervalMs'>,
+  pattern: Pick<MoexAlgoPattern, 'lastTime' | 'intervalMs' | 'count'>,
   nowMs: number = Date.now(),
 ): number {
   const confirmed = resolveClusterChartTwapConfirmedEndMs(pattern);
@@ -86,6 +89,7 @@ export function detectClusterChartTwapPatterns(
   for (const t of algoTrades) {
     if (t.time > maxTime) maxTime = t.time;
   }
+  const nowMs = maxTime + 1;
   return detectMoexAlgosFromPrints(
     algoTrades,
     buildMoexAlgoDetectionOptions(
@@ -93,9 +97,9 @@ export function detectClusterChartTwapPatterns(
         algoMinVolume: opts?.minVolume ?? 0,
         algoMinDurationSec: opts?.minDurationSec ?? 0,
       },
-      maxTime + 1,
+      nowMs,
     ),
-  );
+  ).filter((pattern) => shouldKeepMoexAlgoPatternInList(pattern, nowMs));
 }
 
 /**

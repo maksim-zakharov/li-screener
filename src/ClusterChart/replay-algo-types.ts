@@ -4,6 +4,7 @@ import {
   buildMoexAlgoDetectionOptions,
   detectMoexAlgosFromPrints,
   isMoexAlgoPatternConfirmed,
+  shouldKeepMoexAlgoPatternInList,
 } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
 import type { MoexDetectionTickerSettings } from '@/ClusterChart/deps/ScalpingMoex/moex-detection-settings';
 import type { ReplayTimelineEvent } from '@/ClusterChart/replay-api-stub';
@@ -56,7 +57,10 @@ export function detectReplayAlgos(
         ? options.minDurationMs / 1000
         : 0,
   };
-  return detectMoexAlgosFromPrints(trades, buildMoexAlgoDetectionOptions(settings, maxTime + 1));
+  const nowMs = maxTime + 1;
+  return detectMoexAlgosFromPrints(trades, buildMoexAlgoDetectionOptions(settings, nowMs)).filter(
+    (pattern) => shouldKeepMoexAlgoPatternInList(pattern, nowMs),
+  );
 }
 
 /**

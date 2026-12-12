@@ -76,7 +76,13 @@ export const MOEX_ALGO_DEFAULT_MIN_LENGTH = 2;
 export const MOEX_ALGO_DEFAULT_CONFIRMED_LENGTH = 4;
 /** Мин. объём агрегата (клипа) для детекции. */
 export const MOEX_ALGO_DEFAULT_MIN_VOLUME = 10;
+/** Окно «ещё жив» после lastTime для подтверждённого TWAP (в интервалах). */
 export const MOEX_ALGO_DEFAULT_DEBOUNCE_MULTIPLIER = 3;
+/**
+ * Окно ожидания следующего удара для черновика (в интервалах).
+ * Нет удара через тот же тайминг → неактивен и уходит из списка.
+ */
+export const MOEX_ALGO_DRAFT_DEBOUNCE_MULTIPLIER = 1;
 export const MOEX_ALGO_DEFAULT_MIN_INTERVAL_MS = 200;
 export const MOEX_ALGO_DEFAULT_MIN_FILL_RATE = 0.35;
 export const MOEX_ALGO_DEFAULT_CLIP_GAP_MS = 50;
@@ -102,6 +108,50 @@ export function isMoexAlgoPatternConfirmed(
       ? Math.floor(confirmedLength)
       : MOEX_ALGO_DEFAULT_CONFIRMED_LENGTH;
   return pattern.count >= threshold;
+}
+
+/**
+ * Множитель debounce: черновик ждёт 1 следующий слот, подтверждённый — полный debounce.
+ */
+export function resolveMoexAlgoDebounceMultiplier(
+  pattern: Pick<MoexAlgoPattern, 'count'>,
+  confirmedDebounceMultiplier: number = MOEX_ALGO_DEFAULT_DEBOUNCE_MULTIPLIER,
+): number {
+  if (isMoexAlgoPatternConfirmed(pattern)) {
+    return confirmedDebounceMultiplier > 0
+      ? confirmedDebounceMultiplier
+      : MOEX_ALGO_DEFAULT_DEBOUNCE_MULTIPLIER;
+  }
+  return MOEX_ALGO_DRAFT_DEBOUNCE_MULTIPLIER;
+}
+
+/**
+ * Жива ли серия сейчас (lastTime + interval × debounce).
+ * Черновик гаснет после одного пропущенного тайминга.
+ */
+export function isMoexAlgoPatternLive(
+  pattern: Pick<MoexAlgoPattern, 'lastTime' | 'intervalMs' | 'count'>,
+  nowMs: number = Date.now(),
+  confirmedDebounceMultiplier: number = MOEX_ALGO_DEFAULT_DEBOUNCE_MULTIPLIER,
+): boolean {
+  if (!(pattern.lastTime > 0) || !(pattern.intervalMs > 0)) return false;
+  const mult = resolveMoexAlgoDebounceMultiplier(pattern, confirmedDebounceMultiplier);
+  return nowMs <= pattern.lastTime + pattern.intervalMs * mult;
+}
+
+/**
+ * Что оставляем в списке TWAP: подтверждённые всегда; черновики — только пока ждут следующий удар.
+ */
+export function shouldKeepMoexAlgoPatternInList(
+  pattern: Pick<MoexAlgoPattern, 'lastTime' | 'intervalMs' | 'count' | 'active'>,
+  nowMs?: number,
+  confirmedDebounceMultiplier: number = MOEX_ALGO_DEFAULT_DEBOUNCE_MULTIPLIER,
+): boolean {
+  if (isMoexAlgoPatternConfirmed(pattern)) return true;
+  if (nowMs != null && Number.isFinite(nowMs)) {
+    return isMoexAlgoPatternLive(pattern, nowMs, confirmedDebounceMultiplier);
+  }
+  return pattern.active === true;
 }
 
 /** Состояние инкрементальной склейки клипов для детекции алгоса. */
@@ -670,14 +720,16 @@ function collectAlgoPatternCandidates(
     );
     const fillRate = filledSuffix.length / suffixSpanSlots;
 
-    const aliveUntil = last.time + intervalMs * debounceMultiplier;
+    const count = series.length;
+    const aliveMult = resolveMoexAlgoDebounceMultiplier({ count }, debounceMultiplier);
+    const aliveUntil = last.time + intervalMs * aliveMult;
     const isActive = nowMs <= aliveUntil;
 
     candidates.push({
       volume: resolveDominantVolume(series),
       side: last.side,
       intervalMs,
-      count: series.length,
+      count,
       startTime: first.time,
       lastTime: last.time,
       active: isActive,
