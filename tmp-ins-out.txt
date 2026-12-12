@@ -1,0 +1,120 @@
+﻿[vite] app buildId: 2026-12-12T20:43:06.345Z
+
+ RUN  v5.1.2 D:/Projects/li-screener
+
+stdout | src/ClusterChart/cluster-chart-insertion.test.ts > CNYRUB_TOM 2026-12-11 day run > insertion + market-ice по дню, известный кейс 19:45:51
+{
+  "trades": 66581,
+  "insertions": 6,
+  "marketIce": 12,
+  "knownA": [
+    {
+      "kind": "sell-then-buy",
+      "stop": 12.41,
+      "burst": 44154,
+      "sweep": 32824,
+      "response": 14135,
+      "stopVol": 9034,
+      "conc": 0.64,
+      "t": "2026-12-11T14:45:51.856Z",
+      "range": "12.405–12.4185"
+    }
+  ],
+  "knownB": [
+    {
+      "kind": "sell-then-buy",
+      "stop": 12.4,
+      "burst": 19240,
+      "sweep": 14642,
+      "response": 6422,
+      "stopVol": 4093,
+      "conc": 0.64,
+      "t": "2026-12-11T14:46:25.746Z",
+      "range": "12.3945–12.4025"
+    }
+  ],
+  "knownC": [
+    {
+      "kind": "sell-then-buy",
+      "stop": 12.395,
+      "burst": 12343,
+      "sweep": 9693,
+      "response": 7436,
+      "stopVol": 6106,
+      "conc": 0.82,
+      "t": "2026-12-11T14:50:38.002Z",
+      "range": "12.391–12.3955"
+    }
+  ],
+  "topInsertions": [
+    {
+      "kind": "sell-then-buy",
+      "stop": 12.41,
+      "burst": 44154,
+      "sweep": 32824,
+      "response": 14135,
+      "conc": 0.64,
+      "t": "2026-12-11T14:45:51.856Z"
+    },
+    {
+      "kind": "sell-then-buy",
+      "stop": 12.385,
+      "burst": 36596,
+      "sweep": 30450,
+      "response": 6546,
+      "conc": 0.65,
+      "t": "2026-12-11T12:57:25.279Z"
+    },
+    {
+      "kind": "sell-then-buy",
+      "stop": 12.375,
+      "burst": 19607,
+      "sweep": 17367,
+      "response": 20324,
+      "conc": 0.89,
+      "t": "2026-12-11T14:54:03.522Z"
+    },
+    {
+      "kind": "sell-then-buy",
+      "stop": 12.4,
+      "burst": 19240,
+      "sweep": 14642,
+      "response": 6422,
+      "conc": 0.64,
+      "t": "2026-12-11T14:46:25.746Z"
+    },
+    {
+      "kind": "sell-then-buy",
+      "stop": 12.375,
+      "burst": 16077,
+      "sweep": 14151,
+      "response": 3668,
+      "conc": 0.92,
+      "t": "2026-12-11T12:59:31.847Z"
+    },
+    {
+      "kind": "sell-then-buy",
+      "stop": 12.395,
+      "burst": 12343,
+      "sweep": 9693,
+      "response": 7436,
+      "conc": 0.82,
+      "t": "2026-12-11T14:50:38.002Z"
+    }
+  ]
+}
+
+ ↓ src/ClusterChart/cluster-chart-insertion.test.ts > isClusterChartCnyRoundPrice > ловит .40 / .405 / .41
+ ↓ src/ClusterChart/cluster-chart-insertion.test.ts > pickClusterChartInsertionStopPrice > берёт круглую с макс. объёмом ответа
+ ↓ src/ClusterChart/cluster-chart-insertion.test.ts > pickClusterChartInsertionStopPrice > мягкий круглый: 12.3975 → 12.40 в пределах 5 тиков
+ ↓ src/ClusterChart/cluster-chart-insertion.test.ts > collectClusterChartInsertionLevels (synthetic) > ловит sell→buy вставку на 12.41
+ ↓ src/ClusterChart/cluster-chart-insertion.test.ts > collectClusterChartInsertionLevels (synthetic) > не ловит вспышку ниже 8k суммарно за 200мс
+ ✓ src/ClusterChart/cluster-chart-insertion.test.ts > CNYRUB_TOM 2026-12-11 day run > insertion + market-ice по дню, известный кейс 19:45:51 1426ms
+ ↓ src/ClusterChart/cluster-chart-insertion.test.ts > buildClusterChartInsertionBursts > суммирует buy+sell в 200мс бакете
+ ↓ src/ClusterChart/cluster-chart-insertion.test.ts > buildClusterChartInsertionLegs > склеивает одну сторону при маленьком gap
+
+ Test Files  1 passed (1)
+      Tests  1 passed | 7 skipped (8)
+   Start at  01:43:06
+   Duration  1.57s (tests 98%, transform 1%, import 1%)
+

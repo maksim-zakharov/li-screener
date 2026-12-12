@@ -7,6 +7,11 @@ import { usesMoexTapeIceDetection } from '@/ClusterChart/deps/ScalpingMoex/detec
 import type { MoexAlgoPattern } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
 import type { ReplayAlgoChartMarker } from '@/ClusterChart/replay-algo-types';
 import {
+  buildClusterChartInsertionMarkers,
+  collectClusterChartInsertionLevels,
+  mapClusterChartInsertionToIcebergLevels,
+} from './cluster-chart-insertion';
+import {
   buildClusterChartMarketIceMarkers,
   collectClusterChartMarketIceLevels,
   mapClusterChartMarketIceToIcebergLevels,
@@ -111,17 +116,35 @@ export function resolveClusterChartTwapAndPosition(
       : [];
 
   let marketIcebergLevels: ClusterChartIcebergLevel[] = [];
+  let marketIceMarkers: ReplayAlgoChartMarker[] = [];
   if (marketIcesEnabled && symbol && usesMoexTapeIceDetection(symbol) && trades.length) {
     const raw = collectClusterChartMarketIceLevels(symbol, trades, { priceEps });
-    marketIcebergLevels = filterClusterChartIcebergLevels(
+    const marketMapped = filterClusterChartIcebergLevels(
       mapClusterChartMarketIceToIcebergLevels(raw),
       marketIceMinVolume,
     );
+    const insertions = collectClusterChartInsertionLevels(symbol, trades, {
+      priceEps,
+      tick: priceEps > 0 ? priceEps * 2 : undefined,
+    });
+    const insertionMapped = filterClusterChartIcebergLevels(
+      mapClusterChartInsertionToIcebergLevels(insertions),
+      marketIceMinVolume,
+    );
+    marketIcebergLevels = [...marketMapped, ...insertionMapped];
+    const insertionsForMarks =
+      marketIceMinVolume > 0
+        ? insertions.filter(
+            (hit) =>
+              (hit.burstVolume > 0 ? hit.burstVolume : hit.sweepVolume + hit.responseVolume) >=
+              marketIceMinVolume,
+          )
+        : insertions;
+    marketIceMarkers = [
+      ...buildClusterChartMarketIceMarkers(marketMapped),
+      ...buildClusterChartInsertionMarkers(insertionsForMarks),
+    ];
   }
-
-  const marketIceMarkers = marketIcebergLevels.length
-    ? buildClusterChartMarketIceMarkers(marketIcebergLevels)
-    : [];
 
   const fills = mergeClusterChartPositionFills(
     collectClusterChartPositionFills(marketIcebergLevels),

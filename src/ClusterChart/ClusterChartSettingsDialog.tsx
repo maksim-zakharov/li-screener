@@ -201,7 +201,7 @@ export const ClusterChartSettingsDialog: React.FC<ClusterChartSettingsDialogProp
                 htmlFor="cluster-chart-market-ices"
                 className="cursor-pointer text-sm font-medium"
               >
-                Айс по рынку
+                Айс по рынку (+ вставки)
               </Label>
               <span className="text-[11px] text-muted-foreground">
                 Continuation: шорт с диапазоном → ask-айс / лонг → bid-айс (перезаряд сразу после,

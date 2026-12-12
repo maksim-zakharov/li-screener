@@ -95,8 +95,8 @@ export interface ReplayAlgoChartMarker {
   price: number;
   /** aboveBar / belowBar */
   position: 'aboveBar' | 'belowBar';
-  /** L / S — крупная; A — market-ice */
-  letter: 'L' | 'S' | 'A';
+  /** L / S — крупная; A — market-ice; I — вставка */
+  letter: 'L' | 'S' | 'A' | 'I';
   /** Заливка круга */
   fillColor: string;
   /** Цвет буквы / обводки */
