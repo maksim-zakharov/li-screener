@@ -130,19 +130,41 @@ async function replayFetch<T>(
 }
 
 /**
+ * Глобальный календарь дней с данными (без symbol).
+ */
+export async function fetchReplayDays(options?: {
+  /** Abort */
+  signal?: AbortSignal;
+}): Promise<ReplayDayAvailability[]> {
+  const data = await replayFetch<{ days: ReplayDayAvailability[] }>(
+    'replay/days',
+    undefined,
+    options?.signal,
+  );
+  return data.days ?? [];
+}
+
+/**
  * Список символов с данными.
  * counts=false (по умолчанию) — только тикеры, без count/min/max.
+ * day — YYYY-MM-DD: тикеры только за этот день (полный список).
  */
 export async function fetchReplaySymbols(options?: {
   /** Включить tradeCount/orderbookCount (медленнее) */
   counts?: boolean;
+  /** День YYYY-MM-DD */
+  day?: string;
   /** Abort */
   signal?: AbortSignal;
 }): Promise<ReplaySymbolInfo[]> {
   const counts = options?.counts === true;
+  const day = options?.day?.trim() ?? '';
   const data = await replayFetch<{ symbols: ReplaySymbolInfo[] }>(
     'replay/symbols',
-    { counts: counts ? '1' : '0' },
+    {
+      counts: counts ? '1' : '0',
+      ...(day ? { day } : {}),
+    },
     options?.signal,
   );
   return data.symbols ?? [];

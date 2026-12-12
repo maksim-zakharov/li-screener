@@ -59,6 +59,7 @@ pub async fn start_replay_server(cache_dir: PathBuf) -> Result<String, String> {
 
     let app = Router::new()
         .route("/health", get(handle_health))
+        .route("/replay/days", get(handle_archive_days))
         .route("/replay/symbols", get(handle_symbols))
         .route("/replay/availability", get(handle_availability))
         .route("/replay/day-stats", get(handle_day_stats))
@@ -102,6 +103,8 @@ async fn handle_health() -> Json<Value> {
 struct CountsQuery {
     #[serde(default)]
     counts: Option<String>,
+    #[serde(default)]
+    day: Option<String>,
 }
 
 fn parse_counts(raw: Option<&str>) -> bool {
@@ -111,13 +114,26 @@ fn parse_counts(raw: Option<&str>) -> bool {
     )
 }
 
+async fn handle_archive_days(State(state): State<AppState>) -> Response {
+    match state.store.list_archive_days().await {
+        Ok(days) => Json(json!({ "days": days })).into_response(),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))).into_response(),
+    }
+}
+
 async fn handle_symbols(
     State(state): State<AppState>,
     Query(q): Query<CountsQuery>,
 ) -> Response {
-    let _with_counts = parse_counts(q.counts.as_deref());
-    match state.store.list_symbols().await {
-        Ok(symbols) => Json(json!({ "symbols": symbols, "counts": _with_counts })).into_response(),
+    let with_counts = parse_counts(q.counts.as_deref());
+    let day = q.day.as_deref().map(str::trim).filter(|d| !d.is_empty());
+    match state.store.list_symbols(day).await {
+        Ok(symbols) => Json(json!({
+            "symbols": symbols,
+            "counts": with_counts,
+            "day": day.unwrap_or("")
+        }))
+        .into_response(),
         Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))).into_response(),
     }
 }

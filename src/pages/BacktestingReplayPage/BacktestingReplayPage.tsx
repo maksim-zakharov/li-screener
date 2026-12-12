@@ -20,8 +20,8 @@ import {
 } from '../ScalpingMoex/moex-detection-settings';
 import {
   ensureReplayApiBaseUrl,
-  fetchReplayAvailability,
   fetchReplayDayStats,
+  fetchReplayDays,
   fetchReplayDetections,
   fetchReplayEventsPages,
   fetchReplayOrderbookFrames,
@@ -29,7 +29,6 @@ import {
   REPLAY_ORDERBOOK_FRAMES_AFTER,
   REPLAY_ORDERBOOK_FRAMES_BEFORE,
   fetchReplaySymbols,
-  pickRandomReplayDayWithTradesAndOrderbook,
   type ReplayDayAvailability,
   type ReplaySymbolInfo,
   type ReplayTimelineEvent,
@@ -255,8 +254,6 @@ export const BacktestingReplayPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialSymbolQueryRef = useRef(searchParams.get('symbol')?.trim() ?? '');
   const initialDayQueryRef = useRef(searchParams.get('day')?.trim() ?? '');
-  /** Последний symbol, для которого уже грузили availability (не сбрасывать day зря). */
-  const daysLoadedForSymbolRef = useRef('');
   const replayPageInitRef = useRef(false);
   if (!replayPageInitRef.current) {
     replayPageInitRef.current = true;
@@ -301,8 +298,6 @@ export const BacktestingReplayPage: React.FC = () => {
     ((opts: { playheadMs: number; force: boolean; prefetch?: boolean }) => Promise<void>) | null
   >(null);
   const daysRef = useRef<ReplayDayAvailability[]>([]);
-  /** Symbol, для которого уже грузили availability?counts=1. */
-  const daysCountsSymbolRef = useRef('');
   const volumeProfileTradesRef = useRef<readonly ReplayVolumeProfileTrade[]>([]);
   const loadingRunRef = useRef(false);
   const loadingTailRef = useRef(false);
@@ -778,23 +773,70 @@ export const BacktestingReplayPage: React.FC = () => {
     };
   }, []);
 
+  // Сначала календарь архива (день → потом тикеры).
   useEffect(() => {
     let cancelled = false;
-    replaySessionStore.patch({ loadingMeta: true });
-    // Без counts — только тикеры, метрики грузятся отдельно (day-stats).
+    replaySessionStore.patch({ loadingDays: true, error: null });
     ensureReplayApiBaseUrl()
-      .then(() => fetchReplaySymbols({ counts: false }))
+      .then(() => fetchReplayDays())
+      .then((list) => {
+        if (cancelled) return;
+        replaySessionStore.patch({ days: list });
+        if (list.length === 0) {
+          replaySessionStore.patch({ day: '', error: 'Нет дней с данными в архиве' });
+          return;
+        }
+        const want =
+          initialDayQueryRef.current ||
+          searchParams.get('day')?.trim() ||
+          dayRef.current ||
+          '';
+        const fromQuery = want ? list.find((item) => item.day === want) : undefined;
+        const nextDay = fromQuery?.day ?? list[list.length - 1]!.day;
+        if (nextDay !== replaySessionStore.getSnapshot().day) {
+          replaySessionStore.patch({ day: nextDay });
+        }
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          replaySessionStore.patch({ error: err instanceof Error ? err.message : String(err) });
+        }
+      })
+      .finally(() => {
+        if (!cancelled) replaySessionStore.patch({ loadingDays: false });
+      });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- только mount
+  }, []);
+
+  // Тикеры за выбранный день (полный список).
+  useEffect(() => {
+    if (!day) {
+      replaySessionStore.patch({ symbols: [], loadingMeta: false });
+      return;
+    }
+    let cancelled = false;
+    replaySessionStore.patch({ loadingMeta: true, error: null });
+    ensureReplayApiBaseUrl()
+      .then(() => fetchReplaySymbols({ counts: false, day }))
       .then((list) => {
         if (cancelled) return;
         replaySessionStore.patch({ symbols: list });
-        if (list.length === 0) return;
+        if (list.length === 0) {
+          replaySessionStore.patch({
+            symbol: '',
+            error: 'Нет тикеров с Deals+Quotes за этот день',
+          });
+          return;
+        }
         const snap = replaySessionStore.getSnapshot();
         const fromQuery = (
           searchParams.get('symbol')?.trim() ||
           initialSymbolQueryRef.current ||
           ''
         ).trim();
-        // Не перетираем query/текущий тикер первым из списка при подгрузке.
         const preferred =
           (fromQuery && list.find((item) => item.symbol === fromQuery)?.symbol) ||
           (snap.symbol && list.find((item) => item.symbol === snap.symbol)?.symbol) ||
@@ -804,7 +846,9 @@ export const BacktestingReplayPage: React.FC = () => {
         }
       })
       .catch((err: unknown) => {
-        if (!cancelled) replaySessionStore.patch({ error: err instanceof Error ? err.message : String(err) });
+        if (!cancelled) {
+          replaySessionStore.patch({ error: err instanceof Error ? err.message : String(err) });
+        }
       })
       .finally(() => {
         if (!cancelled) replaySessionStore.patch({ loadingMeta: false });
@@ -812,10 +856,10 @@ export const BacktestingReplayPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- только mount; query читаем актуально в then
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- query читаем в then
+  }, [day]);
 
-  // Query → store: не терять symbol/day из URL (в т.ч. после сброса day при смене тикера).
+  // Query → store.
   useEffect(() => {
     const qSym = searchParams.get('symbol')?.trim() ?? '';
     const qDay = searchParams.get('day')?.trim() ?? '';
@@ -830,103 +874,22 @@ export const BacktestingReplayPage: React.FC = () => {
     }
   }, [searchParams]);
 
-  // Пишем выбранный инструмент и день в query (shareable / reload).
+  // Пишем день и инструмент в query.
   useEffect(() => {
-    if (!symbol) return;
+    if (!day) return;
     setSearchParams(
       (prev) => {
-        const sameSymbol = prev.get('symbol') === symbol;
-        const sameDay = !day || prev.get('day') === day;
+        const sameSymbol = !symbol || prev.get('symbol') === symbol;
+        const sameDay = prev.get('day') === day;
         if (sameSymbol && sameDay) return prev;
         const next = new URLSearchParams(prev);
-        next.set('symbol', symbol);
-        // Пустой day не трогаем query — иначе при смене symbol мигает сброс.
-        if (day) next.set('day', day);
+        next.set('day', day);
+        if (symbol) next.set('symbol', symbol);
         return next;
       },
       { replace: true },
     );
   }, [symbol, day, setSearchParams]);
-
-  useEffect(() => {
-    if (!symbol) {
-      daysLoadedForSymbolRef.current = '';
-      replaySessionStore.patch({ days: [] });
-      replaySessionStore.patch({ day: '' });
-      replaySessionStore.patch({ loadingDays: false });
-      return;
-    }
-    let cancelled = false;
-    const preferredDay =
-      initialDayQueryRef.current ||
-      searchParams.get('day')?.trim() ||
-      dayRef.current ||
-      '';
-    const symbolChanged = daysLoadedForSymbolRef.current !== symbol;
-    daysLoadedForSymbolRef.current = symbol;
-
-    loadGenRef.current += 1;
-    windowAbortRef.current?.abort();
-    windowAbortRef.current = null;
-    orderbookDayAbortRef.current?.abort();
-    orderbookDayAbortRef.current = null;
-    orderbookDayLoadedRef.current = false;
-    loadingOrderbooksDayRef.current = false;
-    replaySessionStore.patch({ orderbookDayLoaded: false });
-    replaySessionStore.patch({ loadingOrderbooksDay: false });
-    // Не затираем day в '' — оставляем query/текущий, пока availability не ответит.
-    if (symbolChanged) {
-      replaySessionStore.patch({
-        days: [],
-        day: preferredDay,
-        ready: false,
-        error: null,
-        loadingDays: true,
-        candleCount: 0,
-      });
-      loadedEventsRef.current = [];
-      coverageRef.current = [];
-      volumeProfileTradesRef.current = [];
-      daysCountsSymbolRef.current = '';
-      timelineApiRef.current?.setCoverage(CLEAR_TIMELINE_COVERAGE);
-      chartApiRef.current?.setVolumeProfileTrades(EMPTY_VP_TRADES);
-      playerRef.current.pause();
-    } else {
-      replaySessionStore.patch({ loadingDays: true, error: null });
-    }
-    // Только дни/min/max — без count (каунтеры подтянем day-stats при выборе даты).
-    fetchReplayAvailability(symbol, { counts: false })
-      .then((list) => {
-        if (cancelled) return;
-        replaySessionStore.patch({ days: list });
-        if (list.length > 0) {
-          const want =
-            preferredDay ||
-            initialDayQueryRef.current ||
-            searchParams.get('day')?.trim() ||
-            '';
-          const fromQuery = want ? list.find((item) => item.day === want) : undefined;
-          const nextDay = fromQuery?.day ?? list[list.length - 1]!.day;
-          if (nextDay !== replaySessionStore.getSnapshot().day) {
-            replaySessionStore.patch({ day: nextDay });
-          }
-        } else {
-          replaySessionStore.patch({ day: '' });
-          replaySessionStore.patch({ error: 'Нет дней с данными для этого инструмента' });
-        }
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) replaySessionStore.patch({ error: err instanceof Error ? err.message : String(err) });
-      })
-      .finally(() => {
-        if (!cancelled) replaySessionStore.patch({ loadingDays: false });
-      });
-    return () => {
-      cancelled = true;
-    };
-    // preferredDay / searchParams читаем на смене symbol; day в deps не нужен.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- только смена инструмента
-  }, [symbol]);
 
   useEffect(() => {
     let raf = 0;
@@ -2814,56 +2777,30 @@ export const BacktestingReplayPage: React.FC = () => {
 
   const pickingRandomDay = useReplaySessionStore((s) => s.pickingRandomDay);
 
-  const onRandomDayClick = useCallback(async () => {
-    if (!symbol || pickingRandomDay || loadingDays) return;
-    replaySessionStore.patch({ pickingRandomDay: true });
-    replaySessionStore.patch({ error: null });
+  const onRandomDayClick = useCallback(() => {
+    if (pickingRandomDay || loadingDays || daysRef.current.length === 0) return;
+    replaySessionStore.patch({ pickingRandomDay: true, error: null });
     try {
-      let pool = daysRef.current;
-      // day-stats ставит count только на текущий день → .some(count>0) ложно «готово»,
-      // random снова выбирает тот же день и setDay ничего не меняет.
-      const counted = pool.filter((item) => item.tradeCount > 0 || item.orderbookCount > 0).length;
-      const countsReady =
-        daysCountsSymbolRef.current === symbol && counted >= Math.min(2, pool.length);
-      if (!countsReady) {
-        pool = await fetchReplayAvailability(symbol, { counts: true });
-        replaySessionStore.patch({ days: pool });
-        daysRef.current = pool;
-        daysCountsSymbolRef.current = symbol;
-      }
-      const nextDay = pickRandomReplayDayWithTradesAndOrderbook(pool, { excludeDay: day });
-      if (!nextDay) {
-        replaySessionStore.patch({ error: 'Нет дней со сделками и стаканом' });
+      const pool = daysRef.current.filter((item) => item.day !== day);
+      const list = pool.length > 0 ? pool : daysRef.current;
+      if (list.length === 0) {
+        replaySessionStore.patch({ error: 'Нет дней в архиве' });
         return;
       }
+      const nextDay = list[Math.floor(Math.random() * list.length)]!.day;
       if (nextDay === day) {
         replaySessionStore.patch({ error: 'Подходит только текущий день' });
         return;
       }
       replaySessionStore.patch({ day: nextDay });
-    } catch (err: unknown) {
-      replaySessionStore.patch({ error: err instanceof Error ? err.message : String(err) });
     } finally {
       replaySessionStore.patch({ pickingRandomDay: false });
     }
-  }, [day, loadingDays, pickingRandomDay, symbol]);
+  }, [day, loadingDays, pickingRandomDay]);
 
   return (
     <div className="flex h-[calc(100vh-var(--app-chrome-offset,52px))] min-h-0 min-w-0 flex-col gap-1 overflow-hidden p-1">
       <div className="flex shrink-0 flex-wrap items-end gap-3 rounded-[2px] bg-card p-3">
-        <div className="flex min-w-[140px] flex-col gap-1">
-          <Label htmlFor="replay-symbol">Инструмент</Label>
-          <SearchSelect
-            id="replay-symbol"
-            value={symbol || undefined}
-            disabled={loadingMeta || symbols.length === 0}
-            placeholder={symbols.length === 0 ? 'Нет данных' : 'Выберите'}
-            searchPlaceholder="Поиск…"
-            options={symbols.map((item) => ({ value: item.symbol, label: item.symbol }))}
-            onValueChange={(next) => replaySessionStore.patch({ symbol: next })}
-            className="min-w-[160px]"
-          />
-        </div>
         <div className="flex min-w-[200px] flex-col gap-1">
           <Label htmlFor="replay-day">День</Label>
           <div className="flex items-center gap-1">
@@ -2918,14 +2855,29 @@ export const BacktestingReplayPage: React.FC = () => {
             </Button>
           </div>
         </div>
+        <div className="flex min-w-[140px] flex-col gap-1">
+          <Label htmlFor="replay-symbol">Инструмент</Label>
+          <SearchSelect
+            id="replay-symbol"
+            value={symbol || undefined}
+            disabled={!day || loadingMeta || symbols.length === 0}
+            placeholder={
+              !day ? 'Сначала день' : loadingMeta ? 'Загрузка…' : symbols.length === 0 ? 'Нет данных' : 'Выберите'
+            }
+            searchPlaceholder="Поиск…"
+            options={symbols.map((item) => ({ value: item.symbol, label: item.symbol }))}
+            onValueChange={(next) => replaySessionStore.patch({ symbol: next })}
+            className="min-w-[160px]"
+          />
+        </div>
         <Button
           type="button"
           variant="outline"
           size="icon"
           className="h-9 w-9 shrink-0"
-          title="Случайный день со стаканом и сделками"
-          onClick={() => void onRandomDayClick()}
-          disabled={!symbol || days.length === 0 || loadingDays || pickingRandomDay}
+          title="Случайный день архива"
+          onClick={() => onRandomDayClick()}
+          disabled={days.length === 0 || loadingDays || pickingRandomDay}
         >
           <Dices className="h-4 w-4" />
         </Button>

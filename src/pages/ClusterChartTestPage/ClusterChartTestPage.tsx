@@ -27,8 +27,8 @@ import { parseMoexPnlScaleFromSecurity } from '@/ClusterChart/cluster-chart-pnl-
 import type { ClusterChartPnlScale } from '@/ClusterChart/cluster-chart-position'
 import {
   ensureReplayApiBaseUrl,
-  fetchReplayAvailability,
   fetchReplayDayStats,
+  fetchReplayDays,
   fetchReplayDetections,
   fetchReplayEventsPages,
   fetchReplaySymbols,
@@ -553,11 +553,40 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
     [symbol, patchTwapSetting],
   )
 
+  // Календарь архива (день → потом тикеры).
   useEffect(() => {
     let cancelled = false
+    setLoadingDays(true)
+    void ensureReplayApiBaseUrl()
+      .then(() => fetchReplayDays())
+      .then((list) => {
+        if (cancelled) return
+        const sorted = [...list].sort((a, b) => b.day.localeCompare(a.day))
+        setDays(sorted)
+      })
+      .catch((err) => {
+        if (!cancelled) setError(err instanceof Error ? err.message : String(err))
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingDays(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  // Тикеры за день; для «сегодня» — последний день архива (пул селекта).
+  useEffect(() => {
+    if (embeddedInClusters) return
+    let cancelled = false
+    const archiveDay = isClusterChartTodayDay(day) ? days[0]?.day : day
+    if (!archiveDay) {
+      if (!isClusterChartTodayDay(day)) setSymbols([])
+      return
+    }
     setLoadingMeta(true)
     void ensureReplayApiBaseUrl()
-      .then(() => fetchReplaySymbols({ counts: false }))
+      .then(() => fetchReplaySymbols({ counts: false, day: archiveDay }))
       .then((list) => {
         if (cancelled) return
         const sorted = [...list].sort((a, b) => a.symbol.localeCompare(b.symbol))
@@ -580,37 +609,7 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
     return () => {
       cancelled = true
     }
-  }, [])
-
-  useEffect(() => {
-    if (!symbol) {
-      setDays([])
-      return
-    }
-    let cancelled = false
-    setLoadingDays(true)
-    void ensureReplayApiBaseUrl()
-      .then(() => fetchReplayAvailability(symbol, { counts: true }))
-      .then((list) => {
-        if (cancelled) return
-        const sorted = [...list].sort((a, b) => b.day.localeCompare(a.day))
-        setDays(sorted)
-        setDay((prev) => {
-          if (isClusterChartTodayDay(prev)) return CLUSTER_CHART_TODAY_DAY
-          if (prev && sorted.some((item) => item.day === prev)) return prev
-          return CLUSTER_CHART_TODAY_DAY
-        })
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err instanceof Error ? err.message : String(err))
-      })
-      .finally(() => {
-        if (!cancelled) setLoadingDays(false)
-      })
-    return () => {
-      cancelled = true
-    }
-  }, [symbol])
+  }, [day, days, embeddedInClusters])
 
   useEffect(() => {
     let cancelled = false

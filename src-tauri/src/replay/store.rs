@@ -48,48 +48,81 @@ impl Store {
         }
     }
 
-    /// Список символов (последние дни архива).
-    pub async fn list_symbols(&self) -> Result<Vec<SymbolInfo>, String> {
+    /// Список символов.
+    /// `day` — YYYY-MM-DD: полный список Deals+Quotes за день; `None` — union всего архива (без капа).
+    pub async fn list_symbols(&self, day: Option<&str>) -> Result<Vec<SymbolInfo>, String> {
+        if let Some(day) = day.map(str::trim).filter(|d| !d.is_empty()) {
+            NaiveDate::parse_from_str(day, "%Y-%m-%d")
+                .map_err(|_| "day должен быть YYYY-MM-DD".to_string())?;
+            return self.list_symbols_for_day(day).await;
+        }
         let days = self.client.list_days().await?;
         if days.is_empty() {
             return Ok(Vec::new());
         }
-        let scan = if days.len() > 5 {
-            &days[days.len() - 5..]
-        } else {
-            &days[..]
-        };
         let mut seen = HashSet::new();
         let mut out = Vec::new();
-        for day in scan.iter().rev() {
-            let tickers = match self.client.tickers_with_deals_and_quotes(day).await {
+        for day in days.iter().rev() {
+            let part = match self.list_symbols_for_day(day).await {
                 Ok(t) => t,
                 Err(_) => continue,
             };
-            for qs in tickers {
-                let alor = to_alor_name_with_day(&qs, day);
-                if !seen.insert(alor.clone()) {
+            for item in part {
+                if !seen.insert(item.symbol.clone()) {
                     continue;
                 }
-                let day_start = NaiveDate::parse_from_str(day, "%Y-%m-%d")
-                    .ok()
-                    .and_then(|d| d.and_hms_opt(0, 0, 0))
-                    .map(|ndt| Utc.from_utc_datetime(&ndt))
-                    .unwrap_or_else(Utc::now);
-                let day_end = day_start + Duration::days(1) - Duration::milliseconds(1);
-                out.push(SymbolInfo {
-                    symbol: alor,
-                    min_time: day_start,
-                    max_time: day_end,
-                    trade_count: 0,
-                    orderbook_count: 0,
-                });
-            }
-            if out.len() >= 30 {
-                break;
+                out.push(item);
             }
         }
         out.sort_by(|a, b| a.symbol.cmp(&b.symbol));
+        Ok(out)
+    }
+
+    /// Полный список тикеров дня (Deals+Quotes), без капа.
+    pub async fn list_symbols_for_day(&self, day: &str) -> Result<Vec<SymbolInfo>, String> {
+        let tickers = self.client.tickers_with_deals_and_quotes(day).await?;
+        let day_start = NaiveDate::parse_from_str(day, "%Y-%m-%d")
+            .ok()
+            .and_then(|d| d.and_hms_opt(0, 0, 0))
+            .map(|ndt| Utc.from_utc_datetime(&ndt))
+            .unwrap_or_else(Utc::now);
+        let day_end = day_start + Duration::days(1) - Duration::milliseconds(1);
+        let mut out = Vec::with_capacity(tickers.len());
+        for qs in tickers {
+            let alor = to_alor_name_with_day(&qs, day);
+            out.push(SymbolInfo {
+                symbol: alor,
+                min_time: day_start,
+                max_time: day_end,
+                trade_count: 0,
+                orderbook_count: 0,
+            });
+        }
+        out.sort_by(|a, b| a.symbol.cmp(&b.symbol));
+        Ok(out)
+    }
+
+    /// Глобальный календарь дней архива.
+    pub async fn list_archive_days(&self) -> Result<Vec<DayAvailability>, String> {
+        let days = self.client.list_days().await?;
+        let mut out = Vec::with_capacity(days.len());
+        for day in days {
+            let Ok(start) = NaiveDate::parse_from_str(&day, "%Y-%m-%d") else {
+                continue;
+            };
+            let Some(ndt) = start.and_hms_opt(0, 0, 0) else {
+                continue;
+            };
+            let min_time = Utc.from_utc_datetime(&ndt);
+            let max_time = min_time + Duration::days(1) - Duration::milliseconds(1);
+            out.push(DayAvailability {
+                day,
+                min_time,
+                max_time,
+                trade_count: 0,
+                orderbook_count: 0,
+            });
+        }
         Ok(out)
     }
 
