@@ -1613,13 +1613,17 @@ export const BacktestingReplayPage: React.FC = () => {
   }, []);
 
   /**
-   * OI AlgoGoPack: фьючерс + токен → автоподгрузка; кнопка — показать/скрыть панели.
+   * Фьючерс + AlgoPack-токен → включаем OI и грузим историю дня.
+   * Кнопка тулбара только скрывает панели (openInterestActive=false).
    */
   useEffect(() => {
-    if (!openInterestActive || !oiSupported || !oiTokenPresent || !symbol || !(dayToMs > dayFromMs)) {
-      replaySessionStore.patch({ openInterestSeries: null });
+    const canLoad = oiSupported && oiTokenPresent && Boolean(symbol) && dayToMs > dayFromMs;
+    if (!canLoad) {
+      replaySessionStore.patch({ openInterestActive: false, openInterestSeries: null });
       return;
     }
+    // Автопоказ при смене инструмента/токена/дня (ручной toggle сбрасывается).
+    replaySessionStore.patch({ openInterestActive: true, openInterestSeries: null });
     let cancelled = false;
     void (async () => {
       try {
@@ -1629,43 +1633,25 @@ export const BacktestingReplayPage: React.FC = () => {
           till: Math.ceil(dayToMs / 1000),
         }).unwrap();
         if (cancelled) return;
+        if (!replaySessionStore.getSnapshot().openInterestActive) return;
         const series = mapAlgopackOiHistoryToReplaySeries(points);
-        replaySessionStore.patch({
-          openInterestSeries:
-            series.fizLong.length > 0 ||
-            series.fizShort.length > 0 ||
-            series.yurLong.length > 0 ||
-            series.yurShort.length > 0 ||
-            series.fiz.length > 0 ||
-            series.yur.length > 0
-              ? series
-              : null,
-        });
-      } catch {
+        const hasData =
+          series.fizLong.length > 0 ||
+          series.fizShort.length > 0 ||
+          series.yurLong.length > 0 ||
+          series.yurShort.length > 0 ||
+          series.fiz.length > 0 ||
+          series.yur.length > 0;
+        replaySessionStore.patch({ openInterestSeries: hasData ? series : null });
+      } catch (err) {
+        console.warn('Replay OI:', err);
         if (!cancelled) replaySessionStore.patch({ openInterestSeries: null });
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [
-    openInterestActive,
-    oiSupported,
-    oiTokenPresent,
-    symbol,
-    dayFromMs,
-    dayToMs,
-    triggerOiHistory,
-  ]);
-
-  // Фьючерс + токен — сразу включаем панели ΔOI; иначе сбрасываем.
-  useEffect(() => {
-    const shouldShow = oiSupported && oiTokenPresent;
-    replaySessionStore.patch({
-      openInterestActive: shouldShow,
-      openInterestSeries: null,
-    });
-  }, [symbol, oiSupported, oiTokenPresent]);
+  }, [oiSupported, oiTokenPresent, symbol, dayFromMs, dayToMs, triggerOiHistory]);
 
   /**
    * Подгружает неделю реальных свечей выбранного ТФ до локальной полуночи дня.

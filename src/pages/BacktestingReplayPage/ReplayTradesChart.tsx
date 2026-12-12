@@ -1235,45 +1235,6 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       borderVisible: false,
     });
 
-    const histOpts = {
-      priceFormat: { type: 'volume' as const },
-      lastValueVisible: true,
-      priceLineVisible: false,
-      base: 0,
-    };
-    const oiFizLongPane = chart.addPane(true);
-    const oiFizLong = oiFizLongPane.addSeries(HistogramSeries, {
-      ...histOpts,
-      title: 'Δ ОИ Физ Long',
-      color: OI_VOLUME_UP_COLOR,
-      visible: false,
-    });
-    oiFizLongPane.setStretchFactor(0.001);
-    const oiFizShortPane = chart.addPane(true);
-    const oiFizShort = oiFizShortPane.addSeries(HistogramSeries, {
-      ...histOpts,
-      title: 'Δ ОИ Физ Short',
-      color: OI_VOLUME_UP_COLOR,
-      visible: false,
-    });
-    oiFizShortPane.setStretchFactor(0.001);
-    const oiYurLongPane = chart.addPane(true);
-    const oiYurLong = oiYurLongPane.addSeries(HistogramSeries, {
-      ...histOpts,
-      title: 'Δ ОИ Юр Long',
-      color: OI_VOLUME_UP_COLOR,
-      visible: false,
-    });
-    oiYurLongPane.setStretchFactor(0.001);
-    const oiYurShortPane = chart.addPane(true);
-    const oiYurShort = oiYurShortPane.addSeries(HistogramSeries, {
-      ...histOpts,
-      title: 'Δ ОИ Юр Short',
-      color: OI_VOLUME_UP_COLOR,
-      visible: false,
-    });
-    oiYurShortPane.setStretchFactor(0.001);
-
     const algoMarkers = new AlgoLetterMarkersPrimitive();
     series.attachPrimitive(algoMarkers);
     algoMarkersRef.current = algoMarkers;
@@ -1319,15 +1280,6 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
     chartRef.current = chart;
     seriesRef.current = series;
     volumeRef.current = volume;
-    oiFizLongRef.current = oiFizLong;
-    oiFizShortRef.current = oiFizShort;
-    oiYurLongRef.current = oiYurLong;
-    oiYurShortRef.current = oiYurShort;
-    oiFizLongPaneRef.current = oiFizLongPane;
-    oiFizShortPaneRef.current = oiFizShortPane;
-    oiYurLongPaneRef.current = oiYurLongPane;
-    oiYurShortPaneRef.current = oiYurShortPane;
-
     const persistUserShapes = () => {
       saveReplayUserDrawings(drawingsSymbolRef.current, {
         rectangles: userRectanglesRef.current,
@@ -2492,32 +2444,42 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       oiYurLongPaneRef.current = null;
       oiYurShortPaneRef.current = null;
     };
+    // chart создаётся один раз; OI-панели добавляются лениво в эффекте openInterest
   }, []);
 
   /**
-   * Четыре панели ΔOI (физ/юр × long/short) — гистограммы от нуля.
+   * Четыре панели ΔOI — создаём только при данных, иначе removePane (без «волосков»).
    */
   useEffect(() => {
-    const oiFizLong = oiFizLongRef.current;
-    const oiFizShort = oiFizShortRef.current;
-    const oiYurLong = oiYurLongRef.current;
-    const oiYurShort = oiYurShortRef.current;
-    const oiFizLongPane = oiFizLongPaneRef.current;
-    const oiFizShortPane = oiFizShortPaneRef.current;
-    const oiYurLongPane = oiYurLongPaneRef.current;
-    const oiYurShortPane = oiYurShortPaneRef.current;
-    if (
-      !oiFizLong ||
-      !oiFizShort ||
-      !oiYurLong ||
-      !oiYurShort ||
-      !oiFizLongPane ||
-      !oiFizShortPane ||
-      !oiYurLongPane ||
-      !oiYurShortPane
-    ) {
-      return;
-    }
+    const chart = chartRef.current;
+    if (!chart) return;
+
+    const disposeOiPanes = () => {
+      const panes = [
+        oiYurShortPaneRef.current,
+        oiYurLongPaneRef.current,
+        oiFizShortPaneRef.current,
+        oiFizLongPaneRef.current,
+      ].filter((pane): pane is IPaneApi<Time> => pane != null);
+      panes
+        .map((pane) => pane.paneIndex())
+        .sort((a, b) => b - a)
+        .forEach((index) => {
+          try {
+            chart.removePane(index);
+          } catch {
+            // уже снята
+          }
+        });
+      oiFizLongRef.current = null;
+      oiFizShortRef.current = null;
+      oiYurLongRef.current = null;
+      oiYurShortRef.current = null;
+      oiFizLongPaneRef.current = null;
+      oiFizShortPaneRef.current = null;
+      oiYurLongPaneRef.current = null;
+      oiYurShortPaneRef.current = null;
+    };
 
     const deltas = buildReplayOiDeltaHistograms(openInterest);
     const hasOi =
@@ -2525,6 +2487,44 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       deltas.fizShort.length > 0 ||
       deltas.yurLong.length > 0 ||
       deltas.yurShort.length > 0;
+
+    if (!hasOi) {
+      disposeOiPanes();
+      return;
+    }
+
+    const histOpts = {
+      priceFormat: { type: 'volume' as const },
+      lastValueVisible: true,
+      priceLineVisible: false,
+      base: 0,
+    };
+
+    const ensurePane = (
+      paneRef: { current: IPaneApi<Time> | null },
+      seriesRefLocal: { current: ISeriesApi<'Histogram'> | null },
+      title: string,
+    ): { pane: IPaneApi<Time>; series: ISeriesApi<'Histogram'> } => {
+      if (paneRef.current && seriesRefLocal.current) {
+        return { pane: paneRef.current, series: seriesRefLocal.current };
+      }
+      const pane = chart.addPane(true);
+      const series = pane.addSeries(HistogramSeries, {
+        ...histOpts,
+        title,
+        color: OI_VOLUME_UP_COLOR,
+      });
+      pane.setHeight(72);
+      pane.setStretchFactor(0.35);
+      paneRef.current = pane;
+      seriesRefLocal.current = series;
+      return { pane, series };
+    };
+
+    const fizLong = ensurePane(oiFizLongPaneRef, oiFizLongRef, 'Δ ОИ Физ Long');
+    const fizShort = ensurePane(oiFizShortPaneRef, oiFizShortRef, 'Δ ОИ Физ Short');
+    const yurLong = ensurePane(oiYurLongPaneRef, oiYurLongRef, 'Δ ОИ Юр Long');
+    const yurShort = ensurePane(oiYurShortPaneRef, oiYurShortRef, 'Δ ОИ Юр Short');
 
     const applyDeltaHist = (
       series: ISeriesApi<'Histogram'>,
@@ -2540,20 +2540,19 @@ export const ReplayTradesChart = forwardRef<ReplayTradesChartHandle, ReplayTrade
       );
       const show = points.length > 0;
       series.applyOptions({ visible: show });
-      pane.setStretchFactor(show ? 0.22 : 0.001);
+      if (show) {
+        pane.setHeight(72);
+        pane.setStretchFactor(0.35);
+      } else {
+        pane.setHeight(1);
+        pane.setStretchFactor(0.001);
+      }
     };
 
-    applyDeltaHist(oiFizLong, oiFizLongPane, deltas.fizLong);
-    applyDeltaHist(oiFizShort, oiFizShortPane, deltas.fizShort);
-    applyDeltaHist(oiYurLong, oiYurLongPane, deltas.yurLong);
-    applyDeltaHist(oiYurShort, oiYurShortPane, deltas.yurShort);
-
-    if (!hasOi) {
-      oiFizLongPane.setStretchFactor(0.001);
-      oiFizShortPane.setStretchFactor(0.001);
-      oiYurLongPane.setStretchFactor(0.001);
-      oiYurShortPane.setStretchFactor(0.001);
-    }
+    applyDeltaHist(fizLong.series, fizLong.pane, deltas.fizLong);
+    applyDeltaHist(fizShort.series, fizShort.pane, deltas.fizShort);
+    applyDeltaHist(yurLong.series, yurLong.pane, deltas.yurLong);
+    applyDeltaHist(yurShort.series, yurShort.pane, deltas.yurShort);
   }, [openInterest]);
 
   const candlesSigRef = useRef('');
