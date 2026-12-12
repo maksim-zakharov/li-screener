@@ -155,3 +155,52 @@ function dedupeAscendingOi(points: readonly ReplayOiLinePoint[]): ReplayOiLinePo
   }
   return out;
 }
+
+/** Четыре дельты OI (физ/юр × long/short) для гистограмм. */
+export interface ReplayOiDeltaHistograms {
+  /** Δ физ Long */
+  fizLong: ReplayOiLinePoint[];
+  /** Δ физ Short */
+  fizShort: ReplayOiLinePoint[];
+  /** Δ юр Long */
+  yurLong: ReplayOiLinePoint[];
+  /** Δ юр Short */
+  yurShort: ReplayOiLinePoint[];
+}
+
+/**
+ * Дельта между соседними снимками абсолютного OI (как OiChart Column).
+ */
+export function buildReplayOiDeltaSeries(
+  points: readonly ReplayOiLinePoint[],
+): ReplayOiLinePoint[] {
+  if (points.length < 2) return [];
+  const out: ReplayOiLinePoint[] = [];
+  for (let i = 1; i < points.length; i += 1) {
+    const prev = points[i - 1]!;
+    const curr = points[i]!;
+    const delta = curr.value - prev.value;
+    if (!Number.isFinite(delta)) continue;
+    out.push({ time: curr.time, value: delta });
+  }
+  return out;
+}
+
+/**
+ * Четыре серии ΔOI для раздельных гистограмм на графике реплея.
+ */
+export function buildReplayOiDeltaHistograms(
+  series: ReplayOiChartSeries | null | undefined,
+): ReplayOiDeltaHistograms {
+  if (!series) {
+    return { fizLong: [], fizShort: [], yurLong: [], yurShort: [] };
+  }
+  const fizLongAbs = series.fizLong.length ? series.fizLong : series.fiz;
+  const yurLongAbs = series.yurLong.length ? series.yurLong : series.yur;
+  return {
+    fizLong: buildReplayOiDeltaSeries(fizLongAbs),
+    fizShort: buildReplayOiDeltaSeries(series.fizShort),
+    yurLong: buildReplayOiDeltaSeries(yurLongAbs),
+    yurShort: buildReplayOiDeltaSeries(series.yurShort),
+  };
+}

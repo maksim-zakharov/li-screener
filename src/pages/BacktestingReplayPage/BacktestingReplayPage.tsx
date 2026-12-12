@@ -1,5 +1,9 @@
 // @ts-nocheck
-import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  getOiServiceToken,
+  OI_SERVICE_TOKEN_CHANGED_EVENT,
+} from '../../api/oi-service';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowLeftRight, ChevronLeft, ChevronRight, Dices, Layers, Sparkles } from 'lucide-react';
 import { Button } from '../../components/ui/button';
@@ -1595,12 +1599,24 @@ export const BacktestingReplayPage: React.FC = () => {
   }, [loadingRun, loadingTail, ready, symbol, day]);
 
   const oiSupported = useMemo(() => replaySymbolSupportsOpenInterest(symbol), [symbol]);
+  const [oiTokenPresent, setOiTokenPresent] = useState(() => Boolean(getOiServiceToken()));
+
+  useEffect(() => {
+    const syncOiToken = () => setOiTokenPresent(Boolean(getOiServiceToken()));
+    syncOiToken();
+    window.addEventListener(OI_SERVICE_TOKEN_CHANGED_EVENT, syncOiToken);
+    window.addEventListener('storage', syncOiToken);
+    return () => {
+      window.removeEventListener(OI_SERVICE_TOKEN_CHANGED_EVENT, syncOiToken);
+      window.removeEventListener('storage', syncOiToken);
+    };
+  }, []);
 
   /**
-   * OI AlgoGoPack — только по кнопке, за день выбранного тикера.
+   * OI AlgoGoPack: фьючерс + токен → автоподгрузка; кнопка — показать/скрыть панели.
    */
   useEffect(() => {
-    if (!openInterestActive || !oiSupported || !symbol || !(dayToMs > dayFromMs)) {
+    if (!openInterestActive || !oiSupported || !oiTokenPresent || !symbol || !(dayToMs > dayFromMs)) {
       replaySessionStore.patch({ openInterestSeries: null });
       return;
     }
@@ -1614,16 +1630,17 @@ export const BacktestingReplayPage: React.FC = () => {
         }).unwrap();
         if (cancelled) return;
         const series = mapAlgopackOiHistoryToReplaySeries(points);
-        replaySessionStore.patch({ openInterestSeries: 
-          series.fizLong.length > 0 ||
+        replaySessionStore.patch({
+          openInterestSeries:
+            series.fizLong.length > 0 ||
             series.fizShort.length > 0 ||
             series.yurLong.length > 0 ||
             series.yurShort.length > 0 ||
             series.fiz.length > 0 ||
             series.yur.length > 0
-            ? series
-            : null,
-         });
+              ? series
+              : null,
+        });
       } catch {
         if (!cancelled) replaySessionStore.patch({ openInterestSeries: null });
       }
@@ -1631,13 +1648,24 @@ export const BacktestingReplayPage: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [openInterestActive, oiSupported, symbol, dayFromMs, dayToMs, triggerOiHistory]);
+  }, [
+    openInterestActive,
+    oiSupported,
+    oiTokenPresent,
+    symbol,
+    dayFromMs,
+    dayToMs,
+    triggerOiHistory,
+  ]);
 
-  // Смена символа — выключаем OI (новая подгрузка по кнопке).
+  // Фьючерс + токен — сразу включаем панели ΔOI; иначе сбрасываем.
   useEffect(() => {
-    replaySessionStore.patch({ openInterestActive: false });
-    replaySessionStore.patch({ openInterestSeries: null });
-  }, [symbol]);
+    const shouldShow = oiSupported && oiTokenPresent;
+    replaySessionStore.patch({
+      openInterestActive: shouldShow,
+      openInterestSeries: null,
+    });
+  }, [symbol, oiSupported, oiTokenPresent]);
 
   /**
    * Подгружает неделю реальных свечей выбранного ТФ до локальной полуночи дня.
@@ -3045,13 +3073,15 @@ export const BacktestingReplayPage: React.FC = () => {
                 })
               }
               symbolToolsDisabled={!symbol}
-              oiDisabled={!oiSupported || !ready}
+              oiDisabled={!oiSupported || !oiTokenPresent || !ready}
               oiTitle={
-                oiSupported
-                  ? oiHistoryQuery.isFetching && openInterestActive
-                    ? 'OI…'
-                    : 'Открытый интерес'
-                  : 'OI недоступен для этого тикера'
+                !oiSupported
+                  ? 'OI недоступен для этого тикера'
+                  : !oiTokenPresent
+                    ? 'Задайте AlgoPack API key в Настройках'
+                    : oiHistoryQuery.isFetching && openInterestActive
+                      ? 'OI…'
+                      : 'Δ ОИ (4 панели)'
               }
             />
             <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-r-[2px] bg-card">

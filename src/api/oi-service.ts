@@ -126,6 +126,9 @@ const MOEX_NAMED_PERPETUAL_OI = new Set([
   'TRXUSDF',
 ])
 
+/** Событие смены AlgoPack / OI токена в этой вкладке. */
+export const OI_SERVICE_TOKEN_CHANGED_EVENT = 'oi-service-token-changed'
+
 /** Чтение токена OI-сервиса: localStorage → VITE_OI_SERVICE_TOKEN (сборка). */
 export function getOiServiceToken(): string | null {
   const fromStorage = localStorage.getItem(OI_SERVICE_TOKEN_STORAGE_KEY)?.trim()
@@ -141,9 +144,12 @@ export function setOiServiceToken(token: string | null): void {
   const trimmed = token?.trim() || ''
   if (trimmed) {
     localStorage.setItem(OI_SERVICE_TOKEN_STORAGE_KEY, trimmed)
-    return
+  } else {
+    localStorage.removeItem(OI_SERVICE_TOKEN_STORAGE_KEY)
   }
-  localStorage.removeItem(OI_SERVICE_TOKEN_STORAGE_KEY)
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(OI_SERVICE_TOKEN_CHANGED_EVENT))
+  }
 }
 
 /** История OI для тикера Alor (например, SI-12.26 / CNYRUBF). */

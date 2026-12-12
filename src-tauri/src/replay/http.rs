@@ -49,6 +49,8 @@ pub async fn start_replay_server(cache_dir: PathBuf) -> Result<String, String> {
                     o.starts_with("http://localhost:")
                         || o.starts_with("http://127.0.0.1:")
                         || o.starts_with("tauri://")
+                        // Прод WebView2: http://tauri.localhost (не https).
+                        || o.starts_with("http://tauri.localhost")
                         || o.starts_with("https://tauri.localhost")
                         || o == "null"
                 })

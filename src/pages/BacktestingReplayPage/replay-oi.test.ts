@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { IAlgopackOiHistoryPoint } from '../../api/algopack.api';
 import {
+  buildReplayOiDeltaHistograms,
+  buildReplayOiDeltaSeries,
   dropTrailingReplayOiSpikes,
   mapAlgopackOiHistoryToReplaySeries,
   replaySymbolSupportsOpenInterest,
@@ -70,6 +72,45 @@ describe('replay-oi', () => {
     ]);
     expect(series.fizShort).toEqual([{ time: 1_700_000_000, value: 400 }]);
     expect(series.yurShort).toEqual([{ time: 1_700_000_000, value: 1500 }]);
+  });
+
+  it('buildReplayOiDeltaSeries считает разницу соседних точек', () => {
+    expect(
+      buildReplayOiDeltaSeries([
+        { time: 1, value: 1000 },
+        { time: 2, value: 1100 },
+        { time: 3, value: 1050 },
+      ]),
+    ).toEqual([
+      { time: 2, value: 100 },
+      { time: 3, value: -50 },
+    ]);
+  });
+
+  it('buildReplayOiDeltaHistograms строит 4 дельты', () => {
+    const series = mapAlgopackOiHistoryToReplaySeries([
+      {
+        time: 1_700_000_000,
+        fizLong: 1000,
+        fizShort: 400,
+        yurLong: 2000,
+        yurShort: 1500,
+        value: 3000,
+      },
+      {
+        time: 1_700_000_300,
+        fizLong: 1100,
+        fizShort: 380,
+        yurLong: 1900,
+        yurShort: 1600,
+        value: 3000,
+      },
+    ]);
+    const deltas = buildReplayOiDeltaHistograms(series);
+    expect(deltas.fizLong).toEqual([{ time: 1_700_000_300, value: 100 }]);
+    expect(deltas.fizShort).toEqual([{ time: 1_700_000_300, value: -20 }]);
+    expect(deltas.yurLong).toEqual([{ time: 1_700_000_300, value: -100 }]);
+    expect(deltas.yurShort).toEqual([{ time: 1_700_000_300, value: 100 }]);
   });
 
   it('dropTrailingReplayOiSpikes срезает обвал на хвосте', () => {
