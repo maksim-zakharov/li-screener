@@ -1,4 +1,5 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { YandexMetrikaAlorUser } from '@/analytics/YandexMetrikaAlorUser'
 import { YandexMetrikaHits } from '@/analytics/YandexMetrikaHits'
 import { ChartTickerSettingsDialog } from '@/components/ChartTickerSettingsDialog'
 import { ThemeProvider } from '@/components/theme-provider'
@@ -26,6 +27,7 @@ function App() {
     <ThemeProvider defaultTheme="dark" storageKey="li-screener-ui-theme">
       <HashRouter>
         <YandexMetrikaHits />
+        <YandexMetrikaAlorUser />
         <Routes>
           <Route element={<AppLayout />}>
             <Route index element={<HomePage />} />
