@@ -1,61 +1,75 @@
-import type { IPositionLineAdapter } from '@/assets/charting_library'
+import type { EntityId, IChartWidgetApi } from '@/assets/charting_library'
 
 import type { Alert } from './alerts.types'
-import { getAlertIdentity, getAlertPositionLineText } from './alerts.utils'
+import { getAlertIdentity } from './alerts.utils'
+
+/** Линия алерта на графике (createShape). */
+interface AlertChartShape {
+  /** EntityId drawing */
+  id: EntityId
+  /** Chart API для removeEntity */
+  chart: IChartWidgetApi
+  /** Цена для fallback-поиска */
+  price: number
+}
 
 /** Слушатель изменений алертов для конкретного тикера графика. */
 export type AlertChartListener = (alert: Alert, action: 'add' | 'delete') => void
 
 const chartListeners = new Map<string, Set<AlertChartListener>>()
-const chartLines: IPositionLineAdapter[] = []
-const chartLinesByIdentity = new Map<string, IPositionLineAdapter>()
+const chartShapes: AlertChartShape[] = []
+const chartShapesByIdentity = new Map<string, AlertChartShape>()
 
-function detachLineAdapter(line: IPositionLineAdapter): void {
+function detachShape(shape: AlertChartShape): void {
   try {
-    line.remove()
+    shape.chart.removeEntity(shape.id)
   } catch {
     // ignore
   }
-  const index = chartLines.indexOf(line)
+  const index = chartShapes.indexOf(shape)
   if (index >= 0) {
-    chartLines.splice(index, 1)
+    chartShapes.splice(index, 1)
   }
 }
 
-/** Регистрирует линию алерта на графике. */
-export function registerAlertChartLine(line: IPositionLineAdapter, alert: Alert): void {
+/** Регистрирует shape-линию алерта на графике. */
+export function registerAlertChartLine(
+  chart: IChartWidgetApi,
+  entityId: EntityId,
+  alert: Alert,
+): void {
   const identity = getAlertIdentity(alert)
-  const existing = chartLinesByIdentity.get(identity)
+  const existing = chartShapesByIdentity.get(identity)
   if (existing) {
-    detachLineAdapter(existing)
-    chartLinesByIdentity.delete(identity)
+    detachShape(existing)
+    chartShapesByIdentity.delete(identity)
   }
-  chartLinesByIdentity.set(identity, line)
-  chartLines.push(line)
+  const shape: AlertChartShape = { id: entityId, chart, price: alert.price }
+  chartShapesByIdentity.set(identity, shape)
+  chartShapes.push(shape)
 }
 
 /** Удаляет линию алерта с графика. */
 export function removeAlertChartLine(alert: Alert): void {
   const identity = getAlertIdentity(alert)
-  const line = chartLinesByIdentity.get(identity)
-  if (line) {
-    detachLineAdapter(line)
-    chartLinesByIdentity.delete(identity)
+  const shape = chartShapesByIdentity.get(identity)
+  if (shape) {
+    detachShape(shape)
+    chartShapesByIdentity.delete(identity)
     return
   }
 
-  const expectedText = getAlertPositionLineText(alert)
-  const fallbackLine = chartLines.find((adapter) => {
-    try {
-      return Math.abs(adapter.getPrice() - alert.price) < 1e-9 && adapter.getText() === expectedText
-    } catch {
-      return false
-    }
-  })
-  if (!fallbackLine) {
+  const fallback = chartShapes.find((row) => Math.abs(row.price - alert.price) < 1e-9)
+  if (!fallback) {
     return
   }
-  detachLineAdapter(fallbackLine)
+  detachShape(fallback)
+  for (const [key, value] of chartShapesByIdentity) {
+    if (value === fallback) {
+      chartShapesByIdentity.delete(key)
+      break
+    }
+  }
 }
 
 /** Удаляет линии для списка алертов. */

@@ -89,7 +89,7 @@ export function getAlertsFromIndex(
 
 /** Подпись линии алерта на графике TradingView. */
 export function getAlertPositionLineText(alert: Alert): string {
-  return `${alert.ticker}, ${alert.condition === 'lessThen' ? 'Меньше' : 'Больше'} чем ${alert.price.toFixed(5)}`
+  return `🔔 ${alert.ticker}, ${alert.condition === 'lessThen' ? 'Меньше' : 'Больше'} чем ${alert.price.toFixed(5)}`
 }
 
 /** Пустой индекс (стабильная ссылка). */

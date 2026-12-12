@@ -11,7 +11,7 @@ import {
 } from '@/stores/alerts'
 
 /**
- * Рисует линии 🔔 алертов на activeChart и подписан на store.
+ * Рисует locked horizontal_line алертов на activeChart и подписан на store.
  */
 export function useChartAlertLines(
   widgetRef: MutableRefObject<IChartingLibraryWidget | null>,
@@ -38,9 +38,9 @@ export function useChartAlertLines(
         removeAlertChartLines(alertsStoreApi.getAlertsByTicker(ticker, false))
         for (const alert of alerts) {
           if (cancelled) return
-          const line = await createAlertPositionLine(chartApi, alert)
-          if (line) {
-            registerAlertChartLine(line, alert)
+          const entityId = await createAlertPositionLine(chartApi, alert)
+          if (entityId) {
+            registerAlertChartLine(chartApi, entityId, alert)
           }
         }
       } catch (error) {
@@ -58,9 +58,9 @@ export function useChartAlertLines(
         try {
           const chartApi = chartWidget.activeChart()
           if (!chartApi || cancelled) return
-          const line = await createAlertPositionLine(chartApi, alert)
-          if (line) {
-            registerAlertChartLine(line, alert)
+          const entityId = await createAlertPositionLine(chartApi, alert)
+          if (entityId) {
+            registerAlertChartLine(chartApi, entityId, alert)
           }
         } catch (error) {
           console.warn('Не удалось добавить линию алерта', error)

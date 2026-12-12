@@ -1,26 +1,40 @@
-import type { IChartWidgetApi, IPositionLineAdapter } from '@/assets/charting_library'
+import type { EntityId, IChartWidgetApi } from '@/assets/charting_library'
 import { getAlertPositionLineText, type Alert } from '@/stores/alerts'
 
+/** LINESTYLE_DASHED в charting_library. */
+const LINE_STYLE_DASHED = 2
+
 /**
- * Рисует линию price-алерта (🔔) на графике TradingView.
+ * Рисует locked horizontal_line алерта (пунктир, без ручного удаления).
  */
 export async function createAlertPositionLine(
   chart: IChartWidgetApi,
   alert: Alert,
-): Promise<IPositionLineAdapter | null> {
+): Promise<EntityId | null> {
   if (!Number.isFinite(alert.price) || alert.price <= 0) {
     return null
   }
 
   try {
-    const line = await chart.createPositionLine()
-    return line
-      .setPrice(alert.price)
-      .setText(getAlertPositionLineText(alert))
-      .setQuantity('🔔')
-      .setLineStyle(0)
-      .setLineLength(100)
-      .setLineColor('#FFF')
+    return await chart.createShape(
+      { price: alert.price },
+      {
+        shape: 'horizontal_line',
+        text: getAlertPositionLineText(alert),
+        lock: true,
+        disableSelection: true,
+        disableSave: true,
+        disableUndo: true,
+        showInObjectsTree: false,
+        overrides: {
+          linecolor: '#FFFFFF',
+          linewidth: 1,
+          linestyle: LINE_STYLE_DASHED,
+          showPrice: true,
+          textcolor: '#FFFFFF',
+        },
+      },
+    )
   } catch (error) {
     console.warn('Не удалось отрисовать линию алерта на графике', alert, error)
     return null
