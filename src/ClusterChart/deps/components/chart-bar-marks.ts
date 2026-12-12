@@ -190,13 +190,19 @@ export interface ChartSizeTooltipCard {
   printCount?: number;
   /** Время сделки (epoch ms) — для HH:mm:ss.SSS в тултипе */
   timeMs?: number;
-  /** Σ эпизода (прострел + айс), лоты */
+  /** Σ эпизода (прострел + айс / вспышка вставки), лоты */
   iceTotalVolume?: number;
   /**
    * Прострел — агрессивный объём перед/в айс, лоты.
    * Фил айс = iceTotalVolume − iceSweepVolume.
    */
   iceSweepVolume?: number;
+  /** Появление эпизода, ms */
+  iceFromMs?: number;
+  /** Окончание эпизода, ms */
+  iceToMs?: number;
+  /** Вставка (жёлтый I), не market-ice / squeeze */
+  kind?: 'insertion';
 }
 
 /** Маркер айс для обогащения Size-тултипа (прострел / Σ). */
@@ -310,7 +316,7 @@ export function formatSizeTooltipPriceRange(priceFrom: number, priceTo: number):
 
 /**
  * Сериализует карточку Size в строку секции (для merge/registry).
- * Формат: `SIZE sell 752 39 84652 84642 [timeMs [iceTotal iceSweep]]`
+ * Формат: `SIZE sell … [timeMs [iceTotal iceSweep [iceFrom iceTo] [ins]]]`
  */
 export function formatChartSizeTooltipCardLine(card: ChartSizeTooltipCard): string {
   const prints = card.printCount != null && card.printCount > 0 ? card.printCount : 0;
@@ -320,14 +326,28 @@ export function formatChartSizeTooltipCardLine(card: ChartSizeTooltipCard): stri
     Number.isFinite(card.iceTotalVolume) &&
     card.iceTotalVolume > 0;
   const hasTime = card.timeMs != null && Number.isFinite(card.timeMs) && card.timeMs > 0;
-  if (!hasTime && !hasIce) return base;
+  const isInsertion = card.kind === 'insertion';
+  const hasIceWindow =
+    card.iceFromMs != null &&
+    Number.isFinite(card.iceFromMs) &&
+    card.iceFromMs > 0 &&
+    card.iceToMs != null &&
+    Number.isFinite(card.iceToMs) &&
+    card.iceToMs > 0;
+  if (!hasTime && !hasIce && !isInsertion) return base;
   const timePart = hasTime ? Math.round(card.timeMs!) : 0;
-  if (!hasIce) return `${base} ${timePart}`;
+  if (!hasIce) {
+    return isInsertion ? `${base} ${timePart} 0 0 ins` : `${base} ${timePart}`;
+  }
   const iceSweep =
     card.iceSweepVolume != null && Number.isFinite(card.iceSweepVolume) && card.iceSweepVolume > 0
       ? Math.round(card.iceSweepVolume)
       : 0;
-  return `${base} ${timePart} ${Math.round(card.iceTotalVolume!)} ${iceSweep}`;
+  let core = `${base} ${timePart} ${Math.round(card.iceTotalVolume!)} ${iceSweep}`;
+  if (hasIceWindow) {
+    core = `${core} ${Math.round(card.iceFromMs!)} ${Math.round(card.iceToMs!)}`;
+  }
+  return isInsertion ? `${core} ins` : core;
 }
 
 /**
@@ -346,18 +366,23 @@ export function formatSizeTooltipTime(timeMs: number): string {
  */
 export function parseChartSizeTooltipCardLine(line: string): ChartSizeTooltipCard | null {
   const trimmed = line.trim();
-  const encoded =
-    /^SIZE (buy|sell) (\S+) (\S+) (\S+) (\S+)(?: (\S+)(?: (\S+) (\S+))?)?$/i.exec(trimmed);
+  const encoded = /^SIZE (buy|sell) (\S+) (\S+) (\S+) (\S+)(?: (.+))?$/i.exec(trimmed);
   if (encoded) {
     const side = encoded[1]!.toLowerCase() === 'sell' ? 'sell' : 'buy';
     const volume = Number(encoded[2]);
     const prints = Number(encoded[3]);
     const priceFrom = Number(encoded[4]);
     const priceTo = Number(encoded[5]);
-    const timeMsRaw = encoded[6] != null ? Number(encoded[6]) : NaN;
-    const iceTotalRaw = encoded[7] != null ? Number(encoded[7]) : NaN;
-    const iceSweepRaw = encoded[8] != null ? Number(encoded[8]) : NaN;
     if (![volume, priceFrom, priceTo].every((n) => Number.isFinite(n))) return null;
+    const rest = encoded[6] != null ? encoded[6].trim().split(/\s+/).filter(Boolean) : [];
+    const timeMsRaw = rest[0] != null ? Number(rest[0]) : NaN;
+    const iceTotalRaw = rest[1] != null ? Number(rest[1]) : NaN;
+    const iceSweepRaw = rest[2] != null ? Number(rest[2]) : NaN;
+    const tail = rest.slice(3);
+    const isInsertion = tail.some((t) => t.toLowerCase() === 'ins');
+    const nums = tail.filter((t) => t.toLowerCase() !== 'ins').map(Number);
+    const iceFromRaw = nums[0];
+    const iceToRaw = nums[1];
     return {
       side,
       volume,
@@ -368,6 +393,11 @@ export function parseChartSizeTooltipCardLine(line: string): ChartSizeTooltipCar
       ...(Number.isFinite(timeMsRaw) && timeMsRaw > 0 ? { timeMs: timeMsRaw } : {}),
       ...(Number.isFinite(iceTotalRaw) && iceTotalRaw > 0 ? { iceTotalVolume: iceTotalRaw } : {}),
       ...(Number.isFinite(iceSweepRaw) && iceSweepRaw > 0 ? { iceSweepVolume: iceSweepRaw } : {}),
+      ...(iceFromRaw != null && Number.isFinite(iceFromRaw) && iceFromRaw > 0
+        ? { iceFromMs: iceFromRaw }
+        : {}),
+      ...(iceToRaw != null && Number.isFinite(iceToRaw) && iceToRaw > 0 ? { iceToMs: iceToRaw } : {}),
+      ...(isInsertion ? { kind: 'insertion' as const } : {}),
     };
   }
   /** Legacy: `SELL · 752 · ×39 · 84642–84652` */
@@ -507,9 +537,37 @@ export function formatGroupedAlgoMarksTooltip(markers: readonly ReplayAlgoChartM
   const twapLines: string[] = [];
   const sizeLines: string[] = [];
   for (const marker of markers) {
-    if (marker.source === 'largeTrade') {
+    if (marker.source === 'largeTrade' || marker.source === 'squeeze') {
       if (!marker.hits.length) continue;
       const side = resolveAlgoMarkerTradeSide(marker);
+      const isInsertion = marker.letter === 'I';
+      const isIceLetter = marker.letter === 'A' || isInsertion;
+      if (isIceLetter) {
+        // Один эпизод A/I → одна карточка с Σ с маркера (не сырой Size).
+        const card = buildChartSizeTooltipCardFromHits(marker.hits, side);
+        const iceTotal =
+          marker.iceTotalVolume != null && marker.iceTotalVolume > 0
+            ? marker.iceTotalVolume
+            : 0;
+        const iceSweep =
+          marker.iceSweepVolume != null && marker.iceSweepVolume > 0
+            ? marker.iceSweepVolume
+            : 0;
+        const fromMs = marker.hits[0]?.timeMs ?? 0;
+        const toMs =
+          marker.episodeToMs != null && marker.episodeToMs > 0 ? marker.episodeToMs : fromMs;
+        sizeLines.push(
+          formatChartSizeTooltipCardLine({
+            ...card,
+            ...(iceTotal > 0 ? { iceTotalVolume: iceTotal } : {}),
+            ...(iceSweep > 0 ? { iceSweepVolume: iceSweep } : {}),
+            ...(fromMs > 0 ? { iceFromMs: fromMs, timeMs: fromMs } : {}),
+            ...(toMs > 0 ? { iceToMs: toMs } : {}),
+            ...(isInsertion ? { kind: 'insertion' as const } : {}),
+          }),
+        );
+        continue;
+      }
       for (const hit of marker.hits) {
         const line = formatChartSizeTooltipCardLine(buildChartSizeTooltipCardFromHits([hit], side));
         sizeLines.push(line);

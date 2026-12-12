@@ -37,16 +37,21 @@ function SqueezeZigzagIcon({ down }: { down: boolean }): React.ReactElement {
 }
 
 /**
- * Карточка Size / ASK·BID ICE: цена, время, прострел/айс или Size.
+ * Карточка Size / ASK·BID ICE / Вставка: цена, время, прострел/ответ или Size.
  */
 function ChartSizeTooltipCardView({ card }: { card: ChartSizeTooltipCard }): React.ReactElement {
   const isSell = card.side === 'sell';
+  const isInsertion = card.kind === 'insertion';
   const hasIceLink =
     card.iceTotalVolume != null && Number.isFinite(card.iceTotalVolume) && card.iceTotalVolume > 0;
   /** Resting-сторона айс: sell-агрессия → ASK ICE, buy → BID ICE */
-  const iceTitle = hasIceLink ? (isSell ? 'ASK ICE' : 'BID ICE') : null;
-  const accent = isSell ? TW_CHART_THEME_COLORS.destructive : TW_CHART_THEME_COLORS.success;
-  const titleLabel = iceTitle ?? `${isSell ? 'SELL' : 'BUY'} SQUEEZE`;
+  const iceTitle = hasIceLink && !isInsertion ? (isSell ? 'ASK ICE' : 'BID ICE') : null;
+  const insertionColor = readCssVar('--tmp-f59e0b', '#f59e0b');
+  const sideAccent = isSell ? TW_CHART_THEME_COLORS.destructive : TW_CHART_THEME_COLORS.success;
+  const accent = isInsertion ? insertionColor : sideAccent;
+  const titleLabel = isInsertion
+    ? 'ВСТАВКА'
+    : (iceTitle ?? `${isSell ? 'SELL' : 'BUY'} SQUEEZE`);
   const hasPrice = card.priceFrom > 0 || card.priceTo > 0;
   const priceLabel = hasPrice
     ? formatSizeTooltipPriceRange(card.priceFrom, card.priceTo)
@@ -60,21 +65,36 @@ function ChartSizeTooltipCardView({ card }: { card: ChartSizeTooltipCard }): Rea
   /** Голубой как заливка айс на кластере */
   const iceColor = readCssVar('--tmp-0ea5e9', '#0ea5e9');
   const muted = 'var(--tmp-888888)';
+  const iceFromLabel =
+    card.iceFromMs != null && card.iceFromMs > 0 ? formatSizeTooltipTime(card.iceFromMs) : '';
+  const iceToLabel =
+    card.iceToMs != null && card.iceToMs > 0 ? formatSizeTooltipTime(card.iceToMs) : '';
+  const hasIceWindow = Boolean(iceFromLabel && iceToLabel && iceFromLabel !== iceToLabel);
   const timeLabel =
-    card.timeMs != null && card.timeMs > 0 ? formatSizeTooltipTime(card.timeMs) : '';
+    !hasIceWindow && card.timeMs != null && card.timeMs > 0
+      ? formatSizeTooltipTime(card.timeMs)
+      : '';
   let volumeBlock: React.ReactNode;
   if (hasIceLink) {
+    const fillLabel = isInsertion ? 'Ответ' : 'Айс';
+    const sweepLabel = isInsertion ? 'Прострел' : 'Дисконт';
     volumeBlock = (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12, lineHeight: '16px' }}>
         <div style={{ color: muted }}>Всего {formatMarkVolume(card.iceTotalVolume!)}:</div>
         {iceSweep > 0 ? (
-          <div style={{ color: accent, fontVariantNumeric: 'tabular-nums', paddingLeft: 2 }}>
-            – {formatMarkVolume(iceSweep)} Прострел
+          <div style={{ color: sideAccent, fontVariantNumeric: 'tabular-nums', paddingLeft: 2 }}>
+            – {formatMarkVolume(iceSweep)} {sweepLabel}
           </div>
         ) : null}
         {iceFill > 0 ? (
-          <div style={{ color: iceColor, fontVariantNumeric: 'tabular-nums', paddingLeft: 2 }}>
-            – {formatMarkVolume(iceFill)} Айс
+          <div
+            style={{
+              color: isInsertion ? insertionColor : iceColor,
+              fontVariantNumeric: 'tabular-nums',
+              paddingLeft: 2,
+            }}
+          >
+            – {formatMarkVolume(iceFill)} {fillLabel}
           </div>
         ) : null}
       </div>
@@ -122,7 +142,21 @@ function ChartSizeTooltipCardView({ card }: { card: ChartSizeTooltipCard }): Rea
           {priceLabel}
         </div>
       ) : null}
-      {timeLabel ? (
+      {hasIceWindow ? (
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 2,
+            color: muted,
+            fontSize: 12,
+            lineHeight: '16px',
+            fontVariantNumeric: 'tabular-nums',
+          }}
+        >
+          <div>{iceFromLabel} → {iceToLabel}</div>
+        </div>
+      ) : timeLabel ? (
         <div
           style={{
             color: muted,

@@ -671,6 +671,8 @@ export function buildClusterChartInsertionMarkers(
   return levels.map((level) => {
     const isAsk = level.iceSide === 'ask';
     const side: 'buy' | 'sell' = isAsk ? 'sell' : 'buy';
+    // Σ для тултипа = прострел + ответ (не 200мс-burst): иначе «Ответ» ломается.
+    const total = level.sweepVolume + level.responseVolume;
     return {
       time: level.fromMs / 1000,
       price: level.stopPrice,
@@ -680,8 +682,9 @@ export function buildClusterChartInsertionMarkers(
       textColor: INSERTION_MARKER_COLOR,
       source: 'largeTrade' as const,
       shape: 'circle' as const,
-      iceTotalVolume: level.sweepVolume + level.responseVolume,
+      iceTotalVolume: total > 0 ? total : level.burstVolume,
       iceSweepVolume: level.sweepVolume,
+      episodeToMs: level.toMs > 0 ? level.toMs : level.fromMs,
       hits: [
         {
           timeMs: level.fromMs,

@@ -322,8 +322,9 @@ export function buildClusterChartMarketIceMarkers(
 }
 
 /**
- * Склеивает маркеры крупных сделок и market-ice.
- * При близком времени той же стороны оставляем ice-маркер (Σ прострел+айс).
+ * Склеивает маркеры крупных сделок и market-ice / вставок.
+ * Вставка (I): любая L/S в [fromMs−pad … toMs+pad] поглощается.
+ * Market-ice (A): близкое время той же стороны → оставляем A.
  */
 export function mergeClusterChartTradeAndIceMarkers(
   tradeMarkers: readonly ReplayAlgoChartMarker[],
@@ -337,8 +338,14 @@ export function mergeClusterChartTradeAndIceMarkers(
     const tradeMs = trade.hits[0]?.timeMs ?? trade.time * 1000;
     const tradeSide = resolveClusterChartMarkerSide(trade);
     const covered = iceMarkers.some((ice) => {
-      if (resolveClusterChartMarkerSide(ice) !== tradeSide) return false;
       const iceMs = ice.hits[0]?.timeMs ?? ice.time * 1000;
+      if (ice.letter === 'I') {
+        const from = iceMs;
+        const to =
+          ice.episodeToMs != null && ice.episodeToMs > 0 ? ice.episodeToMs : iceMs;
+        return tradeMs >= from - nearMs && tradeMs <= to + nearMs;
+      }
+      if (resolveClusterChartMarkerSide(ice) !== tradeSide) return false;
       return Math.abs(iceMs - tradeMs) <= nearMs;
     });
     if (!covered) out.push(trade);

@@ -109,10 +109,12 @@ export interface ReplayAlgoChartMarker {
   hits: ReplayAlgoMarkerHit[];
   /** TWAP live: false → полупрозрачная точка на графике */
   active?: boolean;
-  /** Market-ice: Σ эпизода (прострел + айс), лоты */
+  /** Market-ice / вставка: Σ эпизода, лоты */
   iceTotalVolume?: number;
-  /** Market-ice: объём прострела, лоты */
+  /** Market-ice / вставка: объём прострела, лоты */
   iceSweepVolume?: number;
+  /** Конец эпизода (вставка / market-ice), ms — для поглощения L/S */
+  episodeToMs?: number;
 }
 
 /** Фон круга сделки ≥ 2× порога «крупной». */
