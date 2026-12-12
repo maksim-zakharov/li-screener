@@ -68,6 +68,7 @@ export function buildClusterChartIcebergTooltipCard(
   const fromMs = mark.fromMs != null && mark.fromMs > 0 ? mark.fromMs : 0;
   const toMs = mark.toMs != null && mark.toMs > 0 ? mark.toMs : 0;
   const timeMs = fromMs > 0 ? fromMs : toMs;
+  const isInsertion = mark.source === 'insertion';
   return {
     side,
     priceFrom,
@@ -79,6 +80,7 @@ export function buildClusterChartIcebergTooltipCard(
     ...(sweep > 0 ? { iceSweepVolume: sweep } : {}),
     ...(fromMs > 0 ? { iceFromMs: fromMs } : {}),
     ...(toMs > 0 ? { iceToMs: toMs } : {}),
+    ...(isInsertion ? { kind: 'insertion' as const, stopPrice: mark.price } : {}),
   };
 }
 

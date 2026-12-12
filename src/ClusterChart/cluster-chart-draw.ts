@@ -1277,12 +1277,24 @@ export function drawClusterColumns(
       const timed =
         mark.fromMs != null && mark.fromMs > 0 && mark.toMs != null && mark.toMs > 0;
       if (bestTimed && !timed) continue;
-      if (timed === bestTimed && score < bestVol) continue;
+      const bestIsInsertion = best?.mark.source === 'insertion';
+      const nextIsInsertion = mark.source === 'insertion';
+      // Вставка важнее tape/market на той же цене (тултип «Вставка», не «Айс»).
+      if (
+        timed === bestTimed &&
+        score < bestVol &&
+        !(nextIsInsertion && !bestIsInsertion && score >= bestVol * 0.5)
+      ) {
+        continue;
+      }
+      if (timed === bestTimed && score === bestVol && bestIsInsertion && !nextIsInsertion) {
+        continue;
+      }
       bestVol = score;
       bestTimed = timed;
       const fromKey = mark.fromMs != null && mark.fromMs > 0 ? String(mark.fromMs) : 'all';
       const toKey = mark.toMs != null && mark.toMs > 0 ? String(mark.toMs) : 'all';
-      const episodeKey = `${price.toFixed(10)}|${mark.side ?? ''}|${fromKey}|${toKey}`;
+      const episodeKey = `${price.toFixed(10)}|${mark.side ?? ''}|${fromKey}|${toKey}|${mark.source ?? ''}`;
       best = {
         ...(mark.side === 'ask' || mark.side === 'bid' ? { side: mark.side } : {}),
         ...(volume > 0 ? { volume } : {}),
@@ -1291,6 +1303,7 @@ export function drawClusterColumns(
         mark: {
           price: mark.price,
           ...(mark.side === 'ask' || mark.side === 'bid' ? { side: mark.side } : {}),
+          ...(mark.source ? { source: mark.source } : {}),
           ...(volume > 0 ? { volume } : {}),
           ...(sweep > 0 ? { sweepVolume: sweep } : {}),
           ...(mark.sweepMinPrice != null && mark.sweepMinPrice > 0

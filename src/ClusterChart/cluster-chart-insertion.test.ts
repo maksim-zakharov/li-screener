@@ -65,7 +65,7 @@ describe('pickClusterChartInsertionStopPrice', () => {
     expect(stop?.isRound).toBe(true);
   });
 
-  it('мягкий круглый: 12.3975 → 12.40 в пределах 5 тиков', () => {
+  it('мягкий круглый: POC 12.3975 рядом с 12.40 — stop остаётся POC', () => {
     expect(nearestClusterChartCnyRoundPrice(12.3975)).toBeCloseTo(12.4, 6);
     const response = makeLeg({
       side: 'buy',
@@ -80,9 +80,9 @@ describe('pickClusterChartInsertionStopPrice', () => {
       ]),
     });
     const stop = pickClusterChartInsertionStopPrice(response, 12.3945, 12.4025);
-    expect(stop?.price).toBeCloseTo(12.4, 6);
+    expect(stop?.price).toBeCloseTo(12.3975, 6);
     expect(stop?.isRound).toBe(true);
-    expect(stop!.volume).toBeGreaterThanOrEqual(4093);
+    expect(stop!.volume).toBe(4093);
   });
 });
 
@@ -216,7 +216,7 @@ describe('CNYRUB_TOM 2026-12-11 day run', () => {
     expect(hitA!.sweepVolume).toBeGreaterThan(20_000);
 
     expect(nearB.length).toBeGreaterThanOrEqual(1);
-    const hitB = nearB.find((h) => Math.abs(h.stopPrice - 12.4) < 1e-9);
+    const hitB = nearB.find((h) => Math.abs(h.stopPrice - 12.3975) < 1e-9);
     expect(hitB).toBeTruthy();
     expect(hitB?.kind).toBe('sell-then-buy');
     expect(hitB!.burstVolume).toBeGreaterThan(8_000);
@@ -226,8 +226,8 @@ describe('CNYRUB_TOM 2026-12-11 day run', () => {
     expect(hitC).toBeTruthy();
     expect(hitC?.kind).toBe('sell-then-buy');
     expect(hitC!.burstVolume).toBeGreaterThanOrEqual(8_000);
-    // мягкий круглый около 12.390 / 12.395
-    expect([12.39, 12.395]).toContainEqual(hitC!.stopPrice);
+    // POC ответа (мягкий круглый рядом с 12.390 / 12.395)
+    expect(hitC!.stopPrice).toBeCloseTo(12.3925, 6);
 
     expect(nearD.length).toBeGreaterThanOrEqual(1);
     const hitD = nearD.find((h) => Math.abs(h.stopPrice - 12.375) < 1e-9);

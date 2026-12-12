@@ -228,6 +228,7 @@ export function mapClusterChartMarketIceToIcebergLevels(
     price: level.price,
     volume: level.volume,
     side: level.side,
+    source: 'market' as const,
     ...(level.sweepVolume > 0 ? { sweepVolume: level.sweepVolume } : {}),
     ...(level.sweepMinPrice > 0 ? { sweepMinPrice: level.sweepMinPrice } : {}),
     ...(level.sweepMaxPrice > 0 ? { sweepMaxPrice: level.sweepMaxPrice } : {}),

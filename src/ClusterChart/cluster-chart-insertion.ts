@@ -222,7 +222,7 @@ export function buildClusterChartInsertionLegs(
 /**
  * Лучшая stop-цена ответа внутри диапазона прострела.
  * Точный круглый, либо POC в пределах {@link CLUSTER_CHART_INSERTION_ROUND_NEAR_TICKS} тиков
- * от круглого (stop = круглый, volume = сумма в окне near).
+ * от круглого (stop = POC, isRound=true).
  */
 export function pickClusterChartInsertionStopPrice(
   response: Pick<ClusterChartInsertionLeg, 'qtyByPrice'>,
@@ -266,15 +266,12 @@ export function pickClusterChartInsertionStopPrice(
   }
   if (bestExact) return { ...bestExact, isRound: true };
 
-  // Мягкий круглый: объём около ближайшего round к POC.
+  // Мягкий круглый: POC рядом с *.00/*.05 — stop = фактический POC (не snap к круглому),
+  // иначе заливка/тултип уезжают на цену без ответа (12.3975 → ложный 12.4000).
   if (bestAny && nearDist > 0) {
     const round = nearestClusterChartCnyRoundPrice(bestAny.price, roundStep);
     if (Math.abs(bestAny.price - round) <= nearDist + priceEps) {
-      let nearVol = 0;
-      for (const level of levels) {
-        if (Math.abs(level.price - round) <= nearDist + priceEps) nearVol += level.volume;
-      }
-      if (nearVol > 0) return { price: round, volume: nearVol, isRound: true };
+      return { price: bestAny.price, volume: bestAny.volume, isRound: true };
     }
   }
 
@@ -654,6 +651,7 @@ export function mapClusterChartInsertionToIcebergLevels(
     price: level.stopPrice,
     volume: level.burstVolume > 0 ? level.burstVolume : level.sweepVolume + level.responseVolume,
     side: level.iceSide,
+    source: 'insertion' as const,
     sweepVolume: level.sweepVolume,
     sweepMinPrice: level.sweepMinPrice,
     sweepMaxPrice: level.sweepMaxPrice,

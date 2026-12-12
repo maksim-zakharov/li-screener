@@ -43,6 +43,8 @@ export interface ClusterChartIcebergLevel {
    * Нет стороны — только голубая заливка без цветного border.
    */
   side?: 'bid' | 'ask';
+  /** Источник: вставка → тултип «Вставка» */
+  source?: 'insertion' | 'market' | 'tape' | 'book';
   /** Объём удара (прострел) перед continuation-айсом, лоты */
   sweepVolume?: number;
   /** Мин. цена прострела */
@@ -61,6 +63,8 @@ export interface ClusterChartIcebergMark {
   price: number;
   /** Resting-сторона для border */
   side?: 'bid' | 'ask';
+  /** Источник: вставка → тултип «Вставка» */
+  source?: 'insertion' | 'market' | 'tape' | 'book';
   /** Σ реализованного на айс (удар + добор), лоты */
   volume?: number;
   /** Объём удара (прострел), лоты */
@@ -165,6 +169,7 @@ export function mapClusterChartIcebergLevelsToMarks(
   const toMark = (level: ClusterChartIcebergLevel): ClusterChartIcebergMark => ({
     price: level.price,
     ...(level.side ? { side: level.side } : {}),
+    ...(level.source ? { source: level.source } : {}),
     ...(level.volume > 0 ? { volume: level.volume } : {}),
     ...(level.sweepVolume != null && level.sweepVolume > 0
       ? { sweepVolume: level.sweepVolume }
@@ -241,6 +246,7 @@ export function collectClusterChartTapeIcebergLevels(
       price: level.price,
       volume: level.volume,
       side: level.side,
+      source: 'tape',
       ...(fromMs > 0 ? { fromMs } : {}),
       ...(toMs > 0 ? { toMs } : {}),
     });

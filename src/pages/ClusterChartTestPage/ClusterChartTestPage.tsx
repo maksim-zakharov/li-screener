@@ -737,19 +737,6 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
     )
   }, [icesEnabled, symbol, trades, iceMinVolumeFilter])
 
-  const icebergMarks = useMemo(
-    () =>
-      icesEnabled
-        ? mapClusterChartIcebergLevelsToMarks([...bookIcebergLevels, ...tapeIcebergLevels])
-        : [],
-    [icesEnabled, bookIcebergLevels, tapeIcebergLevels],
-  )
-
-  const icebergPrices = useMemo(
-    () => (icesEnabled ? icebergMarks.map((mark) => mark.price) : []),
-    [icesEnabled, icebergMarks],
-  )
-
   useEffect(() => {
     if (isToday || !symbol || !day || usesMoexTapeIceDetection(symbol)) {
       setStoredIcebergLevels([])
@@ -836,6 +823,23 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
     pnlScale,
     largeTradeSizes,
   })
+
+  const icebergMarks = useMemo(
+    () =>
+      icesEnabled
+        ? mapClusterChartIcebergLevelsToMarks([
+            ...bookIcebergLevels,
+            ...tapeIcebergLevels,
+            ...marketIcebergLevels,
+          ])
+        : [],
+    [icesEnabled, bookIcebergLevels, tapeIcebergLevels, marketIcebergLevels],
+  )
+
+  const icebergPrices = useMemo(
+    () => (icesEnabled ? icebergMarks.map((mark) => mark.price) : []),
+    [icesEnabled, icebergMarks],
+  )
 
   const sizeAndIceMarkers = useMemo(
     () => mergeClusterChartTradeAndIceMarkers(largeTradeMarkers, marketIceMarkers),
