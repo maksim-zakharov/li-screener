@@ -1256,33 +1256,30 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
               ))}
             </UnderlineTabsList>
           </Tabs>
-          <div className="flex min-w-[200px] flex-col gap-1">
-            <Label htmlFor="cluster-chart-day">День</Label>
-            <DatePicker
-              id="cluster-chart-day"
-              className="min-w-[220px]"
-              value={selectedDayDate}
-              defaultMonth={calendarDefaultMonth}
-              disabled={loadingDays || controlsDisabled}
-              placeholder={
-                loadingDays ? 'Загрузка дней…' : days.length === 0 ? 'Нет дней' : 'Выберите день'
+          <DatePicker
+            id="cluster-chart-day"
+            className="min-w-[220px]"
+            value={selectedDayDate}
+            defaultMonth={calendarDefaultMonth}
+            disabled={loadingDays || controlsDisabled}
+            placeholder={
+              loadingDays ? 'Загрузка дней…' : days.length === 0 ? 'Нет дней' : 'Выберите день'
+            }
+            isDateDisabled={(date) => {
+              const key = formatReplayDayString(date)
+              if (key === formatReplayDayString(new Date())) return false
+              return !availableDayKeys.has(key)
+            }}
+            formatValue={(date) => {
+              const key = formatReplayDayString(date)
+              if (isToday && key === formatReplayDayString(new Date())) {
+                return 'сегодня (Alor)'
               }
-              isDateDisabled={(date) => {
-                const key = formatReplayDayString(date)
-                if (key === formatReplayDayString(new Date())) return false
-                return !availableDayKeys.has(key)
-              }}
-              formatValue={(date) => {
-                const key = formatReplayDayString(date)
-                if (isToday && key === formatReplayDayString(new Date())) {
-                  return 'сегодня (Alor)'
-                }
-                const weekday = date.toLocaleDateString('ru-RU', { weekday: 'long' })
-                return `${date.toLocaleDateString('ru-RU')}, ${weekday}`
-              }}
-              onChange={onDayChange}
-            />
-          </div>
+              const weekday = date.toLocaleDateString('ru-RU', { weekday: 'long' })
+              return `${date.toLocaleDateString('ru-RU')}, ${weekday}`
+            }}
+            onChange={onDayChange}
+          />
           {!isToday ? (
             <Button onClick={() => void loadDay()} disabled={loading || !symbol || !day}>
               {loading ? 'Загрузка…' : 'Загрузить'}
@@ -1336,33 +1333,30 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
             </Select>
           </div>
 
-          <div className="flex min-w-[200px] flex-col gap-1">
-            <Label htmlFor="cluster-chart-day-full">День</Label>
-            <DatePicker
-              id="cluster-chart-day-full"
-              className="min-w-[220px]"
-              value={selectedDayDate}
-              defaultMonth={calendarDefaultMonth}
-              disabled={loadingDays || controlsDisabled}
-              placeholder={
-                loadingDays ? 'Загрузка дней…' : days.length === 0 ? 'Нет дней' : 'Выберите день'
+          <DatePicker
+            id="cluster-chart-day-full"
+            className="min-w-[220px]"
+            value={selectedDayDate}
+            defaultMonth={calendarDefaultMonth}
+            disabled={loadingDays || controlsDisabled}
+            placeholder={
+              loadingDays ? 'Загрузка дней…' : days.length === 0 ? 'Нет дней' : 'Выберите день'
+            }
+            isDateDisabled={(date) => {
+              const key = formatReplayDayString(date)
+              if (key === formatReplayDayString(new Date())) return false
+              return !availableDayKeys.has(key)
+            }}
+            formatValue={(date) => {
+              const key = formatReplayDayString(date)
+              if (isToday && key === formatReplayDayString(new Date())) {
+                return 'сегодня (Alor)'
               }
-              isDateDisabled={(date) => {
-                const key = formatReplayDayString(date)
-                if (key === formatReplayDayString(new Date())) return false
-                return !availableDayKeys.has(key)
-              }}
-              formatValue={(date) => {
-                const key = formatReplayDayString(date)
-                if (isToday && key === formatReplayDayString(new Date())) {
-                  return 'сегодня (Alor)'
-                }
-                const weekday = date.toLocaleDateString('ru-RU', { weekday: 'long' })
-                return `${date.toLocaleDateString('ru-RU')}, ${weekday}`
-              }}
-              onChange={onDayChange}
-            />
-          </div>
+              const weekday = date.toLocaleDateString('ru-RU', { weekday: 'long' })
+              return `${date.toLocaleDateString('ru-RU')}, ${weekday}`
+            }}
+            onChange={onDayChange}
+          />
 
           {!isToday ? (
             <Button onClick={() => void loadDay()} disabled={loading || !symbol || !day}>
