@@ -2,6 +2,7 @@ import React from 'react';
 import {
   formatMarkVolume,
   formatSizeTooltipPoints,
+  formatSizeTooltipPrice,
   formatSizeTooltipPriceRange,
   formatSizeTooltipTime,
   parseSectionedMarkTooltip,
@@ -37,33 +38,40 @@ function SqueezeZigzagIcon({ down }: { down: boolean }): React.ReactElement {
 }
 
 /**
- * Карточка Size / ASK·BID ICE / Вставка: цена, время, прострел/ответ или Size.
+ * Карточка Size / ASK·BID ICE / вставка-айс: цена, stop, дисконт/айс или Size.
  */
 function ChartSizeTooltipCardView({ card }: { card: ChartSizeTooltipCard }): React.ReactElement {
   const isSell = card.side === 'sell';
   const isInsertion = card.kind === 'insertion';
   const hasIceLink =
     card.iceTotalVolume != null && Number.isFinite(card.iceTotalVolume) && card.iceTotalVolume > 0;
-  /** Resting-сторона айс: sell-агрессия → ASK ICE, buy → BID ICE */
-  const iceTitle = hasIceLink && !isInsertion ? (isSell ? 'ASK ICE' : 'BID ICE') : null;
-  const insertionColor = readCssVar('--tmp-f59e0b', '#f59e0b');
+  /** Голубой как заливка айс на кластере */
+  const iceColor = readCssVar('--tmp-0ea5e9', '#0ea5e9');
   const sideAccent = isSell ? TW_CHART_THEME_COLORS.destructive : TW_CHART_THEME_COLORS.success;
-  const accent = isInsertion ? insertionColor : sideAccent;
+  /** Вставка в тултипе = айс (голубой), не жёлтая «Вставка». */
+  const accent = hasIceLink || isInsertion ? iceColor : sideAccent;
   const titleLabel = isInsertion
-    ? 'ВСТАВКА'
-    : (iceTitle ?? `${isSell ? 'SELL' : 'BUY'} SQUEEZE`);
+    ? 'Айс'
+    : hasIceLink
+      ? isSell
+        ? 'ASK ICE'
+        : 'BID ICE'
+      : `${isSell ? 'SELL' : 'BUY'} SQUEEZE`;
   const hasPrice = card.priceFrom > 0 || card.priceTo > 0;
   const priceLabel = hasPrice
     ? formatSizeTooltipPriceRange(card.priceFrom, card.priceTo)
     : null;
+  const stopPrice =
+    card.stopPrice != null && Number.isFinite(card.stopPrice) && card.stopPrice > 0
+      ? card.stopPrice
+      : 0;
+  const stopLabel = stopPrice > 0 ? formatSizeTooltipPrice(stopPrice) : '';
   const iceSweep =
     hasIceLink && card.iceSweepVolume != null && card.iceSweepVolume > 0
       ? card.iceSweepVolume
       : 0;
   const iceFill =
     hasIceLink && iceSweep > 0 ? Math.max(0, card.iceTotalVolume! - iceSweep) : 0;
-  /** Голубой как заливка айс на кластере */
-  const iceColor = readCssVar('--tmp-0ea5e9', '#0ea5e9');
   const muted = 'var(--tmp-888888)';
   const iceFromLabel =
     card.iceFromMs != null && card.iceFromMs > 0 ? formatSizeTooltipTime(card.iceFromMs) : '';
@@ -76,25 +84,17 @@ function ChartSizeTooltipCardView({ card }: { card: ChartSizeTooltipCard }): Rea
       : '';
   let volumeBlock: React.ReactNode;
   if (hasIceLink) {
-    const fillLabel = isInsertion ? 'Ответ' : 'Айс';
-    const sweepLabel = isInsertion ? 'Прострел' : 'Дисконт';
     volumeBlock = (
       <div style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 12, lineHeight: '16px' }}>
         <div style={{ color: muted }}>Всего {formatMarkVolume(card.iceTotalVolume!)}:</div>
         {iceSweep > 0 ? (
           <div style={{ color: sideAccent, fontVariantNumeric: 'tabular-nums', paddingLeft: 2 }}>
-            – {formatMarkVolume(iceSweep)} {sweepLabel}
+            – {formatMarkVolume(iceSweep)} Дисконт
           </div>
         ) : null}
         {iceFill > 0 ? (
-          <div
-            style={{
-              color: isInsertion ? insertionColor : iceColor,
-              fontVariantNumeric: 'tabular-nums',
-              paddingLeft: 2,
-            }}
-          >
-            – {formatMarkVolume(iceFill)} {fillLabel}
+          <div style={{ color: iceColor, fontVariantNumeric: 'tabular-nums', paddingLeft: 2 }}>
+            – {formatMarkVolume(iceFill)} Айс
           </div>
         ) : null}
       </div>
@@ -129,12 +129,48 @@ function ChartSizeTooltipCardView({ card }: { card: ChartSizeTooltipCard }): Rea
         </span>
         <span style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{formatSizeTooltipPoints(card.points)}</span>
       </div>
+      {stopLabel ? (
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'baseline',
+            justifyContent: 'space-between',
+            gap: 8,
+            padding: '6px 8px',
+            borderRadius: 6,
+            background: 'rgba(14, 165, 233, 0.14)',
+            border: '1px solid rgba(14, 165, 233, 0.35)',
+          }}
+        >
+          <span
+            style={{
+              color: iceColor,
+              fontSize: 10,
+              fontWeight: 600,
+              letterSpacing: '0.04em',
+              textTransform: 'uppercase',
+            }}
+          >
+            Стоп
+          </span>
+          <span
+            style={{
+              color: '#ffffff',
+              fontWeight: 700,
+              fontVariantNumeric: 'tabular-nums',
+              fontSize: 14,
+            }}
+          >
+            {stopLabel}
+          </span>
+        </div>
+      ) : null}
       {priceLabel ? (
         <div
           style={{
-            color: '#ffffff',
-            fontSize: 15,
-            fontWeight: 700,
+            color: stopLabel ? '#c5c8ce' : '#ffffff',
+            fontSize: stopLabel ? 13 : 15,
+            fontWeight: stopLabel ? 600 : 700,
             fontVariantNumeric: 'tabular-nums',
             lineHeight: '20px',
           }}
@@ -154,7 +190,9 @@ function ChartSizeTooltipCardView({ card }: { card: ChartSizeTooltipCard }): Rea
             fontVariantNumeric: 'tabular-nums',
           }}
         >
-          <div>{iceFromLabel} → {iceToLabel}</div>
+          <div>
+            {iceFromLabel} → {iceToLabel}
+          </div>
         </div>
       ) : timeLabel ? (
         <div
