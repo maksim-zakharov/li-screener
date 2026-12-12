@@ -56,6 +56,8 @@ function App() {
             <Route path="clusters" element={<ClustersPage />} />
             <Route path="oi" element={<OpenInterestRoute />} />
             <Route path="replay" element={<ReplayRoute />} />
+            {/* Старый путь → объединённые «Кластера» */}
+            <Route path="cluster-chart" element={<Navigate to="/clusters" replace />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>
