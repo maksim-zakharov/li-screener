@@ -354,6 +354,7 @@ impl Store {
 
     async fn load_day(&self, symbol: &str, day: &str) -> Result<DayData, String> {
         let mut qscalp_name = to_qscalp_name(symbol)?;
+        let cached = self.client.has_local_pair(day, &qscalp_name);
         let (deals_path, quotes_path) =
             match self.client.ensure_downloaded(day, &qscalp_name).await {
                 Ok(p) => p,
@@ -366,6 +367,15 @@ impl Store {
                         .map_err(|_| err)?
                 }
             };
+        if cached {
+            eprintln!(
+                "qscalp: локальный кэш {} ({})",
+                qscalp_name,
+                self.client.cache_dir().display()
+            );
+        } else {
+            eprintln!("qscalp: скачано {qscalp_name} за {day}");
+        }
 
         let (mut deals_reader, deals_header) = qsh::open_file(&deals_path)?;
         let deals = qsh::read_deals(&mut deals_reader, &deals_header)?;

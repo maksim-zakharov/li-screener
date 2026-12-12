@@ -188,6 +188,9 @@ impl Client {
         let mut deals_name = None;
         let mut quotes_name = None;
         for f in &files {
+            if f.day != day {
+                continue;
+            }
             if !f.ticker.eq_ignore_ascii_case(qscalp_ticker) {
                 continue;
             }

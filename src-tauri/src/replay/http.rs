@@ -353,10 +353,14 @@ async fn handle_events(State(state): State<AppState>, Query(q): Query<EventsQuer
 struct DetectionsQuery {
     #[serde(default)]
     symbol: Option<String>,
+    #[serde(default)]
+    kind: Option<String>,
 }
 
-async fn handle_detections(Query(_q): Query<DetectionsQuery>) -> Json<Value> {
+async fn handle_detections(Query(q): Query<DetectionsQuery>) -> Json<Value> {
     Json(json!({
+        "symbol": q.symbol.unwrap_or_default(),
+        "kind": q.kind.unwrap_or_default(),
         "detections": []
     }))
 }
