@@ -1228,33 +1228,15 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
   const onPresetSymbolChange = useCallback(
     (value: string) => {
       setSymbol(value)
-      setDay(CLUSTER_CHART_TODAY_DAY)
-      syncQuery({ symbol: value, day: CLUSTER_CHART_TODAY_DAY })
+      syncQuery({ symbol: value, day })
     },
-    [syncQuery],
+    [day, syncQuery],
   )
 
   return (
     <div className="flex h-[calc(100vh-var(--app-chrome-offset,3.5rem))] min-h-0 flex-col gap-2 overflow-hidden pt-3 pb-0">
       {embeddedInClusters ? (
         <div className="flex flex-wrap items-end gap-3 px-3">
-          <Tabs
-            value={
-              (CLUSTER_TAB_SYMBOLS as readonly string[]).includes(symbol)
-                ? symbol
-                : CLUSTER_TAB_SYMBOLS[0]
-            }
-            onValueChange={onPresetSymbolChange}
-            className="min-w-0 flex-1"
-          >
-            <UnderlineTabsList>
-              {CLUSTER_TAB_SYMBOLS.map((tab) => (
-                <UnderlineTabsTrigger key={tab} value={tab} disabled={controlsDisabled}>
-                  {tab}
-                </UnderlineTabsTrigger>
-              ))}
-            </UnderlineTabsList>
-          </Tabs>
           <DatePicker
             id="cluster-chart-day"
             className="min-w-[220px]"
@@ -1279,6 +1261,23 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
             }}
             onChange={onDayChange}
           />
+          <Tabs
+            value={
+              (CLUSTER_TAB_SYMBOLS as readonly string[]).includes(symbol)
+                ? symbol
+                : CLUSTER_TAB_SYMBOLS[0]
+            }
+            onValueChange={onPresetSymbolChange}
+            className="min-w-0 flex-1"
+          >
+            <UnderlineTabsList>
+              {CLUSTER_TAB_SYMBOLS.map((tab) => (
+                <UnderlineTabsTrigger key={tab} value={tab} disabled={controlsDisabled}>
+                  {tab}
+                </UnderlineTabsTrigger>
+              ))}
+            </UnderlineTabsList>
+          </Tabs>
           {!isToday ? (
             <Button onClick={() => void loadDay()} disabled={loading || !symbol || !day}>
               {loading ? 'Загрузка…' : 'Загрузить'}
@@ -1305,6 +1304,34 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
         </div>
       ) : (
         <div className="flex flex-wrap items-end gap-3 px-3">
+          <div className="flex min-w-[200px] flex-col gap-1">
+            <Label htmlFor="cluster-chart-day-full">День</Label>
+            <DatePicker
+              id="cluster-chart-day-full"
+              className="min-w-[220px]"
+              value={selectedDayDate}
+              defaultMonth={calendarDefaultMonth}
+              disabled={loadingDays || controlsDisabled}
+              placeholder={
+                loadingDays ? 'Загрузка дней…' : days.length === 0 ? 'Нет дней' : 'Выберите день'
+              }
+              isDateDisabled={(date) => {
+                const key = formatReplayDayString(date)
+                if (key === formatReplayDayString(new Date())) return false
+                return !availableDayKeys.has(key)
+              }}
+              formatValue={(date) => {
+                const key = formatReplayDayString(date)
+                if (isToday && key === formatReplayDayString(new Date())) {
+                  return 'сегодня (Alor)'
+                }
+                const weekday = date.toLocaleDateString('ru-RU', { weekday: 'long' })
+                return `${date.toLocaleDateString('ru-RU')}, ${weekday}`
+              }}
+              onChange={onDayChange}
+            />
+          </div>
+
           <div className="flex min-w-[140px] flex-col gap-1">
             <Label htmlFor="cluster-chart-symbol">Инструмент</Label>
             <Select
@@ -1312,12 +1339,15 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
               disabled={loadingMeta || controlsDisabled || symbols.length === 0}
               onValueChange={(value) => {
                 setSymbol(value)
-                setDay(CLUSTER_CHART_TODAY_DAY)
-                syncQuery({ symbol: value, day: CLUSTER_CHART_TODAY_DAY })
+                syncQuery({ symbol: value, day })
               }}
             >
               <SelectTrigger id="cluster-chart-symbol" className="min-w-[160px]">
-                <SelectValue placeholder={loadingMeta ? 'Загрузка…' : 'Выберите'} />
+                <SelectValue
+                  placeholder={
+                    loadingMeta ? 'Загрузка…' : symbols.length === 0 ? 'Нет тикеров' : 'Выберите'
+                  }
+                />
               </SelectTrigger>
               <SelectContent>
                 {symbol && !symbols.some((item) => item.symbol === symbol) ? (
@@ -1331,31 +1361,6 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
               </SelectContent>
             </Select>
           </div>
-
-          <DatePicker
-            id="cluster-chart-day-full"
-            className="min-w-[220px]"
-            value={selectedDayDate}
-            defaultMonth={calendarDefaultMonth}
-            disabled={loadingDays || controlsDisabled}
-            placeholder={
-              loadingDays ? 'Загрузка дней…' : days.length === 0 ? 'Нет дней' : 'Выберите день'
-            }
-            isDateDisabled={(date) => {
-              const key = formatReplayDayString(date)
-              if (key === formatReplayDayString(new Date())) return false
-              return !availableDayKeys.has(key)
-            }}
-            formatValue={(date) => {
-              const key = formatReplayDayString(date)
-              if (isToday && key === formatReplayDayString(new Date())) {
-                return 'сегодня (Alor)'
-              }
-              const weekday = date.toLocaleDateString('ru-RU', { weekday: 'long' })
-              return `${date.toLocaleDateString('ru-RU')}, ${weekday}`
-            }}
-            onChange={onDayChange}
-          />
 
           {!isToday ? (
             <Button onClick={() => void loadDay()} disabled={loading || !symbol || !day}>
