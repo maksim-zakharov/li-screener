@@ -1,0 +1,163 @@
+{
+  "trades": 1535,
+  "clips": 709,
+  "slidingUnique": [
+    {
+      "side": "buy",
+      "volume": 100,
+      "intervalMs": 3186,
+      "count": 7,
+      "active": true
+    },
+    {
+      "side": "buy",
+      "volume": 100,
+      "intervalMs": 2341,
+      "count": 5,
+      "active": true
+    },
+    {
+      "side": "sell",
+      "volume": 100,
+      "intervalMs": 544,
+      "count": 4,
+      "active": true
+    },
+    {
+      "side": "sell",
+      "volume": 200,
+      "intervalMs": 614,
+      "count": 4,
+      "active": true
+    },
+    {
+      "side": "buy",
+      "volume": 100,
+      "intervalMs": 2520,
+      "count": 4,
+      "active": true
+    },
+    {
+      "side": "buy",
+      "volume": 100,
+      "intervalMs": 1911,
+      "count": 4,
+      "active": true
+    }
+  ],
+  "fullDay": [
+    {
+      "volume": 100,
+      "side": "buy",
+      "intervalMs": 1911,
+      "count": 4,
+      "startTime": 1788792775197,
+      "lastTime": 1788792781059,
+      "active": false
+    }
+  ],
+  "slidingValidated": {
+    "ok": 5,
+    "fail": 1,
+    "items": [
+      {
+        "pattern": {
+          "side": "sell",
+          "volume": 100,
+          "intervalMs": 544,
+          "count": 4,
+          "active": true
+        },
+        "ok": false,
+        "matched": 3,
+        "expectedSlots": 8,
+        "detail": "matched=3/8 count=4 vol=100 iv=544"
+      },
+      {
+        "pattern": {
+          "side": "sell",
+          "volume": 200,
+          "intervalMs": 614,
+          "count": 4,
+          "active": true
+        },
+        "ok": true,
+        "matched": 4,
+        "expectedSlots": 8,
+        "detail": "matched=4/8 count=4 vol=200 iv=614"
+      },
+      {
+        "pattern": {
+          "side": "buy",
+          "volume": 100,
+          "intervalMs": 3186,
+          "count": 7,
+          "active": true
+        },
+        "ok": true,
+        "matched": 7,
+        "expectedSlots": 14,
+        "detail": "matched=7/14 count=7 vol=100 iv=3186"
+      },
+      {
+        "pattern": {
+          "side": "buy",
+          "volume": 100,
+          "intervalMs": 2341,
+          "count": 5,
+          "active": true
+        },
+        "ok": true,
+        "matched": 5,
+        "expectedSlots": 12,
+        "detail": "matched=5/12 count=5 vol=100 iv=2341"
+      },
+      {
+        "pattern": {
+          "side": "buy",
+          "volume": 100,
+          "intervalMs": 2520,
+          "count": 4,
+          "active": true
+        },
+        "ok": true,
+        "matched": 4,
+        "expectedSlots": 8,
+        "detail": "matched=4/8 count=4 vol=100 iv=2520"
+      },
+      {
+        "pattern": {
+          "side": "buy",
+          "volume": 100,
+          "intervalMs": 1911,
+          "count": 4,
+          "active": true
+        },
+        "ok": true,
+        "matched": 4,
+        "expectedSlots": 4,
+        "detail": "matched=4/4 count=4 vol=100 iv=1911"
+      }
+    ]
+  },
+  "fullValidated": {
+    "ok": 1,
+    "fail": 0,
+    "items": [
+      {
+        "pattern": {
+          "side": "buy",
+          "volume": 100,
+          "intervalMs": 1911,
+          "count": 4,
+          "active": false
+        },
+        "ok": true,
+        "matched": 4,
+        "expectedSlots": 4,
+        "detail": "matched=4/4 count=4 vol=100 iv=1911"
+      }
+    ]
+  },
+  "syntheticOk": true
+}

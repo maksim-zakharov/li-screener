@@ -1,0 +1,259 @@
+{
+  "symbol": "CNYRUB_TOM",
+  "target": 12.739,
+  "windowMin": 20,
+  "from": "2026-09-09T11:42:04.000Z",
+  "to": "2026-09-09T12:02:04.000Z",
+  "tradesTotal": 2997,
+  "atPrice": {
+    "count": 173,
+    "buyVol": 44269,
+    "sellVol": 0,
+    "totalVol": 44269,
+    "first": "2026-09-09T11:45:14.017Z",
+    "last": "2026-09-09T11:47:00.702Z",
+    "topQty": [
+      [
+        50,
+        82
+      ],
+      [
+        100,
+        8
+      ],
+      [
+        501,
+        5
+      ],
+      [
+        200,
+        5
+      ],
+      [
+        251,
+        4
+      ],
+      [
+        1000,
+        3
+      ],
+      [
+        250,
+        3
+      ],
+      [
+        75,
+        3
+      ],
+      [
+        102,
+        2
+      ],
+      [
+        122,
+        2
+      ],
+      [
+        999,
+        2
+      ],
+      [
+        400,
+        2
+      ]
+    ]
+  },
+  "bookTip": {
+    "bid": null,
+    "ask": {
+      "price": 12.739,
+      "volume": 4100,
+      "side": "ask"
+    }
+  },
+  "synthTipUsed": {
+    "side": "ask",
+    "volume": 4100,
+    "aggressor": "buy",
+    "relevantTrades": 173
+  },
+  "scenarioA_tradesThenFinalBook": {
+    "allCandidates": 13,
+    "atTarget": [
+      {
+        "price": 12.739,
+        "visibleVolume": 4100,
+        "peakVisibleVolume": 4100,
+        "clusterVolume": 44269,
+        "estimatedFullVolume": 44269,
+        "percentFilled": 100,
+        "lastTradeTime": 1788954420702,
+        "refillCount": 0,
+        "side": "ask"
+      }
+    ]
+  },
+  "scenarioB_prodImplicitRefillSynth": {
+    "implicitSnapCycles": 8,
+    "allCandidates": 1,
+    "atTarget": [
+      {
+        "price": 12.739,
+        "visibleVolume": 4100,
+        "peakVisibleVolume": 4100,
+        "clusterVolume": 44269,
+        "estimatedFullVolume": 44269,
+        "percentFilled": 100,
+        "lastTradeTime": 1788954420702,
+        "refillCount": 0,
+        "side": "ask"
+      }
+    ],
+    "key": "12.739_ask"
+  },
+  "scenarioC_softImplicitRefillSynth": {
+    "allCandidates": 1,
+    "atTarget": [
+      {
+        "price": 12.739,
+        "visibleVolume": 4100,
+        "peakVisibleVolume": 4100,
+        "clusterVolume": 44269,
+        "estimatedFullVolume": 44269,
+        "percentFilled": 100,
+        "lastTradeTime": 1788954420702,
+        "refillCount": 0,
+        "side": "ask"
+      }
+    ]
+  },
+  "scenarioD_clusterVsVisible": {
+    "visible": 4100,
+    "cluster": 44269,
+    "ratio": 10.797317073170731,
+    "wouldDetectBackendStyle": true
+  },
+  "tipHypotheses": [
+    {
+      "tipHypothesis": 50,
+      "cycles": 138,
+      "firstHit": {
+        "time": "2026-09-09T11:45:15.688Z",
+        "refillCount": 3,
+        "clusterVolume": 221
+      },
+      "lastHit": {
+        "time": "2026-09-09T11:47:00.702Z",
+        "refillCount": 8,
+        "clusterVolume": 44269
+      },
+      "final": [
+        {
+          "price": 12.739,
+          "visibleVolume": 50,
+          "peakVisibleVolume": 50,
+          "clusterVolume": 44269,
+          "estimatedFullVolume": 44269,
+          "percentFilled": 100,
+          "lastTradeTime": 1788954420702,
+          "refillCount": 0,
+          "side": "ask"
+        }
+      ]
+    },
+    {
+      "tipHypothesis": 100,
+      "cycles": 103,
+      "firstHit": {
+        "time": "2026-09-09T11:45:18.970Z",
+        "refillCount": 3,
+        "clusterVolume": 321
+      },
+      "lastHit": {
+        "time": "2026-09-09T11:47:00.702Z",
+        "refillCount": 4,
+        "clusterVolume": 44269
+      },
+      "final": [
+        {
+          "price": 12.739,
+          "visibleVolume": 100,
+          "peakVisibleVolume": 100,
+          "clusterVolume": 44269,
+          "estimatedFullVolume": 44269,
+          "percentFilled": 100,
+          "lastTradeTime": 1788954420702,
+          "refillCount": 0,
+          "side": "ask"
+        }
+      ]
+    },
+    {
+      "tipHypothesis": 350,
+      "cycles": 52,
+      "firstHit": {
+        "time": "2026-09-09T11:45:27.212Z",
+        "refillCount": 2,
+        "clusterVolume": 1174
+      },
+      "lastHit": {
+        "time": "2026-09-09T11:47:00.702Z",
+        "refillCount": 1,
+        "clusterVolume": 43998
+      },
+      "final": [
+        {
+          "price": 12.739,
+          "visibleVolume": 350,
+          "peakVisibleVolume": 350,
+          "clusterVolume": 43998,
+          "estimatedFullVolume": 43998,
+          "percentFilled": 100,
+          "lastTradeTime": 1788954420702,
+          "refillCount": 0,
+          "side": "ask"
+        }
+      ]
+    },
+    {
+      "tipHypothesis": 1000,
+      "cycles": 22,
+      "firstHit": {
+        "time": "2026-09-09T11:45:27.213Z",
+        "refillCount": 1,
+        "clusterVolume": 2079
+      },
+      "lastHit": {
+        "time": "2026-09-09T11:47:00.702Z",
+        "refillCount": 0,
+        "clusterVolume": 43998
+      },
+      "final": [
+        {
+          "price": 12.739,
+          "visibleVolume": 1000,
+          "peakVisibleVolume": 1000,
+          "clusterVolume": 43998,
+          "estimatedFullVolume": 43998,
+          "percentFilled": 100,
+          "lastTradeTime": 1788954420702,
+          "refillCount": 0,
+          "side": "ask"
+        }
+      ]
+    }
+  ],
+  "scenarioExplicitDropRestoreTip50": [
+    {
+      "price": 12.739,
+      "visibleVolume": 50,
+      "peakVisibleVolume": 50,
+      "clusterVolume": 44269,
+      "estimatedFullVolume": 44269,
+      "percentFilled": 100,
+      "lastTradeTime": 1788954420702,
+      "refillCount": 0,
+      "side": "ask"
+    }
+  ]
+}

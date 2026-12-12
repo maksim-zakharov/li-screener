@@ -1,0 +1,72 @@
+{
+  "events": 6623,
+  "syntheticIcebergDetected": true,
+  "softDetections": [
+    {
+      "side": "ask",
+      "price": 12.83,
+      "cluster": 6591,
+      "tip": 1923,
+      "refills": 2
+    }
+  ],
+  "heuristicAroundDetection": [
+    {
+      "key": "ask:12.83",
+      "ok": true,
+      "patternCount": 10,
+      "detail": "refills=2 cluster=6591 tip=1923 patterns≈10"
+    }
+  ],
+  "refillEvents": {
+    "total": 98,
+    "ok": 96,
+    "fail": 2,
+    "failSamples": [
+      {
+        "key": "ask:12.825",
+        "refillAt": 1788788004044,
+        "ok": false,
+        "reason": "нет паттерна: traded=0, hadDrop=false, vol=1820"
+      },
+      {
+        "key": "ask:12.836",
+        "refillAt": 1788788717283,
+        "ok": false,
+        "reason": "нет паттерна: traded=0, hadDrop=false, vol=1195"
+      }
+    ],
+    "okSamples": [
+      {
+        "key": "bid:12.8245",
+        "refillAt": 1788787653280,
+        "ok": true,
+        "reason": "неявный: traded=500, vol=779"
+      },
+      {
+        "key": "bid:12.8245",
+        "refillAt": 1788789798291,
+        "ok": true,
+        "reason": "явный: traded=359, drop→restore vol=711"
+      },
+      {
+        "key": "ask:12.825",
+        "refillAt": 1788787666789,
+        "ok": true,
+        "reason": "явный: traded=52, drop→restore vol=1612"
+      },
+      {
+        "key": "ask:12.825",
+        "refillAt": 1788787674030,
+        "ok": true,
+        "reason": "явный: traded=52, drop→restore vol=1661"
+      },
+      {
+        "key": "ask:12.825",
+        "refillAt": 1788787687786,
+        "ok": true,
+        "reason": "явный: traded=52, drop→restore vol=1633"
+      }
+    ]
+  }
+}

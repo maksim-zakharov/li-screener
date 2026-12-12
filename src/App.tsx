@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { YandexMetrikaAlorUser } from '@/analytics/YandexMetrikaAlorUser'
 import { YandexMetrikaHits } from '@/analytics/YandexMetrikaHits'
@@ -7,11 +8,18 @@ import { ThemeProvider } from '@/components/theme-provider'
 import { AppLayout } from '@/components/layout/AppLayout'
 import { Toaster } from '@/components/ui/sonner'
 import { isOiPageEnabled } from '@/oi-page-access'
+import { isReplayPageEnabled } from '@/replay-page-access'
 import { ArbitragesPage } from '@/pages/ArbitragesPage'
 import { ClustersPage } from '@/pages/ClustersPage'
 import { HomePage } from '@/pages/HomePage'
 import { OpenInterestPage } from '@/pages/OpenInterestPage'
 import { useIsMobile } from '@/useIsMobile'
+
+const BacktestingReplayPage = lazy(() =>
+  import('@/pages/BacktestingReplayPage/BacktestingReplayPage').then((m) => ({
+    default: m.BacktestingReplayPage,
+  })),
+)
 
 /** ОИ: только Tauri / Vite DEV и не мобилка. */
 function OpenInterestRoute() {
@@ -20,6 +28,18 @@ function OpenInterestRoute() {
     return <Navigate to="/" replace />
   }
   return <OpenInterestPage />
+}
+
+/** Replay: только Tauri. */
+function ReplayRoute() {
+  if (!isReplayPageEnabled()) {
+    return <Navigate to="/" replace />
+  }
+  return (
+    <Suspense fallback={<div className="p-4 text-sm text-muted-foreground">Загрузка Replay…</div>}>
+      <BacktestingReplayPage />
+    </Suspense>
+  )
 }
 
 /** Корневой роутер приложения (HashRouter для GitHub Pages). */
@@ -35,6 +55,7 @@ function App() {
             <Route path="arbitrages" element={<ArbitragesPage />} />
             <Route path="clusters" element={<ClustersPage />} />
             <Route path="oi" element={<OpenInterestRoute />} />
+            <Route path="replay" element={<ReplayRoute />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

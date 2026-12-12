@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-get-replay-api-base"
+description = "Разрешает получить base URL локального replay API"
+commands.allow = ["get_replay_api_base"]

@@ -1,7 +1,10 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod replay;
+
 use std::path::PathBuf;
 use std::time::Duration;
+use tauri::Manager;
 
 const MOEX_OI_PREFIX: &str = "https://apim.moex.com/";
 const SW_PURGE_MARKER: &str = ".sw-purged-v1";
@@ -63,10 +66,34 @@ async fn fetch_moex_oi(url: String, token: String) -> Result<String, String> {
     Ok(body)
 }
 
+/**
+ * Base URL локального qscalp replay API (http://127.0.0.1:port).
+ */
+#[tauri::command]
+fn get_replay_api_base() -> Result<String, String> {
+    replay::replay_api_base()
+        .map(|s| s.to_string())
+        .ok_or_else(|| "Replay API ещё не запущен".into())
+}
+
 fn main() {
     purge_stale_service_workers_once();
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![fetch_moex_oi])
+        .setup(|app| {
+            let cache_dir = app
+                .path()
+                .app_data_dir()
+                .map(|p| p.join("replay").join("qscalp").join("cache"))
+                .unwrap_or_else(|_| PathBuf::from("data/qscalp/cache"));
+            tauri::async_runtime::spawn(async move {
+                match replay::start_replay_server(cache_dir).await {
+                    Ok(base) => eprintln!("Replay API: {base}"),
+                    Err(err) => eprintln!("Не удалось стартовать Replay API: {err}"),
+                }
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![fetch_moex_oi, get_replay_api_base])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
