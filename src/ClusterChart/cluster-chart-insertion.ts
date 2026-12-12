@@ -639,8 +639,10 @@ export function collectClusterChartInsertionLevels(
   return out;
 }
 
-/** Цвет маркера вставки. */
+/** Цвет маркера вставки (круг / обводка). */
 const INSERTION_MARKER_COLOR = readCssVar('--tmp-f59e0b', '#f59e0b');
+/** Буква I на золотом круге. */
+const INSERTION_MARKER_LETTER_COLOR = '#111827';
 
 /**
  * Вставки → уровни подсветки footprint (как market-ice).
@@ -679,7 +681,7 @@ export function buildClusterChartInsertionMarkers(
       position: isAsk ? ('aboveBar' as const) : ('belowBar' as const),
       letter: 'I' as const,
       fillColor: fill,
-      textColor: INSERTION_MARKER_COLOR,
+      textColor: INSERTION_MARKER_LETTER_COLOR,
       source: 'largeTrade' as const,
       shape: 'circle' as const,
       iceTotalVolume: total > 0 ? total : level.burstVolume,

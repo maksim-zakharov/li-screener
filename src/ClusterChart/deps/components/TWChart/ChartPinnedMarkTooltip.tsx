@@ -47,11 +47,12 @@ function ChartSizeTooltipCardView({ card }: { card: ChartSizeTooltipCard }): Rea
     card.iceTotalVolume != null && Number.isFinite(card.iceTotalVolume) && card.iceTotalVolume > 0;
   /** Голубой как заливка айс на кластере */
   const iceColor = readCssVar('--tmp-0ea5e9', '#0ea5e9');
+  /** Золотой заголовок вставки (как круг I на графике) */
+  const insertionColor = readCssVar('--tmp-f59e0b', '#f59e0b');
   const sideAccent = isSell ? TW_CHART_THEME_COLORS.destructive : TW_CHART_THEME_COLORS.success;
-  /** Вставка в тултипе = айс (голубой), не жёлтая «Вставка». */
-  const accent = hasIceLink || isInsertion ? iceColor : sideAccent;
+  const accent = isInsertion ? insertionColor : hasIceLink ? iceColor : sideAccent;
   const titleLabel = isInsertion
-    ? 'Айс'
+    ? 'Вставка'
     : hasIceLink
       ? isSell
         ? 'ASK ICE'
@@ -116,18 +117,32 @@ function ChartSizeTooltipCardView({ card }: { card: ChartSizeTooltipCard }): Rea
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 12,
-          color: accent,
           fontSize: 12,
           fontWeight: 500,
           letterSpacing: '0.02em',
           textTransform: 'uppercase',
         }}
       >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <span
+          style={{
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            color: accent,
+          }}
+        >
           <SqueezeZigzagIcon down={isSell} />
           {titleLabel}
         </span>
-        <span style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>{formatSizeTooltipPoints(card.points)}</span>
+        <span
+          style={{
+            color: sideAccent,
+            fontVariantNumeric: 'tabular-nums',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {formatSizeTooltipPoints(card.points)}
+        </span>
       </div>
       {stopLabel ? (
         <div
@@ -151,7 +166,7 @@ function ChartSizeTooltipCardView({ card }: { card: ChartSizeTooltipCard }): Rea
               textTransform: 'uppercase',
             }}
           >
-            Стоп
+            {isInsertion ? 'Айс' : 'Стоп'}
           </span>
           <span
             style={{

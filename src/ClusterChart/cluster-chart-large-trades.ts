@@ -547,7 +547,9 @@ export function drawClusterChartLargeTradeMarkers(
     ctx.arc(x, y, radius, 0, Math.PI * 2);
     ctx.fillStyle = marker.fillColor;
     ctx.fill();
-    ctx.strokeStyle = marker.textColor;
+    // I: золотая обводка, чёрная буква; остальные — textColor как раньше.
+    ctx.strokeStyle =
+      marker.letter === 'I' ? readCssVar('--tmp-f59e0b', '#f59e0b') : marker.textColor;
     ctx.lineWidth = 1.25;
     ctx.stroke();
 
