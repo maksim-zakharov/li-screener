@@ -4,6 +4,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
+import { createAppVersionPlugin } from './vite-plugin-app-version.ts'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 
@@ -14,11 +15,17 @@ const isTauri = Boolean(
     process.env.TAURI_PLATFORM,
 )
 const BASE = process.env.VITE_BASE || (isTauri ? '/' : '/li-screener/')
+const appBuildId = new Date().toISOString()
+console.log(`[vite] app buildId: ${appBuildId}`)
 
 // https://vite.dev/config/
 export default defineConfig({
   base: BASE,
+  define: {
+    __APP_BUILD_ID__: JSON.stringify(appBuildId),
+  },
   plugins: [
+    createAppVersionPlugin(appBuildId, BASE),
     react(),
     tailwindcss(),
     /** PWA только для браузера/GH Pages. В Tauri SW ломает API (index.html как JSON). */
@@ -61,7 +68,11 @@ export default defineConfig({
         workbox: {
           /** Не прекэшировать огромную charting library целиком. */
           globPatterns: ['**/*.{js,css,html,ico,svg,woff2,png,webp,webmanifest}'],
-          globIgnores: ['**/charting_library/**', '**/assets/charting_library/**'],
+          globIgnores: [
+            '**/charting_library/**',
+            '**/assets/charting_library/**',
+            '**/version.json',
+          ],
           maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
           navigateFallback: `${BASE}index.html`,
           navigateFallbackDenylist: [/^\/api/, /^\/oi-api/, /\/assets\/charting_library\//],

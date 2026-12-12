@@ -1,6 +1,7 @@
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { YandexMetrikaAlorUser } from '@/analytics/YandexMetrikaAlorUser'
 import { YandexMetrikaHits } from '@/analytics/YandexMetrikaHits'
+import { AppUpdateBanner } from '@/components/AppUpdateBanner'
 import { ChartTickerSettingsDialog } from '@/components/ChartTickerSettingsDialog'
 import { ThemeProvider } from '@/components/theme-provider'
 import { AppLayout } from '@/components/layout/AppLayout'
@@ -39,6 +40,7 @@ function App() {
         </Routes>
       </HashRouter>
       <ChartTickerSettingsDialog />
+      <AppUpdateBanner />
       <Toaster position="top-center" />
     </ThemeProvider>
   )
