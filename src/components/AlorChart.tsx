@@ -4,6 +4,7 @@ import type {
   IBrokerTerminal,
   IChartingLibraryWidget,
   LanguageCode,
+  PlusClickParams,
   ResolutionString,
   Timezone,
   TradingTerminalFeatureset,
@@ -18,7 +19,12 @@ import {
   createArbReadonlyBroker,
   type ArbReadonlyBroker,
 } from '@/chart/arb-readonly-broker'
+import {
+  createPlusClickContextMenu,
+  openTickerSettingsFromPlusClick,
+} from '@/chart/chart-plus-ticker-settings'
 import { createLocalChartSaveLoadAdapter } from '@/chart/chart-save-load-adapter'
+import { useChartAlertLines } from '@/chart/use-chart-alert-lines'
 import { CHARTING_LIBRARY_PATH } from '@/lib/charting-library-path'
 
 interface AlorChartProps {
@@ -147,12 +153,11 @@ export function AlorChart({
   propsRef.current = { symbol, interval, locale, showWidgetBar }
   /** Поколение setSymbol — отсекает устаревшие async-ответы (ready / load_last_chart / клик). */
   const setSymbolGenRef = useRef(0)
-
   const [tokenMissing, setTokenMissing] = useState(() => !getAlorRefreshToken())
   const [error, setError] = useState<string | null>(null)
   /** Инкремент только при ALOR_TOKEN_CHANGED — единственный повод пересоздать виджет. */
   const [chartEpoch, setChartEpoch] = useState(0)
-  /** Бамп после onChartReady — чтобы setSymbol сработал, когда iframe уже есть. */
+  /** Бамп после chartReady — чтобы setSymbol сработал, когда iframe уже есть. */
   const [chartReadyVersion, setChartReadyVersion] = useState(0)
 
   useEffect(() => {
@@ -234,6 +239,8 @@ export function AlorChart({
       user_id: 'local',
       load_last_chart: true,
       save_load_adapter: createLocalChartSaveLoadAdapter(),
+      /** Plus: без меню линии / лимитки / стопа — только наш диалог в onPlusClick. */
+      context_menu: createPlusClickContextMenu(),
       widgetbar: {
         details: widgetBarOn,
         watchlist: widgetBarOn,
@@ -258,7 +265,14 @@ export function AlorChart({
 
     widgetRef.current = chartWidget
 
-    chartWidget.onChartReady(() => {
+    const handlePlusClick = (params: PlusClickParams) => {
+      if (widgetRef.current !== chartWidget) {
+        return
+      }
+      openTickerSettingsFromPlusClick(params, propsRef.current.symbol, chartWidget)
+    }
+
+    void chartWidget.chartReady().then(() => {
       if (widgetRef.current !== chartWidget) {
         return
       }
@@ -291,6 +305,11 @@ export function AlorChart({
       } catch {
         // ignore
       }
+      try {
+        chartWidget.subscribe('onPlusClick', handlePlusClick)
+      } catch (err) {
+        console.warn('AlorChart onPlusClick:', err)
+      }
       setChartReadyVersion((v) => v + 1)
       /**
        * load_last_chart подменяет тикер после ready — ещё раз жёстко ставим props.
@@ -306,6 +325,11 @@ export function AlorChart({
 
     return () => {
       setSymbolGenRef.current += 1
+      try {
+        chartWidget.unsubscribe('onPlusClick', handlePlusClick)
+      } catch {
+        // ignore
+      }
       try {
         brokerRef.current?.destroy()
       } catch {
@@ -335,6 +359,8 @@ export function AlorChart({
     }
     void applyChartSymbol(chartWidget, next, setSymbolGenRef)
   }, [symbol, chartReadyVersion])
+
+  useChartAlertLines(widgetRef, symbol, chartReadyVersion)
 
   const sizeStyle = typeof height === 'number' ? { height } : { height }
 

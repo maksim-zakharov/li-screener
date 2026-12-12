@@ -15,9 +15,11 @@
     <title>LI Screener</title>
   </head>
   <body>
-    <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-    <!-- Yandex.Metrika counter (не в Tauri WebView) -->
+    <!--
+      Yandex.Metrika: до React (как в smartmoney), иначе Вебвизор/SPA hit
+      могут стартовать поздно. SPA → defer:true + hit из YandexMetrikaHits.
+      Не грузим в Tauri WebView.
+    -->
     <script type="text/javascript">
       (function () {
         if (window.__TAURI_INTERNALS__ != null || window.__TAURI__ != null) return;
@@ -42,11 +44,11 @@
 
         ym(115021487, 'init', {
           ssr: true,
+          /** SPA (HashRouter): без авто-pageview, только hit из приложения */
+          defer: true,
           webvisor: true,
           clickmap: true,
-          ecommerce: 'dataLayer',
-          referrer: document.referrer,
-          url: location.href,
+          trackHash: true,
           accurateTrackBounce: true,
           trackLinks: true,
         });
@@ -58,6 +60,8 @@
       </div>
     </noscript>
     <!-- /Yandex.Metrika counter -->
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
 

@@ -53,6 +53,7 @@ import {
   MOEX_SPREAD_MULTIPLE,
   parseCompositeTicker as parseCompositeTickerRaw,
 } from '@/chart/alor-spread'
+import { processChartBarForAlerts } from '@/chart/chart-price-alerts'
 
 /** Нога Alor/MOEX (не CEX). */
 function isAlorLegCode(code: string): boolean {
@@ -297,7 +298,18 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       },
     ])
 
-    void this.startCandleSubscription(symbolInfo, resolution, onTick, listenerGuid, subState)
+    const ticker =
+      (typeof symbolInfo.ticker === 'string' && symbolInfo.ticker.trim()) ||
+      (typeof symbolInfo.name === 'string' && symbolInfo.name.trim()) ||
+      ''
+    const wrappedOnTick: SubscribeBarsCallback = (bar) => {
+      if (ticker && typeof bar.close === 'number') {
+        processChartBarForAlerts(ticker, bar.close)
+      }
+      onTick(bar)
+    }
+
+    void this.startCandleSubscription(symbolInfo, resolution, wrappedOnTick, listenerGuid, subState)
   }
 
   unsubscribeBars(listenerGuid: string): void {

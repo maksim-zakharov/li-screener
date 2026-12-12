@@ -62,6 +62,13 @@ export const ARB_READONLY_BROKER_CONFIG: SingleBrokerMetaInfo = {
     supportStopLimitOrders: false,
     showQuantityInsteadOfAmount: true,
   },
+  /**
+   * Плюсик на шкале иначе открывает Order Ticket (лимит/стоп).
+   * Заявки с графика запрещены — глушим диалог; TP/SL на позиции — отдельно.
+   */
+  customUI: {
+    showOrderDialog: async () => false,
+  },
 }
 
 /**

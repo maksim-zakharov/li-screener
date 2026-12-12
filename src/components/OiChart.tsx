@@ -4,6 +4,7 @@ import type {
   EntityId,
   IChartingLibraryWidget,
   LanguageCode,
+  PlusClickParams,
   ResolutionString,
   Timezone,
   TradingTerminalFeatureset,
@@ -13,6 +14,10 @@ import { ChartStyle, widget } from '@/assets/charting_library'
 import { ALOR_TOKEN_CHANGED_EVENT, getAlorRefreshToken } from '@/api/alor-client'
 import { getOiServiceToken } from '@/api/oi-service'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
+import {
+  createPlusClickContextMenu,
+  openTickerSettingsFromPlusClick,
+} from '@/chart/chart-plus-ticker-settings'
 import { createLocalChartSaveLoadAdapter } from '@/chart/chart-save-load-adapter'
 import { loadOiDrawingsForSymbol, saveOiDrawingsForSymbol } from '@/chart/oi-drawings-storage'
 import { OiAlorDatafeed } from '@/chart/oi-alor-datafeed'
@@ -24,6 +29,7 @@ import {
   oiCompareSymbolsForTicker,
   parseOiMetric,
 } from '@/chart/oi-symbols'
+import { useChartAlertLines } from '@/chart/use-chart-alert-lines'
 import { CHARTING_LIBRARY_PATH } from '@/lib/charting-library-path'
 
 interface OiChartProps {
@@ -434,7 +440,7 @@ export function OiChart({
   const [error, setError] = useState<string | null>(null)
   /** Инкремент только при смене Alor-токена — единственный повод пересоздать виджет. */
   const [chartEpoch, setChartEpoch] = useState(0)
-  /** Бамп один раз после onChartReady. */
+  /** Бамп один раз после chartReady. */
   const [chartReadyVersion, setChartReadyVersion] = useState(0)
 
   useEffect(() => {
@@ -528,6 +534,8 @@ export function OiChart({
         news: false,
         datawindow: false,
       },
+      /** Plus: без меню линии — настройки тикера / уведомления. */
+      context_menu: createPlusClickContextMenu(),
     }
 
     let chartWidget: IChartingLibraryWidget
@@ -552,7 +560,14 @@ export function OiChart({
       }, 300)
     }
 
-    chartWidget.onChartReady(() => {
+    const handlePlusClick = (params: PlusClickParams) => {
+      if (widgetRef.current !== chartWidget) {
+        return
+      }
+      openTickerSettingsFromPlusClick(params, propsRef.current.symbol, chartWidget)
+    }
+
+    void chartWidget.chartReady().then(() => {
       if (widgetRef.current !== chartWidget) {
         return
       }
@@ -606,6 +621,11 @@ export function OiChart({
       } catch {
         // ignore
       }
+      try {
+        chartWidget.subscribe('onPlusClick', handlePlusClick)
+      } catch (err) {
+        console.warn('OiChart onPlusClick:', err)
+      }
       setChartReadyVersion((v) => v + 1)
     })
 
@@ -616,6 +636,11 @@ export function OiChart({
       syncedTickerRef.current = ''
       if (drawingsSaveTimer != null) {
         window.clearTimeout(drawingsSaveTimer)
+      }
+      try {
+        chartWidget.unsubscribe('onPlusClick', handlePlusClick)
+      } catch {
+        // ignore
       }
       // Финальный снимок перед unmount.
       persistOiChartDrawings(chartWidget, propsRef.current.symbol)
@@ -648,6 +673,8 @@ export function OiChart({
       syncedTickerRef,
     )
   }, [symbol, chartReadyVersion])
+
+  useChartAlertLines(widgetRef, symbol, chartReadyVersion)
 
   const sizeStyle = typeof height === 'number' ? { height } : { height }
 
