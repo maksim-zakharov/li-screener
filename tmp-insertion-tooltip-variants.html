@@ -3,21 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Вставка — варианты тултипа</title>
+  <title>Вставка → тултип Айс (выбранный)</title>
   <style>
     :root {
       --bg: #0f1115;
       --panel: #161a22;
-      --card: #1c212b;
       --border: #2a3140;
       --muted: #888888;
       --text: #e8eaed;
-      --white: #ffffff;
       --sell: #ef5350;
-      --buy: #26a69a;
       --ice: #0ea5e9;
-      --ins: #f59e0b;
-      --ins-dim: rgba(245, 158, 11, 0.18);
     }
     * { box-sizing: border-box; }
     body {
@@ -25,66 +20,24 @@
       font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 32px 24px 64px;
-    }
-    h1 {
-      font-size: 20px;
-      font-weight: 600;
-      margin: 0 0 8px;
-    }
-    .sub {
-      color: var(--muted);
-      font-size: 13px;
-      margin-bottom: 28px;
-      max-width: 720px;
-      line-height: 1.45;
-    }
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
-      gap: 20px;
-      align-items: start;
-    }
-    .option {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
-      cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
-    }
-    .option:hover { border-color: #3d4658; }
-    .option.selected {
-      border-color: var(--ins);
-      background: #1a1710;
-      box-shadow: inset 0 0 0 1px var(--ins);
-    }
-    .option-head {
+      padding: 40px 24px;
+      min-height: 100vh;
       display: flex;
-      align-items: baseline;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 12px;
+      flex-direction: column;
+      align-items: center;
     }
-    .option-id {
-      font-size: 12px;
-      font-weight: 700;
-      letter-spacing: 0.04em;
-      color: var(--ins);
-      text-transform: uppercase;
-    }
-    .option-name {
-      font-size: 13px;
-      color: var(--muted);
-    }
+    h1 { font-size: 18px; font-weight: 600; margin: 0 0 8px; }
+    .sub { color: var(--muted); font-size: 13px; margin-bottom: 28px; text-align: center; max-width: 420px; line-height: 1.45; }
     .stage {
       background: #0a0c10;
-      border-radius: 8px;
-      min-height: 220px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      width: min(360px, 100%);
+      min-height: 280px;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px 12px;
+      padding: 28px 16px 48px;
       position: relative;
       overflow: hidden;
     }
@@ -104,15 +57,15 @@
       height: 22px;
       border-radius: 50%;
       background: rgba(245, 158, 11, 0.82);
-      border: 1.25px solid var(--ins);
-      color: var(--ins);
+      border: 1.25px solid #f59e0b;
+      color: #f59e0b;
       font-size: 11px;
       font-weight: 700;
       display: flex;
       align-items: center;
       justify-content: center;
       z-index: 1;
-      bottom: 36px;
+      bottom: 28px;
       left: 50%;
       transform: translateX(-50%);
     }
@@ -124,274 +77,68 @@
       border-radius: 8px;
       padding: 12px 14px;
       min-width: 168px;
-      max-width: 220px;
       box-shadow: 0 8px 28px rgba(0,0,0,0.45);
       font-size: 12px;
       line-height: 16px;
-    }
-    .row {
       display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-    }
-    .title {
-      display: inline-flex;
-      align-items: center;
+      flex-direction: column;
       gap: 6px;
-      font-weight: 500;
-      letter-spacing: 0.02em;
-      text-transform: uppercase;
-      font-size: 12px;
     }
-    .pts { font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .price {
-      color: var(--white);
-      font-size: 15px;
-      font-weight: 700;
-      font-variant-numeric: tabular-nums;
-      line-height: 20px;
-      margin-top: 6px;
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .title {
+      display: inline-flex; align-items: center; gap: 6px;
+      color: var(--ice); font-weight: 500; letter-spacing: 0.02em; text-transform: uppercase;
     }
-    .muted { color: var(--muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
-    .vols { margin-top: 6px; display: flex; flex-direction: column; gap: 2px; }
-    .vol-line { font-variant-numeric: tabular-nums; padding-left: 2px; }
-    .sell { color: var(--sell); }
-    .buy { color: var(--buy); }
-    .ice { color: var(--ice); }
-    .ins { color: var(--ins); }
-    .chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      padding: 2px 7px;
-      border-radius: 999px;
-      font-size: 10px;
-      font-weight: 600;
-      letter-spacing: 0.04em;
-      text-transform: uppercase;
-    }
-    .chip-ins { background: var(--ins-dim); color: var(--ins); }
-    .chip-ask { background: rgba(239,83,80,0.15); color: var(--sell); }
-    .bars { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
-    .bar-row { display: grid; grid-template-columns: 64px 1fr 36px; gap: 8px; align-items: center; }
-    .bar-label { color: var(--muted); font-size: 11px; }
-    .bar-track { height: 6px; background: #2a3140; border-radius: 3px; overflow: hidden; }
-    .bar-fill { height: 100%; border-radius: 3px; }
-    .bar-val { font-variant-numeric: tabular-nums; font-size: 11px; text-align: right; }
-    .split {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-      margin-top: 8px;
-    }
-    .stat {
-      background: #12151c;
-      border-radius: 6px;
-      padding: 8px;
-    }
-    .stat-k { color: var(--muted); font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em; }
-    .stat-v { font-weight: 700; font-size: 14px; font-variant-numeric: tabular-nums; margin-top: 2px; }
+    .pts { color: var(--sell); font-variant-numeric: tabular-nums; }
     .stop {
-      margin-top: 8px;
-      padding: 6px 8px;
-      border-radius: 6px;
-      background: var(--ins-dim);
-      border: 1px solid rgba(245,158,11,0.35);
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      align-items: baseline;
+      display: flex; align-items: baseline; justify-content: space-between; gap: 8px;
+      padding: 6px 8px; border-radius: 6px;
+      background: rgba(14, 165, 233, 0.14);
+      border: 1px solid rgba(14, 165, 233, 0.35);
     }
-    .stop-k { color: var(--ins); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
-    .stop-v { color: var(--white); font-weight: 700; font-variant-numeric: tabular-nums; font-size: 14px; }
-    .zig {
-      width: 14px; height: 12px; flex-shrink: 0;
+    .stop-k { color: var(--ice); font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+    .stop-v { color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; font-size: 14px; }
+    .range { color: #c5c8ce; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .muted { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .vols { display: flex; flex-direction: column; gap: 2px; }
+    .sell { color: var(--sell); font-variant-numeric: tabular-nums; padding-left: 2px; }
+    .ice { color: var(--ice); font-variant-numeric: tabular-nums; padding-left: 2px; }
+    .badge {
+      margin-top: 20px;
+      font-size: 12px;
+      color: var(--ice);
+      border: 1px solid rgba(14,165,233,0.4);
+      padding: 6px 12px;
+      border-radius: 999px;
     }
-    .note {
-      margin-top: 10px;
-      font-size: 11px;
-      color: var(--muted);
-      line-height: 1.4;
-    }
-    .footer {
-      margin-top: 28px;
-      padding: 14px 16px;
-      border: 1px dashed var(--border);
-      border-radius: 10px;
-      color: var(--muted);
-      font-size: 13px;
-    }
-    .footer strong { color: var(--ins); }
-    #choice { color: var(--white); font-weight: 600; }
   </style>
 </head>
 <body>
-  <h1>Тултип «Вставка» — варианты</h1>
-  <p class="sub">
-    Данные как у кейса 19:50:38 · sell→buy · stop 12.395 · прострел 9.7k · ответ 7.4k.
-    Кликни карточку — зафиксирую выбор. Скажи номер (A–E) в чате.
-  </p>
-
-  <div class="grid">
-    <!-- A: current-ish -->
-    <div class="option" data-id="A" onclick="pick(this)">
-      <div class="option-head">
-        <span class="option-id">A · Базовый</span>
-        <span class="option-name">как ASK ICE, но жёлтый</span>
+  <h1>Выбранный тултип</h1>
+  <p class="sub">A (layout) + стоп из B · заголовок «Айс» · голубой. Маркер на графике остаётся жёлтым I.</p>
+  <div class="stage">
+    <div class="marker">I</div>
+    <div class="tip">
+      <div class="row">
+        <span class="title">
+          <svg width="14" height="12" viewBox="0 0 14 12" fill="none"><path d="M1 2.5 L4 9 L7 4 L10.5 10 L13 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Айс
+        </span>
+        <span class="pts">−0.0045</span>
       </div>
-      <div class="stage">
-        <div class="marker">I</div>
-        <div class="tip">
-          <div class="row">
-            <span class="title ins">
-              <svg class="zig" viewBox="0 0 14 12" fill="none"><path d="M1 2.5 L4 9 L7 4 L10.5 10 L13 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              Вставка
-            </span>
-            <span class="pts sell">−0.0045</span>
-          </div>
-          <div class="price">12.3955 – 12.391</div>
-          <div class="muted">19:50:38.002 → 19:50:38.576</div>
-          <div class="vols">
-            <div style="color:var(--muted)">Всего 17.1k:</div>
-            <div class="vol-line sell">– 9.7k Прострел</div>
-            <div class="vol-line ins">– 7.4k Ответ</div>
-          </div>
-        </div>
+      <div class="stop">
+        <span class="stop-k">Стоп</span>
+        <span class="stop-v">12.395</span>
       </div>
-      <p class="note">Минимум отличий от текущего Size/ICE тултипа. Знакомый layout.</p>
-    </div>
-
-    <!-- B: chips + stop -->
-    <div class="option" data-id="B" onclick="pick(this)">
-      <div class="option-head">
-        <span class="option-id">B · Чипы</span>
-        <span class="option-name">направление + stop</span>
+      <div class="range">12.3955 – 12.391</div>
+      <div class="muted">19:50:38.002 → 19:50:38.576</div>
+      <div class="vols">
+        <div class="muted">Всего 17.1k:</div>
+        <div class="sell">– 9.7k Дисконт</div>
+        <div class="ice">– 7.4k Айс</div>
       </div>
-      <div class="stage">
-        <div class="marker">I</div>
-        <div class="tip">
-          <div class="row" style="justify-content:flex-start; gap:6px; flex-wrap:wrap;">
-            <span class="chip chip-ins">Вставка</span>
-            <span class="chip chip-ask">S→B · ASK</span>
-          </div>
-          <div class="stop">
-            <span class="stop-k">Stop</span>
-            <span class="stop-v">12.395</span>
-          </div>
-          <div class="price" style="font-size:13px; font-weight:600; color:#c5c8ce; margin-top:8px;">
-            12.3955 → 12.391
-          </div>
-          <div class="muted">19:50:38.002</div>
-          <div class="vols" style="margin-top:8px;">
-            <div class="vol-line sell">9.7k прострел</div>
-            <div class="vol-line buy">7.4k ответ</div>
-            <div class="vol-line" style="color:var(--muted)">конц. 82% на stop</div>
-          </div>
-        </div>
-      </div>
-      <p class="note">Явный stop-уровень и тип (шорт→лонг в ask). Чуть информативнее.</p>
-    </div>
-
-    <!-- C: bars -->
-    <div class="option" data-id="C" onclick="pick(this)">
-      <div class="option-head">
-        <span class="option-id">C · Бары</span>
-        <span class="option-name">доля прострел / ответ</span>
-      </div>
-      <div class="stage">
-        <div class="marker">I</div>
-        <div class="tip" style="min-width:196px;">
-          <div class="row">
-            <span class="title ins">Вставка</span>
-            <span class="pts" style="color:var(--muted)">17.1k</span>
-          </div>
-          <div class="price">12.395</div>
-          <div class="muted">19:50:38 · −0.0045 pt</div>
-          <div class="bars">
-            <div class="bar-row">
-              <span class="bar-label sell">Прострел</span>
-              <div class="bar-track"><div class="bar-fill" style="width:57%; background:var(--sell);"></div></div>
-              <span class="bar-val sell">9.7k</span>
-            </div>
-            <div class="bar-row">
-              <span class="bar-label ins">Ответ</span>
-              <div class="bar-track"><div class="bar-fill" style="width:43%; background:var(--ins);"></div></div>
-              <span class="bar-val ins">7.4k</span>
-            </div>
-          </div>
-        </div>
-      </div>
-      <p class="note">Визуальный баланс ног. Stop крупно в центре, ход мелким.</p>
-    </div>
-
-    <!-- D: two stats -->
-    <div class="option" data-id="D" onclick="pick(this)">
-      <div class="option-head">
-        <span class="option-id">D · Карточки</span>
-        <span class="option-name">две колонки</span>
-      </div>
-      <div class="stage">
-        <div class="marker">I</div>
-        <div class="tip" style="min-width:200px;">
-          <div class="row">
-            <span class="title ins">
-              <svg class="zig" viewBox="0 0 14 12" fill="none"><path d="M1 2.5 L4 9 L7 4 L10.5 10 L13 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-              Вставка
-            </span>
-            <span class="chip chip-ask" style="font-size:9px;">ASK</span>
-          </div>
-          <div class="split">
-            <div class="stat">
-              <div class="stat-k sell">Прострел</div>
-              <div class="stat-v sell">9.7k</div>
-            </div>
-            <div class="stat">
-              <div class="stat-k ins">Ответ</div>
-              <div class="stat-v ins">7.4k</div>
-            </div>
-          </div>
-          <div class="stop">
-            <span class="stop-k">Упор</span>
-            <span class="stop-v">12.395</span>
-          </div>
-          <div class="muted" style="margin-top:8px;">12.3955–12.391 · 19:50:38</div>
-        </div>
-      </div>
-      <p class="note">Симметрия двух ног. Хорошо читается на мобиле.</p>
-    </div>
-
-    <!-- E: compact one-liner -->
-    <div class="option" data-id="E" onclick="pick(this)">
-      <div class="option-head">
-        <span class="option-id">E · Компакт</span>
-        <span class="option-name">одна колонка, плотно</span>
-      </div>
-      <div class="stage">
-        <div class="marker">I</div>
-        <div class="tip" style="min-width:148px; padding:10px 12px;">
-          <div class="title ins" style="margin-bottom:4px;">I · Вставка</div>
-          <div class="price" style="font-size:14px;">12.395</div>
-          <div class="muted" style="margin-top:4px; font-size:11px;">S 9.7k → B 7.4k</div>
-          <div class="muted" style="margin-top:2px; font-size:11px;">12.3955–12.391</div>
-          <div class="muted" style="margin-top:2px; font-size:11px;">19:50:38.002</div>
-        </div>
-      </div>
-      <p class="note">Минимум места, не перекрывает кластер. Меньше деталей.</p>
     </div>
   </div>
-
-  <div class="footer">
-    Выбрано: <span id="choice">—</span>
-    · напиши в чат букву (например <strong>B</strong>), сделаю в коде.
-  </div>
-
-  <script>
-    function pick(el) {
-      document.querySelectorAll('.option').forEach((n) => n.classList.remove('selected'));
-      el.classList.add('selected');
-      document.getElementById('choice').textContent = el.dataset.id + ' — ' + el.querySelector('.option-name').textContent;
-    }
-  </script>
+  <div class="badge">уже в коде · обнови кластерный график</div>
 </body>
 </html>

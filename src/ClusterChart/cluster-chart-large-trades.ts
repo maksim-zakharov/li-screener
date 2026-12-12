@@ -473,14 +473,11 @@ function drawClusterChartMarketIceCaption(
   const iceFill = sweep > 0 ? Math.max(0, total - sweep) : 0;
   const theme = resolveTwChartThemeColors();
   const isBuy = marker.letter === 'L' || marker.position === 'belowBar';
-  const isInsertion = marker.letter === 'I';
   const strikeColor = isBuy ? theme.success : theme.destructive;
-  const iceColor = isInsertion
-    ? readCssVar('--tmp-f59e0b', '#f59e0b')
-    : readCssVar('--tmp-0ea5e9', '#0ea5e9');
+  const iceColor = readCssVar('--tmp-0ea5e9', '#0ea5e9');
   const muted = readCssVar('--tmp-888888', '#888888');
-  const sweepLabel = isInsertion ? 'Прострел' : 'Дисконт';
-  const fillLabel = isInsertion ? 'Ответ' : 'Айс';
+  const sweepLabel = 'Дисконт';
+  const fillLabel = 'Айс';
 
   const lines: Array<{ text: string; color: string }> = [
     { text: `Всего ${formatMarkVolume(total)}`, color: muted },
