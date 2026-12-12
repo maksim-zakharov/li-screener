@@ -3,6 +3,7 @@ import type { MoexAlgoPattern, MoexAlgoTrade } from '@/ClusterChart/deps/Scalpin
 import {
   buildMoexAlgoDetectionOptions,
   detectMoexAlgosFromPrints,
+  isMoexAlgoPatternConfirmed,
 } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
 import type { MoexDetectionTickerSettings } from '@/ClusterChart/deps/ScalpingMoex/moex-detection-settings';
 import type { ReplayTimelineEvent } from '@/ClusterChart/replay-api-stub';
@@ -255,15 +256,22 @@ export function buildReplayAlgoChartMarkers(
 
   const byTime = new Map<
     number,
-    { side: 'buy' | 'sell'; hits: ReplayAlgoMarkerHit[]; active: boolean }
+    {
+      side: 'buy' | 'sell';
+      hits: ReplayAlgoMarkerHit[];
+      active: boolean;
+      confirmed: boolean;
+    }
   >();
   const ownedRanges: Array<{ side: 'buy' | 'sell'; fromMs: number; toMs: number }> = [];
+  const draftColor = readCssVar('--muted-foreground') || '#94a3b8';
 
   for (const algo of ranked) {
     const padMs = Math.max(algo.intervalMs, 1000);
     const fromMs = algo.startTime - padMs;
     const toMs = algo.lastTime + padMs;
     const algoActive = algo.active !== false;
+    const algoConfirmed = isMoexAlgoPatternConfirmed(algo);
 
     for (let i = 0; i < algo.count; i++) {
       const hitMs = algo.startTime + i * algo.intervalMs;
@@ -281,6 +289,7 @@ export function buildReplayAlgoChartMarkers(
         if (existing.side !== algo.side) continue;
         existing.hits.push({ timeMs: hitMs, volume: algo.volume, side: algo.side });
         if (algoActive) existing.active = true;
+        if (algoConfirmed) existing.confirmed = true;
         continue;
       }
 
@@ -288,6 +297,7 @@ export function buildReplayAlgoChartMarkers(
         side: algo.side,
         hits: [{ timeMs: hitMs, volume: algo.volume, side: algo.side }],
         active: algoActive,
+        confirmed: algoConfirmed,
       });
     }
 
@@ -299,14 +309,18 @@ export function buildReplayAlgoChartMarkers(
     const bar = bySec.get(time);
     if (!bar) continue;
     const isBuy = entry.side === 'buy';
-    const sideColor = isBuy ? colors.buy : colors.sell;
+    const sideColor = entry.confirmed
+      ? isBuy
+        ? colors.buy
+        : colors.sell
+      : draftColor;
     entry.hits.sort((a, b) => a.timeMs - b.timeMs);
     markers.push({
       time,
       price: isBuy ? bar.low : bar.high,
       position: isBuy ? 'belowBar' : 'aboveBar',
       letter: isBuy ? 'L' : 'S',
-      /** Точка TWAP — цвет стороны, как на TV (не полупрозрачный круг). */
+      /** Подтверждённый TWAP — цвет стороны; черновик — серый. */
       fillColor: sideColor,
       textColor: sideColor,
       source: 'algo',
@@ -513,12 +527,17 @@ export function buildEventTimeTwapChartMarkers(
   colors: { buy: string; sell: string; buyFill: string; sellFill: string },
 ): ReplayAlgoChartMarker[] {
   if (algos.length === 0) return [];
-  const byKey = new Map<string, { time: number; side: 'buy' | 'sell'; hits: ReplayAlgoMarkerHit[] }>();
+  const byKey = new Map<
+    string,
+    { time: number; side: 'buy' | 'sell'; hits: ReplayAlgoMarkerHit[]; confirmed: boolean }
+  >();
+  const draftColor = readCssVar('--muted-foreground') || '#94a3b8';
   for (const algo of algos) {
     if (!(algo.count > 0) || !(algo.intervalMs > 0) || !(algo.startTime > 0)) continue;
     const side = algo.side === 'sell' ? 'sell' : 'buy';
     const count = Math.min(Math.max(1, Math.floor(algo.count)), 500);
     const active = algo.active !== false;
+    const confirmed = isMoexAlgoPatternConfirmed(algo);
     for (let i = 0; i < count; i += 1) {
       const timeMs = algo.startTime + i * algo.intervalMs;
       if (algo.lastTime > 0 && timeMs > algo.lastTime + algo.intervalMs) break;
@@ -529,9 +548,10 @@ export function buildEventTimeTwapChartMarkers(
       const existing = byKey.get(key);
       if (existing) {
         existing.hits.push(hit);
+        if (confirmed) existing.confirmed = true;
         continue;
       }
-      byKey.set(key, { time, side, hits: [hit] });
+      byKey.set(key, { time, side, hits: [hit], confirmed });
     }
   }
 
@@ -539,7 +559,7 @@ export function buildEventTimeTwapChartMarkers(
   for (const entry of byKey.values()) {
     const isBuy = entry.side === 'buy';
     entry.hits.sort((a, b) => a.timeMs - b.timeMs);
-    const sideColor = isBuy ? colors.buy : colors.sell;
+    const sideColor = entry.confirmed ? (isBuy ? colors.buy : colors.sell) : draftColor;
     markers.push({
       time: entry.time,
       price: 0,

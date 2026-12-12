@@ -35,7 +35,7 @@ export interface MoexAlgoPattern {
 export interface MoexAlgoDetectionOptions {
   /** Допуск отклонения интервала, ms */
   toleranceMs?: number;
-  /** Мин. число сделок в серии */
+  /** Мин. число клипов в серии (черновик; подтверждение — отдельно по count) */
   minLength?: number;
   /** Мин. объём сделки */
   minVolume?: number;
@@ -70,7 +70,10 @@ export interface MoexAlgoDetectionOptions {
 }
 
 export const MOEX_ALGO_DEFAULT_TOLERANCE_MS = 150;
-export const MOEX_ALGO_DEFAULT_MIN_LENGTH = 4;
+/** Мин. число клипов для черновика TWAP (серый в UI). */
+export const MOEX_ALGO_DEFAULT_MIN_LENGTH = 2;
+/** Мин. число клипов для подтверждённого TWAP (цвет стороны). */
+export const MOEX_ALGO_DEFAULT_CONFIRMED_LENGTH = 4;
 /** Мин. объём агрегата (клипа) для детекции. */
 export const MOEX_ALGO_DEFAULT_MIN_VOLUME = 10;
 export const MOEX_ALGO_DEFAULT_DEBOUNCE_MULTIPLIER = 3;
@@ -80,12 +83,26 @@ export const MOEX_ALGO_DEFAULT_CLIP_GAP_MS = 50;
 export const MOEX_ALGO_DEFAULT_VOLUME_TOLERANCE = 0.02;
 /**
  * Окно хранения клипов для детекции, ms.
- * 15 мин — хватает на редкий интервал ~2 мин × minLength=4 с запасом на пропуски.
+ * 15 мин — хватает на редкий интервал ~2 мин × confirmedLength=4 с запасом на пропуски.
  * Длинные серии живут в session (mergeMoexAlgoSession), не в буфере клипов.
  */
 export const MOEX_ALGO_DETECTION_WINDOW_MS = 15 * 60_000;
 /** Жёсткий потолок клипов в буфере детекции. */
 export const MOEX_ALGO_CLIP_BUFFER_MAX = 20_000;
+
+/**
+ * Подтверждённый TWAP (не черновик): count ≥ confirmedLength.
+ */
+export function isMoexAlgoPatternConfirmed(
+  pattern: Pick<MoexAlgoPattern, 'count'>,
+  confirmedLength: number = MOEX_ALGO_DEFAULT_CONFIRMED_LENGTH,
+): boolean {
+  const threshold =
+    Number.isFinite(confirmedLength) && confirmedLength > 0
+      ? Math.floor(confirmedLength)
+      : MOEX_ALGO_DEFAULT_CONFIRMED_LENGTH;
+  return pattern.count >= threshold;
+}
 
 /** Состояние инкрементальной склейки клипов для детекции алгоса. */
 export interface MoexAlgoClipBufferState {

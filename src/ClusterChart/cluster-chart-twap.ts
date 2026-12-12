@@ -2,6 +2,7 @@ import type { MoexAlgoPattern } from '@/ClusterChart/deps/ScalpingMoex/detection
 import {
   buildMoexAlgoDetectionOptions,
   detectMoexAlgosFromPrints,
+  isMoexAlgoPatternConfirmed,
 } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-algo-detection';
 import { resolveTwChartThemeColors, withAlpha } from '@/ClusterChart/deps/components/tw-chart-theme';
 import { formatMarkVolume } from '@/ClusterChart/deps/components/chart-bar-marks';
@@ -188,8 +189,7 @@ function packClusterChartTwapGanttLanes(
 
 /**
  * Назначает дорожки Gantt без пересечения по времени (жадно).
- * Паттерны, прошедшие фильтр объёма/мин, занимают верхние дорожки;
- * не прошедшие — ниже них.
+ * Сверху — подтверждённые (≥4) с объёмом/мин; ниже — черновики и отфильтрованные.
  */
 export function assignClusterChartTwapGanttLanes(
   patterns: readonly MoexAlgoPattern[],
@@ -208,26 +208,31 @@ export function assignClusterChartTwapGanttLanes(
 
   const volumeFilter =
     Number.isFinite(minVolumePerMin) && minVolumePerMin > 0 ? minVolumePerMin : 0;
-  if (!(volumeFilter > 0)) {
-    return packClusterChartTwapGanttLanes(valid, 0, laneCap, nowMs);
-  }
 
-  const passing: MoexAlgoPattern[] = [];
-  const failing: MoexAlgoPattern[] = [];
+  const primary: MoexAlgoPattern[] = [];
+  const secondary: MoexAlgoPattern[] = [];
   for (const pattern of valid) {
-    if (clusterChartTwapPassesVolumePerMinFilter(pattern, volumeFilter)) {
-      passing.push(pattern);
+    const confirmed = isMoexAlgoPatternConfirmed(pattern);
+    const passesVolume =
+      !(volumeFilter > 0) || clusterChartTwapPassesVolumePerMinFilter(pattern, volumeFilter);
+    if (confirmed && passesVolume) {
+      primary.push(pattern);
     } else {
-      failing.push(pattern);
+      secondary.push(pattern);
     }
   }
 
-  const passPlaced = packClusterChartTwapGanttLanes(passing, 0, laneCap, nowMs);
-  const passBand = passPlaced.length
-    ? Math.max(...passPlaced.map((item) => item.lane)) + 1
+  const primaryPlaced = packClusterChartTwapGanttLanes(primary, 0, laneCap, nowMs);
+  const primaryBand = primaryPlaced.length
+    ? Math.max(...primaryPlaced.map((item) => item.lane)) + 1
     : 0;
-  const failPlaced = packClusterChartTwapGanttLanes(failing, passBand, laneCap, nowMs);
-  return passPlaced.concat(failPlaced);
+  const secondaryPlaced = packClusterChartTwapGanttLanes(
+    secondary,
+    primaryBand,
+    laneCap,
+    nowMs,
+  );
+  return primaryPlaced.concat(secondaryPlaced);
 }
 
 /**
@@ -355,7 +360,11 @@ export function drawClusterChartTwapGantt(
 
     const y = top + lane * laneH + TWAP_GANTT_LANE_PAD_PX;
     const h = Math.max(2, laneH - TWAP_GANTT_LANE_PAD_PX * 2);
-    const passes = clusterChartTwapPassesVolumePerMinFilter(pattern, volumeFilter);
+    // Цвет стороны только у подтверждённых (≥4 клипа) и прошедших фильтр объёма/мин.
+    // Черновик (2–3 клипа) и ниже фильтра — серый.
+    const confirmed = isMoexAlgoPatternConfirmed(pattern);
+    const passesVolume = clusterChartTwapPassesVolumePerMinFilter(pattern, volumeFilter);
+    const passes = confirmed && passesVolume;
     const color = passes
       ? pattern.side === 'buy'
         ? theme.success
