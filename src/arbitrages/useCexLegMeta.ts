@@ -45,12 +45,21 @@ export interface CexLegMeta {
   fundingIntervalHours: number | null
   /** Макс. плечо */
   maxLeverage: number | null
+  /** Mark price (USDT), если биржа отдала */
+  markPrice: number | null
+  /**
+   * Множитель контракта к mark для нотионала 1 лота.
+   * Gate quanto; иначе 1 (linear USDT-M).
+   */
+  contractMultiplier: number
 }
 
 type AnyPerpMeta = {
   fundingRate: number | null
   fundingIntervalHours: number | null
   maxLeverage: number | null
+  markPrice?: number | null
+  quantoMultiplier?: number | null
 }
 
 /**
@@ -201,12 +210,16 @@ export function useCexLegMeta(codes: string[]): {
       meta: AnyPerpMeta | undefined,
       defaultInterval: number | null,
     ) => {
+      const quanto = meta?.quantoMultiplier
       out.push({
         code,
         exchange,
         fundingRate: meta?.fundingRate ?? null,
         fundingIntervalHours: meta?.fundingIntervalHours ?? defaultInterval,
         maxLeverage: meta?.maxLeverage ?? null,
+        markPrice: meta?.markPrice ?? null,
+        contractMultiplier:
+          quanto != null && Number.isFinite(quanto) && quanto > 0 ? quanto : 1,
       })
     }
     for (const code of hlCodes) {

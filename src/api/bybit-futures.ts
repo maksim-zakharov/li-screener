@@ -43,10 +43,12 @@ export interface BybitFuturesQuote {
 export interface BybitPerpMeta {
   /** fundingRate (доля) */
   fundingRate: number | null
-  /** Часы интервала (обычно 8) */
+  /** Часы интервала (обычно 8 / 4 / 1) */
   fundingIntervalHours: number | null
   /** maxLeverage */
   maxLeverage: number | null
+  /** Mark price (USDT) для оценки платежа */
+  markPrice: number | null
 }
 
 /** Symbol Search. */
@@ -89,6 +91,8 @@ export async function fetchBybitPerpMeta(
           ),
         ])
         let fundingRate: number | null = null
+        let fundingIntervalHours: number | null = null
+        let markPrice: number | null = null
         if (tickerRes.ok) {
           const body = (await tickerRes.json()) as {
             result?: { list?: Array<Record<string, unknown>> }
@@ -98,6 +102,14 @@ export async function fetchBybitPerpMeta(
           if (Number.isFinite(rate)) {
             fundingRate = rate
           }
+          const intervalHour = Number(row?.fundingIntervalHour)
+          if (Number.isFinite(intervalHour) && intervalHour > 0) {
+            fundingIntervalHours = intervalHour
+          }
+          const mark = Number(row?.markPrice) || Number(row?.lastPrice)
+          if (Number.isFinite(mark) && mark > 0) {
+            markPrice = mark
+          }
         }
         let maxLeverage: number | null = null
         if (infoRes.ok) {
@@ -105,21 +117,36 @@ export async function fetchBybitPerpMeta(
             result?: {
               list?: Array<{
                 leverageFilter?: { maxLeverage?: string | number }
+                fundingInterval?: number | string
               }>
             }
           }
-          const maxLev = Number(body.result?.list?.[0]?.leverageFilter?.maxLeverage)
+          const info = body.result?.list?.[0]
+          const maxLev = Number(info?.leverageFilter?.maxLeverage)
           if (Number.isFinite(maxLev) && maxLev > 0) {
             maxLeverage = maxLev
+          }
+          // fundingInterval — минуты
+          const intervalMin = Number(info?.fundingInterval)
+          if (
+            fundingIntervalHours == null &&
+            Number.isFinite(intervalMin) &&
+            intervalMin > 0
+          ) {
+            fundingIntervalHours = intervalMin / 60
           }
         }
         if (maxLeverage == null) {
           maxLeverage = TRADEFI_MAX_LEVERAGE_FALLBACK[symbol] ?? null
         }
+        if (fundingRate != null && fundingIntervalHours == null) {
+          fundingIntervalHours = 8
+        }
         out.set(symbol, {
           fundingRate,
-          fundingIntervalHours: fundingRate != null ? 8 : null,
+          fundingIntervalHours,
           maxLeverage,
+          markPrice,
         })
       } catch (error) {
         console.warn('Bybit perp meta', symbol, error)
@@ -127,6 +154,7 @@ export async function fetchBybitPerpMeta(
           fundingRate: null,
           fundingIntervalHours: null,
           maxLeverage: TRADEFI_MAX_LEVERAGE_FALLBACK[symbol] ?? null,
+          markPrice: null,
         })
       }
     }),

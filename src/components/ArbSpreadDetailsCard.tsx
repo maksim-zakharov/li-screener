@@ -106,7 +106,15 @@ export function ArbSpreadDetailsCard({
     legs: cexLegs,
     hasCex,
     loading: cexMetaLoading,
+    error: cexMetaError,
   } = useCexLegMeta(codes)
+  const cexMetaByCode = useMemo(() => {
+    const map = new Map<string, (typeof cexLegs)[number]>()
+    for (const leg of cexLegs) {
+      map.set(leg.code, leg)
+    }
+    return map
+  }, [cexLegs])
 
   useEffect(() => {
     setBaseLots(effectivePair.defaultBaseLots)
@@ -234,8 +242,8 @@ export function ArbSpreadDetailsCard({
           {hasCex
             ? cexLegs.map((leg) => (
                 <span key={`cex-meta-${leg.code}`} className="flex flex-wrap gap-x-3">
-                  <span>
-                    Фандинг:{' '}
+                  <span title={leg.code}>
+                    Фандинг {shortCexLegLabel(leg.code)}:{' '}
                     <span className="tabular-nums text-foreground">
                       {cexMetaLoading && leg.fundingRate == null
                         ? '…'
@@ -375,10 +383,85 @@ export function ArbSpreadDetailsCard({
         </div>
       ) : null}
 
+      {hasCex ? (
+        <div className="mt-3 space-y-1.5">
+          <div className="text-[11px] font-medium text-foreground">
+            Фандинг CEX
+            <span className="ml-1 font-normal text-muted-foreground">
+              (ставка · оценка $/интервал на объём)
+            </span>
+          </div>
+          <Table className="rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Нога</TableHead>
+                <TableHead className="text-right">Ставка</TableHead>
+                <TableHead className="text-right">$/лот</TableHead>
+                <TableHead className="text-right">Лонг</TableHead>
+                <TableHead className="text-right">Шорт</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows
+                .filter((row) => cexMetaByCode.has(row.code))
+                .map((row) => {
+                  const meta = cexMetaByCode.get(row.code)!
+                  const perLotUsd = calcCexFundingUsdPerLot(
+                    meta.fundingRate,
+                    meta.markPrice,
+                    meta.contractMultiplier,
+                  )
+                  const longPay =
+                    perLotUsd != null && row.qty > 0 ? -perLotUsd * row.qty : null
+                  const shortPay =
+                    perLotUsd != null && row.qty > 0 ? perLotUsd * row.qty : null
+                  return (
+                    <TableRow key={`cex-fund-${row.code}`}>
+                      <TableCell className="max-w-[140px] truncate font-medium" title={row.code}>
+                        {row.code}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                        {cexMetaLoading && meta.fundingRate == null
+                          ? '…'
+                          : formatCexFundingRate(
+                              meta.fundingRate,
+                              meta.fundingIntervalHours,
+                            )}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                        {cexMetaLoading && perLotUsd == null ? '…' : formatUsd(perLotUsd)}
+                      </TableCell>
+                      <TableCell
+                        className={cn('text-right tabular-nums', fundingToneClass(longPay))}
+                      >
+                        {cexMetaLoading && longPay == null ? '…' : formatSignedUsd(longPay)}
+                      </TableCell>
+                      <TableCell
+                        className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
+                      >
+                        {cexMetaLoading && shortPay == null ? '…' : formatSignedUsd(shortPay)}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+            </TableBody>
+          </Table>
+          {cexMetaError ? (
+            <div className="text-[11px] text-destructive">
+              Не удалось загрузить CEX-фандинг: {cexMetaError}
+            </div>
+          ) : (
+            <div className="text-[10px] text-muted-foreground">
+              + ставка: лонг платит / шорт получает · Binance / Bybit / Gate / Aster / HL
+            </div>
+          )}
+        </div>
+      ) : null}
+
       {hasRubf ? (
         <div className="mt-3 space-y-1.5">
           <div className="text-[11px] font-medium text-foreground">
-            Фандинг
+            Фандинг MOEX
             <span className="ml-1 font-normal text-muted-foreground">
               (индикативный · на объём позиции)
             </span>
@@ -835,6 +918,36 @@ function fundingToneClass(value: number | null): string {
   return value > 0 ? 'profitCell' : 'lossCell'
 }
 
+/** Короткая подпись CEX-ноги в шапке. */
+function shortCexLegLabel(code: string): string {
+  const raw = code.trim()
+  const idx = raw.indexOf(':')
+  if (idx <= 0) {
+    return raw
+  }
+  return `${raw.slice(0, idx)}:${raw.slice(idx + 1)}`
+}
+
+/**
+ * Оценка фандинга в USD на 1 лот за интервал.
+ * Нотионал = mark × contractMultiplier (Gate quanto, иначе 1).
+ */
+function calcCexFundingUsdPerLot(
+  rate: number | null,
+  markPrice: number | null,
+  contractMultiplier: number,
+): number | null {
+  if (rate == null || !Number.isFinite(rate)) {
+    return null
+  }
+  if (markPrice == null || !(markPrice > 0) || !Number.isFinite(markPrice)) {
+    return null
+  }
+  const mult =
+    Number.isFinite(contractMultiplier) && contractMultiplier > 0 ? contractMultiplier : 1
+  return rate * markPrice * mult
+}
+
 /** Ставка CEX-фандинга: доля за интервал → %/Nч. */
 function formatCexFundingRate(
   rate: number | null,
@@ -851,7 +964,8 @@ function formatCexFundingRate(
   }).format(rate)
   const hours =
     intervalHours != null && intervalHours > 0 ? intervalHours : 1
-  return `${formatted.replace(/[\s\u00A0]+(?=%)/g, '')}/${hours}ч`
+  const hoursLabel = Number.isInteger(hours) ? String(hours) : hours.toFixed(1)
+  return `${formatted.replace(/[\s\u00A0]+(?=%)/g, '')}/${hoursLabel}ч`
 }
 
 /** Макс. плечо CEX. */

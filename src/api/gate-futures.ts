@@ -50,10 +50,14 @@ export interface GateFuturesQuote {
 export interface GatePerpMeta {
   /** funding_rate */
   fundingRate: number | null
-  /** Часы (обычно 8) */
+  /** Часы (funding_interval / 3600) */
   fundingIntervalHours: number | null
   /** leverage_max */
   maxLeverage: number | null
+  /** Mark price */
+  markPrice: number | null
+  /** Quanto multiplier (нотионал = mark × quanto × size) */
+  quantoMultiplier: number | null
 }
 
 /** Symbol Search. */
@@ -96,31 +100,65 @@ export async function fetchGatePerpMeta(
           ),
         ])
         let fundingRate: number | null = null
+        let markPrice: number | null = null
         if (tickerRes.ok) {
           const raw = (await tickerRes.json()) as unknown
           const row = Array.isArray(raw) ? raw[0] : raw
           if (row && typeof row === 'object') {
-            const rate = Number((row as Record<string, unknown>).funding_rate)
+            const rec = row as Record<string, unknown>
+            const rate = Number(rec.funding_rate)
             if (Number.isFinite(rate)) {
               fundingRate = rate
+            }
+            const mark = Number(rec.mark_price) || Number(rec.last)
+            if (Number.isFinite(mark) && mark > 0) {
+              markPrice = mark
             }
           }
         }
         let maxLeverage: number | null = null
+        let fundingIntervalHours: number | null = null
+        let quantoMultiplier: number | null = null
         if (contractRes.ok) {
           const row = (await contractRes.json()) as Record<string, unknown>
           const maxLev = Number(row.leverage_max ?? row.leverage_min)
           if (Number.isFinite(maxLev) && maxLev > 0) {
             maxLeverage = maxLev
           }
+          // funding_interval — секунды
+          const intervalSec = Number(row.funding_interval)
+          if (Number.isFinite(intervalSec) && intervalSec > 0) {
+            fundingIntervalHours = intervalSec / 3600
+          }
+          const quanto = Number(row.quanto_multiplier)
+          if (Number.isFinite(quanto) && quanto > 0) {
+            quantoMultiplier = quanto
+          }
+          if (fundingRate == null) {
+            const rate = Number(row.funding_rate)
+            if (Number.isFinite(rate)) {
+              fundingRate = rate
+            }
+          }
+          if (markPrice == null) {
+            const mark = Number(row.mark_price) || Number(row.last_price)
+            if (Number.isFinite(mark) && mark > 0) {
+              markPrice = mark
+            }
+          }
         }
         if (maxLeverage == null) {
           maxLeverage = TRADEFI_MAX_LEVERAGE_FALLBACK[symbol] ?? null
         }
+        if (fundingRate != null && fundingIntervalHours == null) {
+          fundingIntervalHours = 8
+        }
         out.set(symbol, {
           fundingRate,
-          fundingIntervalHours: fundingRate != null ? 8 : null,
+          fundingIntervalHours,
           maxLeverage,
+          markPrice,
+          quantoMultiplier,
         })
       } catch (error) {
         console.warn('Gate perp meta', symbol, error)
@@ -128,6 +166,8 @@ export async function fetchGatePerpMeta(
           fundingRate: null,
           fundingIntervalHours: null,
           maxLeverage: TRADEFI_MAX_LEVERAGE_FALLBACK[symbol] ?? null,
+          markPrice: null,
+          quantoMultiplier: null,
         })
       }
     }),

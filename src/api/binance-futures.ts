@@ -47,6 +47,8 @@ export interface BinancePerpMeta {
   fundingIntervalHours: number | null
   /** Макс. плечо (leverageFilter / bracket), если биржа отдала */
   maxLeverage: number | null
+  /** Mark price (USDT) */
+  markPrice: number | null
 }
 
 /**
@@ -64,15 +66,16 @@ export async function fetchBinancePerpMeta(
   }
   const want = new Set(unique)
 
-  const [fundingBySymbol, intervalBySymbol, leverageBySymbol] =
+  const [premiumBySymbol, intervalBySymbol, leverageBySymbol] =
     await Promise.all([
-      fetchBinancePremiumFundingRates(unique),
+      fetchBinancePremiumIndex(unique),
       fetchBinanceFundingIntervalHours(),
       fetchBinanceMaxLeverageBySymbol(want),
     ])
 
   for (const symbol of unique) {
-    const fundingRate = fundingBySymbol.get(symbol) ?? null
+    const premium = premiumBySymbol.get(symbol)
+    const fundingRate = premium?.fundingRate ?? null
     const intervalRaw = intervalBySymbol.get(symbol)
     const fundingIntervalHours =
       intervalRaw != null && Number.isFinite(intervalRaw) && intervalRaw > 0
@@ -84,18 +87,17 @@ export async function fetchBinancePerpMeta(
       fundingRate,
       fundingIntervalHours,
       maxLeverage: leverageBySymbol.get(symbol) ?? null,
+      markPrice: premium?.markPrice ?? null,
     })
   }
   return out
 }
 
-/**
- * lastFundingRate из premiumIndex по символам.
- */
-async function fetchBinancePremiumFundingRates(
+/** lastFundingRate + markPrice из premiumIndex. */
+async function fetchBinancePremiumIndex(
   symbols: readonly string[],
-): Promise<Map<string, number>> {
-  const out = new Map<string, number>()
+): Promise<Map<string, { fundingRate: number | null; markPrice: number | null }>> {
+  const out = new Map<string, { fundingRate: number | null; markPrice: number | null }>()
   await Promise.all(
     symbols.map(async (symbol) => {
       try {
@@ -106,9 +108,11 @@ async function fetchBinancePremiumFundingRates(
         }
         const raw = (await response.json()) as Record<string, unknown>
         const rate = Number(raw.lastFundingRate)
-        if (Number.isFinite(rate)) {
-          out.set(symbol, rate)
-        }
+        const mark = Number(raw.markPrice)
+        out.set(symbol, {
+          fundingRate: Number.isFinite(rate) ? rate : null,
+          markPrice: Number.isFinite(mark) && mark > 0 ? mark : null,
+        })
       } catch (error) {
         console.warn('BN premiumIndex', symbol, error)
       }

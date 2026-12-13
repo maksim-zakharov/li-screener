@@ -47,6 +47,8 @@ export interface AsterPerpMeta {
   fundingIntervalHours: number | null
   /** Макс. плечо */
   maxLeverage: number | null
+  /** Mark price */
+  markPrice: number | null
 }
 
 /** Элемент Symbol Search. */
@@ -78,25 +80,27 @@ export async function fetchAsterPerpMeta(
     return out
   }
   const want = new Set(unique)
-  const [fundingBySymbol, leverageBySymbol] = await Promise.all([
-    fetchAsterPremiumFundingRates(unique),
+  const [premiumBySymbol, leverageBySymbol] = await Promise.all([
+    fetchAsterPremiumIndex(unique),
     fetchAsterMaxLeverageBySymbol(want),
   ])
   for (const symbol of unique) {
-    const fundingRate = fundingBySymbol.get(symbol) ?? null
+    const premium = premiumBySymbol.get(symbol)
+    const fundingRate = premium?.fundingRate ?? null
     out.set(symbol, {
       fundingRate,
       fundingIntervalHours: fundingRate != null ? 8 : null,
       maxLeverage: leverageBySymbol.get(symbol) ?? null,
+      markPrice: premium?.markPrice ?? null,
     })
   }
   return out
 }
 
-async function fetchAsterPremiumFundingRates(
+async function fetchAsterPremiumIndex(
   symbols: readonly string[],
-): Promise<Map<string, number>> {
-  const out = new Map<string, number>()
+): Promise<Map<string, { fundingRate: number | null; markPrice: number | null }>> {
+  const out = new Map<string, { fundingRate: number | null; markPrice: number | null }>()
   await Promise.all(
     symbols.map(async (symbol) => {
       try {
@@ -107,9 +111,11 @@ async function fetchAsterPremiumFundingRates(
         }
         const raw = (await response.json()) as Record<string, unknown>
         const rate = Number(raw.lastFundingRate)
-        if (Number.isFinite(rate)) {
-          out.set(symbol, rate)
-        }
+        const mark = Number(raw.markPrice)
+        out.set(symbol, {
+          fundingRate: Number.isFinite(rate) ? rate : null,
+          markPrice: Number.isFinite(mark) && mark > 0 ? mark : null,
+        })
       } catch (error) {
         console.warn('Aster premiumIndex', symbol, error)
       }
