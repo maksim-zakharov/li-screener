@@ -199,24 +199,12 @@ const FXPRO_LEG_PRICE_SCALE: ForexLegPriceScale = {
 }
 
 /**
- * Alfa / BCS (MT5 rfd): котировки металлов в другом масштабе, чем cTrader FXPRO.
- * divisor ↑ → спред ↑; factor ↑ на FX → спред ↓.
- * Калибровка по живому списку:
- * - GOLD с общим FXPRO divisor 100 → ~10 000; нужен ~1 000 → divisor 10
- * - PLT/PLD: MT отдаёт ~1.5 вместо ~1500 → factor 1000 → спред ~100
- * - SILV / CNY-кросс / USDRUB|EURRUB — уже ок
+ * Alfa / BCS (MT5 rfd): целевой экран ~100 (как fair), не ~1000 как у части FXPRO.
+ * Без FXPRO-делителей на металлах/CNY: иначе GOLD/SILV/тройники ~1000.
+ * PLT/PLD / USDRUB / EURRUB — и так ~100 без scale.
  */
 const ALFAFX_LEG_PRICE_SCALE: ForexLegPriceScale = {
-  /** 10 042 → ~1 004; 4-нога GOLD/SILV → ~100 */
-  XAUUSD: { divisor: 10 },
-  /** SILV уже ~1 005 */
-  XAGUSD: { divisor: 10 },
-  /** MT XPT ~1.5 → ×1000 ≈ 1500 → PLT/XPT×100 ≈ 100 */
-  XPTUSD: { factor: 1000 },
-  /** MT XPD ~1.5 → ×1000 */
-  XPDUSD: { factor: 1000 },
-  USDCNY: { divisor: 10 },
-  EURCNY: { divisor: 10 },
+  // пусто: не наследовать FXPRO XAU/XAG/XPT/XPD/CNH divisors
 }
 
 /** BCS — тот же rfd-канон, что Alfa. */
