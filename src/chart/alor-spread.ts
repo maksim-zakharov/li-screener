@@ -210,6 +210,12 @@ const ALFAFX_LEG_PRICE_SCALE: ForexLegPriceScale = {
 /** BCS — тот же rfd-канон, что Alfa. */
 const BCSFX_LEG_PRICE_SCALE: ForexLegPriceScale = ALFAFX_LEG_PRICE_SCALE
 
+/**
+ * Vantage CFD: экран ~100 (как Alfa/fair), без FXPRO-делителей.
+ * Иначе GOLD~10k, PLT/PLD~100k, CNH-тройники~1M.
+ */
+const VANTAGE_LEG_PRICE_SCALE: ForexLegPriceScale = ALFAFX_LEG_PRICE_SCALE
+
 type ForexBrokerScalePrefix = 'FXPRO' | 'ALFAFX' | 'BCSFX' | 'VANTAGE'
 
 /**
@@ -246,7 +252,9 @@ function forexLegPriceScaleFor(
   if (broker === 'BCSFX') {
     return BCSFX_LEG_PRICE_SCALE
   }
-  // Vantage CFD металлы/CNH — как FXPRO display-масштаб.
+  if (broker === 'VANTAGE') {
+    return VANTAGE_LEG_PRICE_SCALE
+  }
   return FXPRO_LEG_PRICE_SCALE
 }
 
