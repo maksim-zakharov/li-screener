@@ -177,23 +177,23 @@ function isCnyRubfCrossTicker(symbol: string, bare: (s: string) => string = bare
 
 /**
  * Масштаб FXPRO-ноги, чтобы спред MOEX/FXPRO ≈ 100 (как fair на TradeFi).
- * Цены Open API уже в реальных единицах — это display-калибровка vs FORTS.
- * factor ↑ на FX → спред ↓; divisor ↑ на FX → спред ↑.
+ * divisor ↑ на FX → спред ↑ (делим котировку FXPRO).
+ * Калибровка: PLT/PLD уже ~100; GOLD/SILV/SI|EU были ~0.1 → ×1000 к отображению.
  */
 const FXPRO_LEG_PRICE_SCALE: Readonly<
   Record<string, { readonly factor?: number; readonly divisor?: number }>
 > = {
-  /** GOLD/XAU ~1000 → ×0.1 */
-  XAUUSD: { factor: 10 },
-  /** SILV/XAG ~10000 → ×0.01 */
-  XAGUSD: { factor: 100 },
-  /** PLT/XPT ~0.1 → ×1000 */
+  /** было factor 10 → ~0.1; divisor 100 = ×1000 к тому экрану */
+  XAUUSD: { divisor: 100 },
+  /** было factor 100 → ~0.1; divisor 10 = ×1000 */
+  XAGUSD: { divisor: 10 },
+  /** ~100 — без изменений */
   XPTUSD: { divisor: 1000 },
-  /** PLD/XPD ~0.1 → ×1000 */
+  /** ~100 — без изменений */
   XPDUSD: { divisor: 1000 },
-  /** SI|EU/CNY/CNH ~10000 → ×0.01 */
-  USDCNH: { factor: 100 },
-  EURCNH: { factor: 100 },
+  /** было factor 100 → ~0.1; divisor 10 = ×1000 */
+  USDCNH: { divisor: 10 },
+  EURCNH: { divisor: 10 },
 }
 
 /**
