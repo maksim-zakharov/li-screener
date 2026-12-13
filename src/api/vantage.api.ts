@@ -360,6 +360,57 @@ export async function ensureVantageSession(): Promise<boolean> {
   }
 }
 
+/** Снимок счёта Vantage (balance / equity). */
+export interface VantageAccount {
+  accountId?: string
+  broker?: string
+  balance: number | null
+  equity: number | null
+  marginUsed: number | null
+  marginFree: number | null
+  pnl: number | null
+}
+
+/** GET /vantage/account — баланс после login. */
+export async function fetchVantageAccount(): Promise<VantageAccount | null> {
+  if (!isTauriShell()) {
+    return null
+  }
+  const ready = hasVantageSession() || (await ensureVantageSession())
+  if (!ready) {
+    return null
+  }
+  const base = await resolveVantageApiBase()
+  const resp = await fetch(`${base}/account`)
+  if (!resp.ok) {
+    if (resp.status === 401) {
+      return null
+    }
+    const body = (await resp.json().catch(() => ({}))) as { message?: string }
+    throw new Error(body.message ?? `vantage account HTTP ${resp.status}`)
+  }
+  const row = (await resp.json()) as {
+    accountId?: string
+    broker?: string
+    balance?: number | null
+    equity?: number | null
+    marginUsed?: number | null
+    marginFree?: number | null
+    pnl?: number | null
+  }
+  const num = (v: number | null | undefined): number | null =>
+    v != null && Number.isFinite(v) ? v : null
+  return {
+    accountId: row.accountId,
+    broker: row.broker,
+    balance: num(row.balance),
+    equity: num(row.equity),
+    marginUsed: num(row.marginUsed),
+    marginFree: num(row.marginFree),
+    pnl: num(row.pnl),
+  }
+}
+
 export interface VantageQuote {
   symbol: string
   bid: number | null

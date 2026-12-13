@@ -237,6 +237,7 @@ fn build_router(hub: VantageHub) -> Router {
         .route("/vantage/health", get(health))
         .route("/vantage/login", post(login))
         .route("/vantage/logout", post(logout))
+        .route("/vantage/account", get(account))
         .route("/vantage/symbols", get(symbols))
         .route("/vantage/symbol", get(symbol_detail))
         .route("/vantage/tickers", get(tickers))
@@ -489,6 +490,48 @@ fn client_or_err(hub: &VantageHub) -> Result<Arc<VantageClient>, (StatusCode, St
         StatusCode::UNAUTHORIZED,
         "Сначала войдите в Vantage".into(),
     ))
+}
+
+async fn account(State(hub): State<VantageHub>) -> impl IntoResponse {
+    let client = match client_or_err(&hub) {
+        Ok(c) => c,
+        Err((code, msg)) => {
+            return (code, Json(serde_json::json!({ "message": msg }))).into_response();
+        }
+    };
+    let broker = hub.inner.lock().broker.clone();
+    let account_id = {
+        let id = client.session().account_id;
+        if id.is_empty() {
+            None
+        } else {
+            Some(id)
+        }
+    };
+    match client.account_detail().await {
+        Ok(detail) => {
+            let parse_f = |s: Option<&String>| -> Option<f64> {
+                s.and_then(|v| v.trim().parse::<f64>().ok())
+                    .filter(|n| n.is_finite())
+            };
+            Json(serde_json::json!({
+                "accountId": account_id,
+                "broker": broker,
+                "balance": parse_f(detail.balance.as_ref()),
+                "equity": parse_f(detail.equity.as_ref()),
+                "marginUsed": parse_f(detail.margin_used.as_ref()),
+                "marginFree": parse_f(detail.margin_free.as_ref()),
+                "pnl": parse_f(detail.pnl.as_ref()),
+                "leverage": detail.leverage,
+            }))
+            .into_response()
+        }
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({ "message": e.to_string() })),
+        )
+            .into_response(),
+    }
 }
 
 async fn symbols(State(hub): State<VantageHub>) -> impl IntoResponse {

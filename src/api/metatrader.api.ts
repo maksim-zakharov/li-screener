@@ -332,6 +332,55 @@ export function normalizeMetatraderTicker(code: string): string {
   return `${metatraderTickerPrefix(loadMetatraderBroker())}:${bare}`
 }
 
+/** Снимок счёта MT5 (CMD_ACCOUNT). */
+export interface MetatraderAccount {
+  login: number
+  balance: number
+  equity: number
+  currency: string
+  server: string
+  leverage: number
+  broker?: string
+}
+
+/** GET /metatrader/account — баланс после login. */
+export async function fetchMetatraderAccount(): Promise<MetatraderAccount | null> {
+  if (!isTauriShell()) {
+    return null
+  }
+  const ready = hasMetatraderSession() || (await ensureMetatraderSession())
+  if (!ready) {
+    return null
+  }
+  const base = await resolveMetatraderApiBase()
+  const resp = await fetch(`${base}/account`)
+  if (!resp.ok) {
+    if (resp.status === 401) {
+      return null
+    }
+    const body = (await resp.json().catch(() => ({}))) as { message?: string }
+    throw new Error(body.message ?? `MetaTrader account HTTP ${resp.status}`)
+  }
+  const row = (await resp.json()) as {
+    login?: number
+    balance?: number
+    equity?: number
+    currency?: string
+    server?: string
+    leverage?: number
+    broker?: string
+  }
+  return {
+    login: Number(row.login) || 0,
+    balance: Number(row.balance) || 0,
+    equity: Number(row.equity) || 0,
+    currency: String(row.currency ?? '').trim(),
+    server: String(row.server ?? '').trim(),
+    leverage: Number(row.leverage) || 0,
+    broker: row.broker,
+  }
+}
+
 /** Котировка MT5 для арбитража / графика. */
 export interface MetatraderQuote {
   symbol: string

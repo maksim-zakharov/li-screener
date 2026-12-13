@@ -8,6 +8,21 @@ import {
 } from '@/api/cassandra.api'
 import { getCtraderAuthStatus, isCtraderAuthAvailable } from '@/api/ctrader-auth'
 import { fetchCtraderSummary, type CtraderSummary } from '@/api/ctrader-fxpro'
+import {
+  ensureMetatraderSession,
+  fetchMetatraderAccount,
+  hasMetatraderCredentials,
+  hasMetatraderSession,
+  loadMetatraderBroker,
+  type MetatraderAccount,
+} from '@/api/metatrader.api'
+import {
+  ensureVantageSession,
+  fetchVantageAccount,
+  hasVantageCredentials,
+  hasVantageSession,
+  type VantageAccount,
+} from '@/api/vantage.api'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 import {
   cassandraFinRezBoardLabel,
@@ -30,8 +45,16 @@ function formatMoney(value: number, digits = 2): string {
   })
 }
 
+function metatraderBrokerLabel(broker: string | undefined): string {
+  const key = (broker ?? loadMetatraderBroker()).toLowerCase()
+  if (key === 'bcsforex' || key === 'bcs') return 'BCS Forex'
+  if (key === 'gerchik' || key === 'gerchikco') return 'Gerchik'
+  if (key === 'alfaforex' || key === 'alfa') return 'AlfaForex'
+  return broker?.trim() || 'MetaTrader'
+}
+
 /**
- * Страница балансов (Tauri): FXPRO + Cassandra; крипта — заглушка.
+ * Страница балансов (Tauri): FXPRO + Cassandra + Vantage + MetaTrader; крипта — заглушка.
  */
 export function BalancesPage() {
   if (!isTauriShell()) {
@@ -55,6 +78,14 @@ function BalancesPageInner() {
   const [fxproLoading, setFxproLoading] = useState(false)
   const [cassandraAccount, setCassandraAccount] = useState<CassandraAccountData | null>(null)
   const [cassandraError, setCassandraError] = useState<string | null>(null)
+
+  const [vantage, setVantage] = useState<VantageAccount | null>(null)
+  const [vantageError, setVantageError] = useState<string | null>(null)
+  const [vantageLoading, setVantageLoading] = useState(false)
+
+  const [mt5, setMt5] = useState<MetatraderAccount | null>(null)
+  const [mt5Error, setMt5Error] = useState<string | null>(null)
+  const [mt5Loading, setMt5Loading] = useState(false)
 
   const refreshFxpro = useCallback(async () => {
     if (!isCtraderAuthAvailable()) {
@@ -100,24 +131,87 @@ function BalancesPageInner() {
     }
   }, [])
 
+  const refreshVantage = useCallback(async () => {
+    if (!hasVantageSession() && !hasVantageCredentials()) {
+      setVantage(null)
+      setVantageError('Войдите в Vantage в Настройках')
+      return
+    }
+    setVantageLoading(true)
+    setVantageError(null)
+    try {
+      const ok = hasVantageSession() || (await ensureVantageSession())
+      if (!ok) {
+        setVantage(null)
+        setVantageError('Войдите в Vantage в Настройках')
+        return
+      }
+      const account = await fetchVantageAccount()
+      setVantage(account)
+      if (!account) {
+        setVantageError('Нет данных счёта Vantage')
+      }
+    } catch (error) {
+      setVantage(null)
+      setVantageError(error instanceof Error ? error.message : String(error))
+    } finally {
+      setVantageLoading(false)
+    }
+  }, [])
+
+  const refreshMt5 = useCallback(async () => {
+    if (!hasMetatraderSession() && !hasMetatraderCredentials()) {
+      setMt5(null)
+      setMt5Error('Войдите в MetaTrader в Настройках')
+      return
+    }
+    setMt5Loading(true)
+    setMt5Error(null)
+    try {
+      const ok = hasMetatraderSession() || (await ensureMetatraderSession())
+      if (!ok) {
+        setMt5(null)
+        setMt5Error('Войдите в MetaTrader в Настройках')
+        return
+      }
+      const account = await fetchMetatraderAccount()
+      setMt5(account)
+      if (!account) {
+        setMt5Error('Нет данных счёта MetaTrader')
+      }
+    } catch (error) {
+      setMt5(null)
+      setMt5Error(error instanceof Error ? error.message : String(error))
+    } finally {
+      setMt5Loading(false)
+    }
+  }, [])
+
   useEffect(() => {
     void refreshFxpro()
     void refreshCassandraAccount()
+    void refreshVantage()
+    void refreshMt5()
     const timer = window.setInterval(() => {
       void refreshFxpro()
+      void refreshVantage()
+      void refreshMt5()
     }, 15_000)
     return () => window.clearInterval(timer)
-  }, [refreshFxpro, refreshCassandraAccount])
+  }, [refreshFxpro, refreshCassandraAccount, refreshVantage, refreshMt5])
 
   const cassandraOwner =
     cassandraAccount?.fullName || cassandraAccount?.email || (hasCassandraSession() ? 'сессия есть' : null)
+
+  const vantageBalance = vantage?.equity ?? vantage?.balance ?? null
+  const mt5Title = metatraderBrokerLabel(mt5?.broker)
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">
       <div>
         <h1 className="text-xl font-semibold text-foreground">Балансы</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          FXPRO (cTrader) и Cassandra. Крипта — в разработке.
+          FXPRO, Cassandra, Vantage и MetaTrader. Крипта — в разработке.
         </p>
       </div>
 
@@ -138,6 +232,69 @@ function BalancesPageInner() {
                 {formatMoney(fxpro.balance)}
               </div>
             ) : !fxproError ? (
+              <p className="text-sm text-muted-foreground">Нет данных</p>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">Vantage</CardTitle>
+            <CardDescription>
+              {vantageLoading
+                ? 'Обновляю…'
+                : vantage?.accountId
+                  ? `account ${vantage.accountId}`
+                  : 'нет сессии'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {vantageError ? (
+              <p className="text-sm text-muted-foreground">{vantageError}</p>
+            ) : null}
+            {vantageBalance != null ? (
+              <div className="space-y-1">
+                <div className="text-2xl font-semibold tabular-nums text-foreground">
+                  {formatMoney(vantageBalance)}
+                </div>
+                {vantage?.balance != null && vantage?.equity != null && vantage.balance !== vantage.equity ? (
+                  <p className="text-xs text-muted-foreground">
+                    Balance {formatMoney(vantage.balance)} · Equity {formatMoney(vantage.equity)}
+                  </p>
+                ) : null}
+              </div>
+            ) : !vantageError ? (
+              <p className="text-sm text-muted-foreground">Нет данных</p>
+            ) : null}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base">{mt5Title}</CardTitle>
+            <CardDescription>
+              {mt5Loading
+                ? 'Обновляю…'
+                : mt5?.login
+                  ? `login ${mt5.login}${mt5.currency ? ` · ${mt5.currency}` : ''}`
+                  : 'нет сессии'}
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {mt5Error ? <p className="text-sm text-muted-foreground">{mt5Error}</p> : null}
+            {mt5 ? (
+              <div className="space-y-1">
+                <div className="text-2xl font-semibold tabular-nums text-foreground">
+                  {formatMoney(mt5.equity || mt5.balance)}
+                  {mt5.currency ? ` ${mt5.currency}` : ''}
+                </div>
+                {mt5.balance !== mt5.equity ? (
+                  <p className="text-xs text-muted-foreground">
+                    Balance {formatMoney(mt5.balance)} · Equity {formatMoney(mt5.equity)}
+                  </p>
+                ) : null}
+              </div>
+            ) : !mt5Error ? (
               <p className="text-sm text-muted-foreground">Нет данных</p>
             ) : null}
           </CardContent>

@@ -195,6 +195,7 @@ fn build_router(hub: MetatraderHub) -> Router {
         .route("/metatrader/health", get(health))
         .route("/metatrader/login", post(login))
         .route("/metatrader/logout", post(logout))
+        .route("/metatrader/account", get(account))
         .route("/metatrader/symbols", get(symbols))
         .route("/metatrader/symbol", get(symbol_detail))
         .route("/metatrader/tickers", get(tickers))
@@ -351,6 +352,33 @@ fn client_or_err(hub: &MetatraderHub) -> Result<Arc<Mt5Client>, (StatusCode, Str
         .client
         .clone()
         .ok_or((StatusCode::UNAUTHORIZED, "Сначала войдите в MetaTrader".into()))
+}
+
+async fn account(State(hub): State<MetatraderHub>) -> impl IntoResponse {
+    let client = match client_or_err(&hub) {
+        Ok(c) => c,
+        Err((code, msg)) => {
+            return (code, Json(serde_json::json!({ "message": msg }))).into_response();
+        }
+    };
+    let broker = hub.inner.lock().broker.clone();
+    match client.account().await {
+        Ok(acc) => Json(serde_json::json!({
+            "login": acc.login,
+            "balance": acc.balance,
+            "equity": acc.equity,
+            "currency": acc.currency,
+            "server": acc.server,
+            "leverage": acc.leverage,
+            "broker": broker,
+        }))
+        .into_response(),
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(serde_json::json!({ "message": e.to_string() })),
+        )
+            .into_response(),
+    }
 }
 
 /// Подписка на тики символа + forward в bus (один раз на символ).
