@@ -12,6 +12,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
+use rust_cassandra_connector::session::SessionTokens;
 use rust_cassandra_connector::{CassandraClient, FRONTEND_HEADER};
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -152,10 +153,18 @@ async fn handle_refresh(hub: CassandraHub, req: Request) -> Response {
         Ok(b) => b,
         Err(e) => return (StatusCode::BAD_REQUEST, format!("body: {e}")).into_response(),
     };
-    let _body: RefreshBody = serde_json::from_slice(&bytes).unwrap_or(RefreshBody {
+    let body: RefreshBody = serde_json::from_slice(&bytes).unwrap_or(RefreshBody {
         access_token: String::new(),
         refresh_token: String::new(),
     });
+    // Подхватываем токены с фронта (после рестарта хаба сессия пустая).
+    if !body.access_token.trim().is_empty() && !body.refresh_token.trim().is_empty() {
+        hub.client.set_tokens(SessionTokens {
+            access_token: body.access_token.trim().to_string(),
+            refresh_token: body.refresh_token.trim().to_string(),
+            expire_minute: Some(30),
+        });
+    }
     if let Err(e) = hub.client.reauth().await {
         return (StatusCode::UNAUTHORIZED, e.to_string()).into_response();
     }
@@ -180,8 +189,10 @@ async fn api_entry(State(hub): State<CassandraHub>, req: Request) -> Response {
 
     let method = req.method().clone();
     let uri = req.uri().clone();
+    let bearer = extract_bearer_token(req.headers());
     let path = uri.path().to_string();
     let query = uri.query().map(str::to_string);
+    let email_from_query = query_param(query.as_deref(), "email");
     let sub = path.strip_prefix("/cassandra-api").unwrap_or("").to_string();
     let upstream_path = if sub.is_empty() {
         "/".to_string()
@@ -217,7 +228,23 @@ async fn api_entry(State(hub): State<CassandraHub>, req: Request) -> Response {
         }
     };
 
-    if !hub.client.is_authenticated() {
+    // Bearer с фронта → сессия хаба (localStorage переживает рестарт процесса).
+    if let Some(bearer) = bearer {
+        let current = hub.client.session().access_token.unwrap_or_default();
+        if current != bearer {
+            let refresh = hub.client.session().refresh_token.unwrap_or_default();
+            hub.client.set_tokens(SessionTokens {
+                access_token: bearer,
+                refresh_token: refresh,
+                expire_minute: Some(30),
+            });
+        }
+    }
+    if let Some(email) = email_from_query {
+        hub.client.set_email(email);
+    }
+
+    if !hub.client.has_access_token() {
         return (StatusCode::UNAUTHORIZED, "Cassandra hub: нет сессии").into_response();
     }
 
@@ -258,6 +285,32 @@ fn is_websocket_upgrade(headers: &axum::http::HeaderMap) -> bool {
         .and_then(|v| v.to_str().ok())
         .map(|v| v.eq_ignore_ascii_case("websocket"))
         .unwrap_or(false)
+}
+
+fn extract_bearer_token(headers: &axum::http::HeaderMap) -> Option<String> {
+    let value = headers.get(header::AUTHORIZATION)?.to_str().ok()?;
+    let token = value
+        .strip_prefix("Bearer ")
+        .or_else(|| value.strip_prefix("bearer "))?
+        .trim();
+    if token.is_empty() {
+        None
+    } else {
+        Some(token.to_string())
+    }
+}
+
+fn query_param(query: Option<&str>, key: &str) -> Option<String> {
+    let query = query?;
+    for (k, v) in url::form_urlencoded::parse(query.as_bytes()) {
+        if k == key {
+            let trimmed = v.trim();
+            if !trimmed.is_empty() {
+                return Some(trimmed.to_string());
+            }
+        }
+    }
+    None
 }
 
 async fn ws_entry(hub: CassandraHub, req: Request) -> Response {

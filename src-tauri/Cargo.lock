@@ -3200,9 +3200,9 @@ dependencies = [
 
 [[package]]
 name = "rust-cassandra-connector"
-version = "0.1.0"
+version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6e03472cf46114a9b6ef0bd71cea01edf0919c4848abb392c1ecd2008a8044d2"
+checksum = "f2162a5818a1932cb45704767962fe7c23693de5f6f5fbf483c4cad1cf5afe39"
 dependencies = [
  "futures-util",
  "parking_lot",
