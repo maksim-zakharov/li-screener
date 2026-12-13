@@ -17,6 +17,17 @@ import {
   startCtraderOauthLogout,
   type CtraderAuthStatus,
 } from '@/api/ctrader-auth'
+import {
+  fetchMetatraderHealth,
+  hasMetatraderSession,
+  isMetatraderAvailable,
+  loadMetatraderBroker,
+  loadMetatraderLogin,
+  loadMetatraderPassword,
+  loginMetatrader,
+  logoutMetatrader,
+  type MetatraderBroker,
+} from '@/api/metatrader.api'
 import { getOiServiceToken, setOiServiceToken } from '@/api/oi-service'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 import { notifyCassandraSettingsChanged } from '@/trade/cassandra-trade/useCassandraPositionsSync'
@@ -42,7 +53,7 @@ interface SettingsDialogProps {
 }
 
 /**
- * Настройки: Alor, AlgoPack, Cassandra login, cTrader OAuth (Tauri).
+ * Настройки: Alor, AlgoPack, Cassandra, MetaTrader, cTrader OAuth (Tauri).
  */
 export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const [tokenDraft, setTokenDraft] = useState(() => getAlorRefreshToken() ?? '')
@@ -61,6 +72,13 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
     () => loadCassandraTradeAccountNumber(),
   )
   const [cassandraAccounts, setCassandraAccounts] = useState<string[]>([])
+  const showMetatrader = isMetatraderAvailable()
+  const [mtBroker, setMtBroker] = useState<MetatraderBroker>(() => loadMetatraderBroker())
+  const [mtLogin, setMtLogin] = useState(() => loadMetatraderLogin())
+  const [mtPassword, setMtPassword] = useState(() => loadMetatraderPassword())
+  const [mtBusy, setMtBusy] = useState(false)
+  const [mtMessage, setMtMessage] = useState<string | null>(null)
+  const [mtLoggedIn, setMtLoggedIn] = useState(() => hasMetatraderSession())
 
   const refreshCtraderStatus = useCallback(async () => {
     if (!showCtrader) {
@@ -84,6 +102,28 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
       setCassandraLoggedIn(hasCassandraSession())
       setCassandraTradeAccount(loadCassandraTradeAccountNumber())
       setCassandraMessage(null)
+      setMtBroker(loadMetatraderBroker())
+      setMtLogin(loadMetatraderLogin())
+      setMtPassword(loadMetatraderPassword())
+      setMtLoggedIn(hasMetatraderSession())
+      setMtMessage(null)
+      if (showMetatrader && hasMetatraderSession()) {
+        const brokerHint = loadMetatraderBroker()
+        const loginHint = loadMetatraderLogin()
+        void fetchMetatraderHealth()
+          .then((status) => {
+            setMtLoggedIn(status.loggedIn)
+            setMtMessage(
+              status.loggedIn
+                ? `${status.broker ?? brokerHint} · счёт ${status.login ?? loginHint}` +
+                    (status.symbols != null ? ` · ${status.symbols} символов` : '')
+                : status.error ?? 'Не в системе',
+            )
+          })
+          .catch((error) => {
+            setMtMessage(error instanceof Error ? error.message : String(error))
+          })
+      }
       if (hasCassandraSession()) {
         void fetchCassandraAccount()
           .then((account) => {
@@ -105,7 +145,40 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
       }
       void refreshCtraderStatus()
     }
-  }, [open, refreshCtraderStatus])
+  }, [open, refreshCtraderStatus, showMetatrader])
+
+  const handleMetatraderLogin = async () => {
+    setMtBusy(true)
+    setMtMessage(null)
+    try {
+      const status = await loginMetatrader(mtBroker, mtLogin, mtPassword)
+      setMtLoggedIn(Boolean(status.loggedIn))
+      setMtMessage(
+        status.loggedIn
+          ? `Вход: ${status.broker ?? mtBroker} · ${status.symbols ?? 0} символов`
+          : status.error ?? 'Ошибка входа',
+      )
+    } catch (error) {
+      setMtLoggedIn(false)
+      setMtMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setMtBusy(false)
+    }
+  }
+
+  const handleMetatraderLogout = async () => {
+    setMtBusy(true)
+    try {
+      await logoutMetatrader()
+      setMtPassword('')
+      setMtLoggedIn(false)
+      setMtMessage('Выход выполнен')
+    } catch (error) {
+      setMtMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setMtBusy(false)
+    }
+  }
 
   // Пока настройки открыты — статус cTrader обновляется сам.
   useEffect(() => {
@@ -355,6 +428,71 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   </Button>
                 )}
               </div>
+            </div>
+          ) : null}
+          {showMetatrader ? (
+            <div className="flex flex-col gap-2 rounded-md border border-[rgba(166,189,213,0.2)] bg-[rgba(255,255,255,0.02)] px-3 py-3">
+              <div className="text-sm font-medium text-foreground">MetaTrader 5</div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="settings-mt-broker">Брокер</Label>
+                <select
+                  id="settings-mt-broker"
+                  className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                  value={mtBroker}
+                  disabled={mtBusy || mtLoggedIn}
+                  onChange={(event) => setMtBroker(event.target.value as MetatraderBroker)}
+                >
+                  <option value="alfaforex">AlfaForex</option>
+                  <option value="bcsforex">BCS Forex</option>
+                </select>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="settings-mt-login">Логин (номер счёта)</Label>
+                <Input
+                  id="settings-mt-login"
+                  type="text"
+                  inputMode="numeric"
+                  autoComplete="username"
+                  value={mtLogin}
+                  onChange={(event) => setMtLogin(event.target.value)}
+                  disabled={mtBusy || mtLoggedIn}
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="settings-mt-password">Пароль</Label>
+                <Input
+                  id="settings-mt-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={mtPassword}
+                  onChange={(event) => setMtPassword(event.target.value)}
+                  disabled={mtBusy || mtLoggedIn}
+                />
+              </div>
+              {mtMessage ? <p className="text-xs text-muted-foreground">{mtMessage}</p> : null}
+              <div className="flex flex-wrap gap-2">
+                {mtLoggedIn ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={mtBusy}
+                    onClick={() => void handleMetatraderLogout()}
+                  >
+                    {mtBusy ? 'Выхожу…' : 'Выйти'}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    disabled={mtBusy || !mtLogin.trim() || !mtPassword}
+                    onClick={() => void handleMetatraderLogin()}
+                  >
+                    {mtBusy ? 'Вхожу…' : 'Войти'}
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Достаточно инвесторского пароля (только котировки). Хост задаётся пресетом брокера.
+              </p>
             </div>
           ) : null}
           {showCtrader ? (

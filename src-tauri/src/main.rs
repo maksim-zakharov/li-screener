@@ -2,6 +2,7 @@
 
 mod cassandra_hub;
 mod ctrader_hub;
+mod metatrader_hub;
 mod replay;
 
 use std::path::PathBuf;
@@ -103,6 +104,14 @@ fn get_cassandra_api_base() -> Result<String, String> {
 #[tauri::command]
 fn get_cassandra_auth_base() -> Result<String, String> {
     cassandra_hub::cassandra_auth_base().ok_or_else(|| "Cassandra hub ещё не запущен".into())
+}
+
+/**
+ * Base URL локального MetaTrader hub.
+ */
+#[tauri::command]
+fn get_metatrader_api_base() -> Result<String, String> {
+    metatrader_hub::metatrader_api_base().ok_or_else(|| "MetaTrader hub ещё не запущен".into())
 }
 
 /**
@@ -218,6 +227,13 @@ fn main() {
                     Err(err) => eprintln!("Не удалось стартовать Cassandra hub: {err}"),
                 }
             });
+
+            tauri::async_runtime::spawn(async move {
+                match metatrader_hub::start_metatrader_hub().await {
+                    Ok(base) => eprintln!("MetaTrader hub: {base}"),
+                    Err(err) => eprintln!("Не удалось стартовать MetaTrader hub: {err}"),
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -226,6 +242,7 @@ fn main() {
             get_ctrader_api_base,
             get_cassandra_api_base,
             get_cassandra_auth_base,
+            get_metatrader_api_base,
             ctrader_auth_status,
             ctrader_oauth_login,
             ctrader_oauth_logout

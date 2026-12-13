@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-get-metatrader-api-base"
+description = "Разрешает получить base URL локального MetaTrader hub"
+commands.allow = ["get_metatrader_api_base"]

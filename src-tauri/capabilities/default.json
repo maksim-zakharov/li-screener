@@ -19,6 +19,7 @@
     "allow-get-ctrader-api-base",
     "allow-get-cassandra-api-base",
     "allow-get-cassandra-auth-base",
+    "allow-get-metatrader-api-base",
     "allow-ctrader-auth-status",
     "allow-ctrader-oauth-login",
     "allow-ctrader-oauth-logout"
