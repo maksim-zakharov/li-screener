@@ -1,10 +1,28 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
+  asterSymbolFromChartTicker,
+  fetchAsterPerpMeta,
+  isAsterChartTicker,
+  type AsterPerpMeta,
+} from '@/api/aster-futures'
+import {
   binanceSymbolFromChartTicker,
   fetchBinancePerpMeta,
   isBinanceChartTicker,
   type BinancePerpMeta,
 } from '@/api/binance-futures'
+import {
+  bybitSymbolFromChartTicker,
+  fetchBybitPerpMeta,
+  isBybitChartTicker,
+  type BybitPerpMeta,
+} from '@/api/bybit-futures'
+import {
+  fetchGatePerpMeta,
+  gateSymbolFromChartTicker,
+  isGateChartTicker,
+  type GatePerpMeta,
+} from '@/api/gate-futures'
 import {
   fetchHyperliquidPerpMeta,
   hyperliquidCoinFromChartTicker,
@@ -17,10 +35,10 @@ const POLL_MS = 60_000
 
 /** Meta CEX-ноги выбранного спреда. */
 export interface CexLegMeta {
-  /** Chart-тикер ноги (`HYPERLIQUID:…` / `BINANCE:…`) */
+  /** Chart-тикер ноги */
   code: string
   /** Биржа */
-  exchange: 'hyperliquid' | 'binance'
+  exchange: 'hyperliquid' | 'binance' | 'aster' | 'bybit' | 'gate'
   /** Ставка фандинга (доля за интервал) */
   fundingRate: number | null
   /** Интервал фандинга, ч */
@@ -29,13 +47,19 @@ export interface CexLegMeta {
   maxLeverage: number | null
 }
 
+type AnyPerpMeta = {
+  fundingRate: number | null
+  fundingIntervalHours: number | null
+  maxLeverage: number | null
+}
+
 /**
- * Фандинг и макс. плечо HL/BN-ног выбранного спреда.
+ * Фандинг и макс. плечо CEX-ног выбранного спреда.
  */
 export function useCexLegMeta(codes: string[]): {
   /** Meta по CEX-ногам */
   legs: CexLegMeta[]
-  /** Есть HL/BN среди ног */
+  /** Есть CEX среди ног */
   hasCex: boolean
   /** Идёт загрузка */
   loading: boolean
@@ -50,24 +74,44 @@ export function useCexLegMeta(codes: string[]): {
     () => codes.filter((code) => isBinanceChartTicker(code)),
     [codes],
   )
+  const asterCodes = useMemo(
+    () => codes.filter((code) => isAsterChartTicker(code)),
+    [codes],
+  )
+  const bybitCodes = useMemo(
+    () => codes.filter((code) => isBybitChartTicker(code)),
+    [codes],
+  )
+  const gateCodes = useMemo(
+    () => codes.filter((code) => isGateChartTicker(code)),
+    [codes],
+  )
   const key = useMemo(
-    () => [...hlCodes, ...bnCodes].join('|'),
-    [hlCodes, bnCodes],
+    () => [...hlCodes, ...bnCodes, ...asterCodes, ...bybitCodes, ...gateCodes].join('|'),
+    [hlCodes, bnCodes, asterCodes, bybitCodes, gateCodes],
   )
 
-  const [hlByCoin, setHlByCoin] = useState<Map<string, HyperliquidPerpMeta>>(
-    () => new Map(),
-  )
-  const [bnBySymbol, setBnBySymbol] = useState<Map<string, BinancePerpMeta>>(
-    () => new Map(),
-  )
+  const [hlByCoin, setHlByCoin] = useState<Map<string, HyperliquidPerpMeta>>(() => new Map())
+  const [bnBySymbol, setBnBySymbol] = useState<Map<string, BinancePerpMeta>>(() => new Map())
+  const [asterBySymbol, setAsterBySymbol] = useState<Map<string, AsterPerpMeta>>(() => new Map())
+  const [bybitBySymbol, setBybitBySymbol] = useState<Map<string, BybitPerpMeta>>(() => new Map())
+  const [gateBySymbol, setGateBySymbol] = useState<Map<string, GatePerpMeta>>(() => new Map())
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (hlCodes.length === 0 && bnCodes.length === 0) {
+    const empty =
+      hlCodes.length === 0 &&
+      bnCodes.length === 0 &&
+      asterCodes.length === 0 &&
+      bybitCodes.length === 0 &&
+      gateCodes.length === 0
+    if (empty) {
       setHlByCoin(new Map())
       setBnBySymbol(new Map())
+      setAsterBySymbol(new Map())
+      setBybitBySymbol(new Map())
+      setGateBySymbol(new Map())
       setLoading(false)
       setError(null)
       return
@@ -88,14 +132,32 @@ export function useCexLegMeta(codes: string[]): {
         const bnSymbols = bnCodes
           .map((code) => binanceSymbolFromChartTicker(code))
           .filter((symbol): symbol is string => Boolean(symbol))
+        const asterSymbols = asterCodes
+          .map((code) => asterSymbolFromChartTicker(code))
+          .filter((symbol): symbol is string => Boolean(symbol))
+        const bybitSymbols = bybitCodes
+          .map((code) => bybitSymbolFromChartTicker(code))
+          .filter((symbol): symbol is string => Boolean(symbol))
+        const gateSymbols = gateCodes
+          .map((code) => gateSymbolFromChartTicker(code))
+          .filter((symbol): symbol is string => Boolean(symbol))
 
-        const [hlMeta, bnMeta] = await Promise.all([
+        const [hlMeta, bnMeta, asterMeta, bybitMeta, gateMeta] = await Promise.all([
           hlCoins.length > 0
             ? fetchHyperliquidPerpMeta(hlCoins)
             : Promise.resolve(new Map<string, HyperliquidPerpMeta>()),
           bnSymbols.length > 0
             ? fetchBinancePerpMeta(bnSymbols)
             : Promise.resolve(new Map<string, BinancePerpMeta>()),
+          asterSymbols.length > 0
+            ? fetchAsterPerpMeta(asterSymbols)
+            : Promise.resolve(new Map<string, AsterPerpMeta>()),
+          bybitSymbols.length > 0
+            ? fetchBybitPerpMeta(bybitSymbols)
+            : Promise.resolve(new Map<string, BybitPerpMeta>()),
+          gateSymbols.length > 0
+            ? fetchGatePerpMeta(gateSymbols)
+            : Promise.resolve(new Map<string, GatePerpMeta>()),
         ])
 
         if (cancelled) {
@@ -103,6 +165,9 @@ export function useCexLegMeta(codes: string[]): {
         }
         setHlByCoin(hlMeta)
         setBnBySymbol(bnMeta)
+        setAsterBySymbol(asterMeta)
+        setBybitBySymbol(bybitMeta)
+        setGateBySymbol(gateMeta)
         setLoading(false)
       } catch (err) {
         if (cancelled) {
@@ -130,34 +195,62 @@ export function useCexLegMeta(codes: string[]): {
 
   const legs = useMemo(() => {
     const out: CexLegMeta[] = []
-    for (const code of hlCodes) {
-      const coin = hyperliquidCoinFromChartTicker(code)
-      const meta = coin ? hlByCoin.get(coin) : undefined
+    const push = (
+      code: string,
+      exchange: CexLegMeta['exchange'],
+      meta: AnyPerpMeta | undefined,
+      defaultInterval: number | null,
+    ) => {
       out.push({
         code,
-        exchange: 'hyperliquid',
+        exchange,
         fundingRate: meta?.fundingRate ?? null,
-        fundingIntervalHours: meta?.fundingIntervalHours ?? 1,
+        fundingIntervalHours: meta?.fundingIntervalHours ?? defaultInterval,
         maxLeverage: meta?.maxLeverage ?? null,
       })
+    }
+    for (const code of hlCodes) {
+      const coin = hyperliquidCoinFromChartTicker(code)
+      push(code, 'hyperliquid', coin ? hlByCoin.get(coin) : undefined, 1)
     }
     for (const code of bnCodes) {
       const symbol = binanceSymbolFromChartTicker(code)
-      const meta = symbol ? bnBySymbol.get(symbol) : undefined
-      out.push({
-        code,
-        exchange: 'binance',
-        fundingRate: meta?.fundingRate ?? null,
-        fundingIntervalHours: meta?.fundingIntervalHours ?? null,
-        maxLeverage: meta?.maxLeverage ?? null,
-      })
+      push(code, 'binance', symbol ? bnBySymbol.get(symbol) : undefined, null)
+    }
+    for (const code of asterCodes) {
+      const symbol = asterSymbolFromChartTicker(code)
+      push(code, 'aster', symbol ? asterBySymbol.get(symbol) : undefined, null)
+    }
+    for (const code of bybitCodes) {
+      const symbol = bybitSymbolFromChartTicker(code)
+      push(code, 'bybit', symbol ? bybitBySymbol.get(symbol) : undefined, null)
+    }
+    for (const code of gateCodes) {
+      const symbol = gateSymbolFromChartTicker(code)
+      push(code, 'gate', symbol ? gateBySymbol.get(symbol) : undefined, null)
     }
     return out
-  }, [hlCodes, bnCodes, hlByCoin, bnBySymbol])
+  }, [
+    hlCodes,
+    bnCodes,
+    asterCodes,
+    bybitCodes,
+    gateCodes,
+    hlByCoin,
+    bnBySymbol,
+    asterBySymbol,
+    bybitBySymbol,
+    gateBySymbol,
+  ])
 
   return {
     legs,
-    hasCex: hlCodes.length > 0 || bnCodes.length > 0,
+    hasCex:
+      hlCodes.length > 0 ||
+      bnCodes.length > 0 ||
+      asterCodes.length > 0 ||
+      bybitCodes.length > 0 ||
+      gateCodes.length > 0,
     loading,
     error,
   }

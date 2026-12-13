@@ -407,7 +407,7 @@ function ucnyFxTriplePair(ticker: string, description = ''): ArbPair {
 }
 
 /** Id списка арбитражей в UI. */
-export type ArbListId = 'forex' | 'stocks' | 'hl' | 'bn'
+export type ArbListId = 'forex' | 'stocks' | 'hl' | 'bn' | 'aster' | 'bybit' | 'gate'
 
 /**
  * Лотности MOEX ↔ CEX TradeFi из arbitrage-calculator `HyperliquidCalculator`
@@ -463,6 +463,45 @@ function bnMoexPair(moex: string, bnSymbol: string, description: string): ArbPai
   const lots = tradefiCexLots(moex)
   return ratioPair(
     `${moex}/BINANCE:${bnSymbol}`,
+    lots.lotRatios,
+    lots.defaultBaseLots,
+    description,
+  )
+}
+
+/**
+ * TradeFi: MOEX / Aster (`ASTER:XAUUSDT`).
+ */
+function asterMoexPair(moex: string, cexSymbol: string, description: string): ArbPair {
+  const lots = tradefiCexLots(moex)
+  return ratioPair(
+    `${moex}/ASTER:${cexSymbol}`,
+    lots.lotRatios,
+    lots.defaultBaseLots,
+    description,
+  )
+}
+
+/**
+ * TradeFi: MOEX / Bybit (`BYBIT:XAUUSDT`).
+ */
+function bybitMoexPair(moex: string, cexSymbol: string, description: string): ArbPair {
+  const lots = tradefiCexLots(moex)
+  return ratioPair(
+    `${moex}/BYBIT:${cexSymbol}`,
+    lots.lotRatios,
+    lots.defaultBaseLots,
+    description,
+  )
+}
+
+/**
+ * TradeFi: MOEX / Gate (`GATEIO:XAU_USDT`).
+ */
+function gateMoexPair(moex: string, cexSymbol: string, description: string): ArbPair {
+  const lots = tradefiCexLots(moex)
+  return ratioPair(
+    `${moex}/GATEIO:${cexSymbol}`,
     lots.lotRatios,
     lots.defaultBaseLots,
     description,
@@ -624,6 +663,60 @@ export const ARB_BN_PAIRS: ArbPair[] = [
 ]
 
 /**
+ * MOEX ↔ Aster USDT-M (тот же набор, что BN).
+ */
+export const ARB_ASTER_PAIRS: ArbPair[] = [
+  asterMoexPair('GOLD-12.26', 'XAUUSDT', 'GOLD · FORTS / Aster'),
+  asterMoexPair('GOLD-3.27', 'XAUUSDT', 'GOLD · FORTS / Aster'),
+  asterMoexPair('SILV-12.26', 'XAGUSDT', 'SILV · FORTS / Aster'),
+  asterMoexPair('SILV-3.27', 'XAGUSDT', 'SILV · FORTS / Aster'),
+  asterMoexPair('PLT-12.26', 'XPTUSDT', 'PLT · FORTS / Aster'),
+  asterMoexPair('PLT-3.27', 'XPTUSDT', 'PLT · FORTS / Aster'),
+  asterMoexPair('PLD-12.26', 'XPDUSDT', 'PLD · FORTS / Aster'),
+  asterMoexPair('PLD-3.27', 'XPDUSDT', 'PLD · FORTS / Aster'),
+  asterMoexPair('BR-1.27', 'BZUSDT', 'BR · FORTS / Aster'),
+  asterMoexPair('BR-2.27', 'BZUSDT', 'BR · FORTS / Aster'),
+  asterMoexPair('NG-12.26', 'NATGASUSDT', 'NG · FORTS / Aster'),
+  asterMoexPair('NG-1.27', 'NATGASUSDT', 'NG · FORTS / Aster'),
+]
+
+/**
+ * MOEX ↔ Bybit linear (тот же набор, что BN).
+ */
+export const ARB_BYBIT_PAIRS: ArbPair[] = [
+  bybitMoexPair('GOLD-12.26', 'XAUUSDT', 'GOLD · FORTS / Bybit'),
+  bybitMoexPair('GOLD-3.27', 'XAUUSDT', 'GOLD · FORTS / Bybit'),
+  bybitMoexPair('SILV-12.26', 'XAGUSDT', 'SILV · FORTS / Bybit'),
+  bybitMoexPair('SILV-3.27', 'XAGUSDT', 'SILV · FORTS / Bybit'),
+  bybitMoexPair('PLT-12.26', 'XPTUSDT', 'PLT · FORTS / Bybit'),
+  bybitMoexPair('PLT-3.27', 'XPTUSDT', 'PLT · FORTS / Bybit'),
+  bybitMoexPair('PLD-12.26', 'XPDUSDT', 'PLD · FORTS / Bybit'),
+  bybitMoexPair('PLD-3.27', 'XPDUSDT', 'PLD · FORTS / Bybit'),
+  bybitMoexPair('BR-1.27', 'BZUSDT', 'BR · FORTS / Bybit'),
+  bybitMoexPair('BR-2.27', 'BZUSDT', 'BR · FORTS / Bybit'),
+  bybitMoexPair('NG-12.26', 'NATGASUSDT', 'NG · FORTS / Bybit'),
+  bybitMoexPair('NG-1.27', 'NATGASUSDT', 'NG · FORTS / Bybit'),
+]
+
+/**
+ * MOEX ↔ Gate USDT-M (underscore-символы).
+ */
+export const ARB_GATE_PAIRS: ArbPair[] = [
+  gateMoexPair('GOLD-12.26', 'XAU_USDT', 'GOLD · FORTS / Gate'),
+  gateMoexPair('GOLD-3.27', 'XAU_USDT', 'GOLD · FORTS / Gate'),
+  gateMoexPair('SILV-12.26', 'XAG_USDT', 'SILV · FORTS / Gate'),
+  gateMoexPair('SILV-3.27', 'XAG_USDT', 'SILV · FORTS / Gate'),
+  gateMoexPair('PLT-12.26', 'XPT_USDT', 'PLT · FORTS / Gate'),
+  gateMoexPair('PLT-3.27', 'XPT_USDT', 'PLT · FORTS / Gate'),
+  gateMoexPair('PLD-12.26', 'XPD_USDT', 'PLD · FORTS / Gate'),
+  gateMoexPair('PLD-3.27', 'XPD_USDT', 'PLD · FORTS / Gate'),
+  gateMoexPair('BR-1.27', 'BZ_USDT', 'BR · FORTS / Gate'),
+  gateMoexPair('BR-2.27', 'BZ_USDT', 'BR · FORTS / Gate'),
+  gateMoexPair('NG-12.26', 'NATGAS_USDT', 'NG · FORTS / Gate'),
+  gateMoexPair('NG-1.27', 'NATGAS_USDT', 'NG · FORTS / Gate'),
+]
+
+/**
  * MOEX ↔ FXPRO (только Tauri / локальный cTrader hub).
  * Металлы / CNH-тройки: лотности из arbitrage-calculator XpbeeCalculator (`*_xp`).
  */
@@ -657,7 +750,15 @@ export function resolveForexPairs(includeFxpro: boolean): ArbPair[] {
  * Фильтр-плашка над поиском: Moex всегда, остальные — мультивыбор.
  * `moex` = базовые FORTS forex-спреды ({@link ARB_FOREX_PAIRS}).
  */
-export type ArbFilterId = 'moex' | 'bn' | 'hl' | 'fxpro' | 'stocks'
+export type ArbFilterId =
+  | 'moex'
+  | 'bn'
+  | 'hl'
+  | 'fxpro'
+  | 'stocks'
+  | 'aster'
+  | 'bybit'
+  | 'gate'
 
 /** Плашки, которые нельзя выключить. */
 export const ARB_ALWAYS_ON_FILTERS: readonly ArbFilterId[] = ['moex']
@@ -671,6 +772,9 @@ export const ARB_PAIRS_BY_LIST: Record<ArbListId, ArbPair[]> = {
   stocks: ARB_STOCK_PAIRS,
   hl: ARB_HL_PAIRS,
   bn: ARB_BN_PAIRS,
+  aster: ARB_ASTER_PAIRS,
+  bybit: ARB_BYBIT_PAIRS,
+  gate: ARB_GATE_PAIRS,
 }
 
 /** Все пары (котировки / резолв ticker из query). FXPRO — через getArbPairs. */
@@ -679,6 +783,9 @@ export const ARB_PAIRS: ArbPair[] = [
   ...ARB_STOCK_PAIRS,
   ...ARB_HL_PAIRS,
   ...ARB_BN_PAIRS,
+  ...ARB_ASTER_PAIRS,
+  ...ARB_BYBIT_PAIRS,
+  ...ARB_GATE_PAIRS,
 ]
 
 /** Все пары с опциональным FXPRO (Tauri). */
@@ -722,6 +829,15 @@ export function getArbPairsByFilters(
   if (enabled.has('bn')) {
     add(ARB_BN_PAIRS)
   }
+  if (enabled.has('aster')) {
+    add(ARB_ASTER_PAIRS)
+  }
+  if (enabled.has('bybit')) {
+    add(ARB_BYBIT_PAIRS)
+  }
+  if (enabled.has('gate')) {
+    add(ARB_GATE_PAIRS)
+  }
   if (enabled.has('hl')) {
     add(ARB_HL_PAIRS)
   }
@@ -745,6 +861,15 @@ export function resolveArbListId(pair: ArbPair): ArbListId {
   if (ARB_BN_PAIRS.some((item) => item.id === pair.id)) {
     return 'bn'
   }
+  if (ARB_ASTER_PAIRS.some((item) => item.id === pair.id)) {
+    return 'aster'
+  }
+  if (ARB_BYBIT_PAIRS.some((item) => item.id === pair.id)) {
+    return 'bybit'
+  }
+  if (ARB_GATE_PAIRS.some((item) => item.id === pair.id)) {
+    return 'gate'
+  }
   if (ARB_HL_PAIRS.some((item) => item.id === pair.id)) {
     return 'hl'
   }
@@ -758,6 +883,15 @@ export function resolveArbListId(pair: ArbPair): ArbListId {
 export function resolveArbFilterId(pair: ArbPair): ArbFilterId {
   if (ARB_BN_PAIRS.some((item) => item.id === pair.id)) {
     return 'bn'
+  }
+  if (ARB_ASTER_PAIRS.some((item) => item.id === pair.id)) {
+    return 'aster'
+  }
+  if (ARB_BYBIT_PAIRS.some((item) => item.id === pair.id)) {
+    return 'bybit'
+  }
+  if (ARB_GATE_PAIRS.some((item) => item.id === pair.id)) {
+    return 'gate'
   }
   if (ARB_HL_PAIRS.some((item) => item.id === pair.id)) {
     return 'hl'

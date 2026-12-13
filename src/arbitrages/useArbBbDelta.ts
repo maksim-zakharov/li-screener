@@ -11,8 +11,11 @@ import {
   type BollingerBand,
 } from '@/arbitrages/bollinger'
 import { getAlorRefreshToken } from '@/api/alor-client'
+import { isAsterChartTicker } from '@/api/aster-futures'
 import { isBinanceChartTicker } from '@/api/binance-futures'
+import { isBybitChartTicker } from '@/api/bybit-futures'
 import { isFxproChartTicker } from '@/api/ctrader-fxpro'
+import { isGateChartTicker } from '@/api/gate-futures'
 import { isHyperliquidChartTicker } from '@/api/hyperliquid-info'
 import { arbPairLegCodes } from '@/arbitrages/arb-pairs'
 
@@ -46,6 +49,9 @@ export function useArbBbDelta(
         (code) =>
           !isHyperliquidChartTicker(code) &&
           !isBinanceChartTicker(code) &&
+          !isAsterChartTicker(code) &&
+          !isBybitChartTicker(code) &&
+          !isGateChartTicker(code) &&
           !isFxproChartTicker(code),
       ),
     )

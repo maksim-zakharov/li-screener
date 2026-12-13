@@ -175,6 +175,27 @@ export default defineConfig({
         secure: true,
         rewrite: (p) => p.replace(/^\/binance-fapi/, ''),
       },
+      /** Aster USDT-M fapi (Binance-совместимый) */
+      '/aster-fapi': {
+        target: 'https://fapi.asterdex.com',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/aster-fapi/, ''),
+      },
+      /** Bybit v5 public */
+      '/bybit-v5': {
+        target: 'https://api.bybit.com',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/bybit-v5/, ''),
+      },
+      /** Gate.io REST */
+      '/gate-api': {
+        target: 'https://api.gateio.ws',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/gate-api/, ''),
+      },
     },
   },
 })

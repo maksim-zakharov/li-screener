@@ -3,17 +3,35 @@ import type { Symbol as AlorSymbol } from 'alor-api'
 import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
 import { getAlorRefreshToken } from '@/api/alor-client'
 import {
+  asterSymbolFromChartTicker,
+  fetchAsterFuturesQuotes,
+  isAsterChartTicker,
+} from '@/api/aster-futures'
+import { subscribeAsterMarkPrice } from '@/api/aster-futures-ws-hub'
+import {
   binanceSymbolFromChartTicker,
   fetchBinanceFuturesQuotes,
   isBinanceChartTicker,
 } from '@/api/binance-futures'
 import { subscribeBinanceMarkPrice } from '@/api/binance-futures-ws-hub'
 import {
+  bybitSymbolFromChartTicker,
+  fetchBybitFuturesQuotes,
+  isBybitChartTicker,
+} from '@/api/bybit-futures'
+import { subscribeBybitMarkPrice } from '@/api/bybit-futures-ws-hub'
+import {
   fetchCtraderQuotes,
   isFxproChartTicker,
   normalizeFxproTicker,
   subscribeCtraderQuotes,
 } from '@/api/ctrader-fxpro'
+import {
+  fetchGateFuturesQuotes,
+  gateSymbolFromChartTicker,
+  isGateChartTicker,
+} from '@/api/gate-futures'
+import { subscribeGateMarkPrice } from '@/api/gate-futures-ws-hub'
 import {
   fetchHyperliquidCoinQuotes,
   hyperliquidCoinFromChartTicker,
@@ -48,12 +66,15 @@ function isAlorLegCode(code: string): boolean {
   return (
     !isHyperliquidChartTicker(code) &&
     !isBinanceChartTicker(code) &&
+    !isAsterChartTicker(code) &&
+    !isBybitChartTicker(code) &&
+    !isGateChartTicker(code) &&
     !isFxproChartTicker(code)
   )
 }
 
 /**
- * Live-котировки арбитражных спредов: Alor WS + HL/BN WS (REST — снимок prevDay).
+ * Live-котировки арбитражных спредов: Alor WS + CEX WS (REST — снимок prevDay).
  */
 export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
   const tickersKey = useMemo(() => pairs.map((p) => p.ticker).join('|'), [pairs])
@@ -98,6 +119,18 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
     const bnCodes = codes.filter((code) => isBinanceChartTicker(code))
     const bnSymbols = bnCodes
       .map((code) => binanceSymbolFromChartTicker(code))
+      .filter((symbol): symbol is string => Boolean(symbol))
+    const asterCodes = codes.filter((code) => isAsterChartTicker(code))
+    const asterSymbols = asterCodes
+      .map((code) => asterSymbolFromChartTicker(code))
+      .filter((symbol): symbol is string => Boolean(symbol))
+    const bybitCodes = codes.filter((code) => isBybitChartTicker(code))
+    const bybitSymbols = bybitCodes
+      .map((code) => bybitSymbolFromChartTicker(code))
+      .filter((symbol): symbol is string => Boolean(symbol))
+    const gateCodes = codes.filter((code) => isGateChartTicker(code))
+    const gateSymbols = gateCodes
+      .map((code) => gateSymbolFromChartTicker(code))
       .filter((symbol): symbol is string => Boolean(symbol))
     const fxCodes = codes.filter((code) => isFxproChartTicker(code))
     const fxSymbols = fxCodes.map((code) => normalizeFxproTicker(code))
@@ -196,18 +229,24 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
       }
     }
 
-    const startBn = async () => {
-      if (bnCodes.length === 0 || bnSymbols.length === 0) {
+    const startPrefixedCex = async (opts: {
+      codes: string[]
+      symbols: string[]
+      label: string
+      parse: (code: string) => string | null
+      fetchQuotes: (symbols: string[]) => Promise<Map<string, { last: number; prevDay: number | null }>>
+      subscribe: (symbol: string, onData: (q: { last: number }) => void) => () => void
+    }) => {
+      if (opts.codes.length === 0 || opts.symbols.length === 0) {
         return
       }
-
       try {
-        const quotes = await fetchBinanceFuturesQuotes(bnSymbols)
+        const quotes = await opts.fetchQuotes(opts.symbols)
         if (cancelled) {
           return
         }
-        for (const code of bnCodes) {
-          const symbol = binanceSymbolFromChartTicker(code)
+        for (const code of opts.codes) {
+          const symbol = opts.parse(code)
           if (!symbol) {
             continue
           }
@@ -220,16 +259,16 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
         }
         emitAll()
       } catch (error) {
-        console.warn('Arb BN quotes initial:', error)
+        console.warn(`Arb ${opts.label} quotes initial:`, error)
       }
 
-      for (const code of bnCodes) {
-        const symbol = binanceSymbolFromChartTicker(code)
+      for (const code of opts.codes) {
+        const symbol = opts.parse(code)
         if (!symbol) {
           continue
         }
         unsubs.push(
-          subscribeBinanceMarkPrice(symbol, (quote) => {
+          opts.subscribe(symbol, (quote) => {
             if (cancelled) {
               return
             }
@@ -279,7 +318,43 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
       }
     }
 
-    void Promise.all([startAlor(), startHl(), startBn(), startFx()]).catch((error) => {
+    void Promise.all([
+      startAlor(),
+      startHl(),
+      startPrefixedCex({
+        codes: bnCodes,
+        symbols: bnSymbols,
+        label: 'BN',
+        parse: binanceSymbolFromChartTicker,
+        fetchQuotes: fetchBinanceFuturesQuotes,
+        subscribe: subscribeBinanceMarkPrice,
+      }),
+      startPrefixedCex({
+        codes: asterCodes,
+        symbols: asterSymbols,
+        label: 'Aster',
+        parse: asterSymbolFromChartTicker,
+        fetchQuotes: fetchAsterFuturesQuotes,
+        subscribe: subscribeAsterMarkPrice,
+      }),
+      startPrefixedCex({
+        codes: bybitCodes,
+        symbols: bybitSymbols,
+        label: 'Bybit',
+        parse: bybitSymbolFromChartTicker,
+        fetchQuotes: fetchBybitFuturesQuotes,
+        subscribe: subscribeBybitMarkPrice,
+      }),
+      startPrefixedCex({
+        codes: gateCodes,
+        symbols: gateSymbols,
+        label: 'Gate',
+        parse: gateSymbolFromChartTicker,
+        fetchQuotes: fetchGateFuturesQuotes,
+        subscribe: subscribeGateMarkPrice,
+      }),
+      startFx(),
+    ]).catch((error) => {
       console.warn('Arb quotes: ошибка подписки', error)
     })
 

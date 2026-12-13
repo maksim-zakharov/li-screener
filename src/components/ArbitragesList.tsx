@@ -37,11 +37,17 @@ const FILTER_CHIP_ICON: Partial<Record<ArbFilterId, string>> = {
   stocks: 'https://s3-symbol-logo.tradingview.com/moscow-exchange--big.svg',
   hl: 'https://s2.coinmarketcap.com/static/img/coins/64x64/32196.png',
   bn: 'https://s2.coinmarketcap.com/static/img/exchanges/64x64/270.png',
+  aster: 'https://s2.coinmarketcap.com/static/img/coins/64x64/36341.png',
+  bybit: 'https://s2.coinmarketcap.com/static/img/exchanges/64x64/521.png',
+  gate: 'https://s2.coinmarketcap.com/static/img/exchanges/64x64/302.png',
 }
 
 /** Порядок плашек над поиском. */
 const FILTER_CHIPS: { id: ArbFilterId; label: string }[] = [
   { id: 'bn', label: 'Binance' },
+  { id: 'aster', label: 'Aster' },
+  { id: 'bybit', label: 'Bybit' },
+  { id: 'gate', label: 'Gate' },
   { id: 'moex', label: 'Moex' },
   { id: 'hl', label: 'Hyperliquid' },
   { id: 'fxpro', label: 'FXPRO' },

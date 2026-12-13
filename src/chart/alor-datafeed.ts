@@ -21,6 +21,15 @@ import type {
 import { ensureAlorAccessToken } from '@/api/alor-client'
 import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
 import {
+  asterSymbolFromChartTicker,
+  fetchAsterCandles,
+  fetchAsterFuturesQuotes,
+  isAsterChartTicker,
+  mapTfToAsterInterval,
+  searchAsterSymbols,
+} from '@/api/aster-futures'
+import { subscribeAsterKline, subscribeAsterMarkPrice } from '@/api/aster-futures-ws-hub'
+import {
   binanceSymbolFromChartTicker,
   fetchBinanceCandles,
   fetchBinanceFuturesQuotes,
@@ -32,6 +41,15 @@ import {
   subscribeBinanceMarkPrice,
 } from '@/api/binance-futures-ws-hub'
 import {
+  bybitSymbolFromChartTicker,
+  fetchBybitCandles,
+  fetchBybitFuturesQuotes,
+  isBybitChartTicker,
+  mapTfToBybitInterval,
+  searchBybitSymbols,
+} from '@/api/bybit-futures'
+import { subscribeBybitKline, subscribeBybitMarkPrice } from '@/api/bybit-futures-ws-hub'
+import {
   fetchCtraderCandles,
   fetchCtraderQuotes,
   isFxproChartTicker,
@@ -40,6 +58,15 @@ import {
   subscribeCtraderCandle,
   subscribeCtraderQuotes,
 } from '@/api/ctrader-fxpro'
+import {
+  fetchGateCandles,
+  fetchGateFuturesQuotes,
+  gateSymbolFromChartTicker,
+  isGateChartTicker,
+  mapTfToGateInterval,
+  searchGateSymbols,
+} from '@/api/gate-futures'
+import { subscribeGateKline, subscribeGateMarkPrice } from '@/api/gate-futures-ws-hub'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 import {
   fetchHyperliquidCoinQuotes,
@@ -70,6 +97,9 @@ function isAlorLegCode(code: string): boolean {
   return (
     !isHyperliquidChartTicker(code) &&
     !isBinanceChartTicker(code) &&
+    !isAsterChartTicker(code) &&
+    !isBybitChartTicker(code) &&
+    !isGateChartTicker(code) &&
     !isFxproChartTicker(code)
   )
 }
@@ -97,6 +127,10 @@ const configurationData: DatafeedConfiguration = {
   exchanges: [
     { value: 'MOEX', name: 'MOEX', desc: 'Московская биржа' },
     { value: 'SPBX', name: 'SPBX', desc: 'СПБ Биржа' },
+    { value: 'BINANCE', name: 'Binance', desc: 'Binance USDT-M' },
+    { value: 'ASTER', name: 'Aster', desc: 'Aster USDT-M' },
+    { value: 'BYBIT', name: 'Bybit', desc: 'Bybit linear' },
+    { value: 'GATEIO', name: 'Gate', desc: 'Gate USDT-M' },
   ],
   symbols_types: [
     { name: 'Все типы', value: '' },
@@ -109,6 +143,9 @@ const configurationData: DatafeedConfiguration = {
   supports_timescale_marks: false,
   supports_time: true,
 }
+
+/** Биржи CEX в Symbol Search. */
+const CEX_SEARCH_EXCHANGES = new Set(['BINANCE', 'ASTER', 'BYBIT', 'GATEIO', 'GATE'])
 
 /** Конфиг datafeed: в Tauri добавляем FXPRO в фильтр бирж. */
 function resolveConfigurationData(): DatafeedConfiguration {
@@ -203,6 +240,29 @@ function wantsFxproOnly(exchange: string): boolean {
     .map((part) => part.trim().toUpperCase())
     .filter(Boolean)
   return parts.length > 0 && parts.every((ex) => ex === 'FXPRO' || ex === 'FOREX' || ex === 'CTRADER')
+}
+
+/** Части фильтра бирж (upper). */
+function parseExchangeFilter(exchange: string): string[] {
+  return String(exchange)
+    .split(',')
+    .map((part) => part.trim().toUpperCase())
+    .filter(Boolean)
+}
+
+/** Нужен ли поиск по конкретной CEX-бирже (только если биржа выбрана явно). */
+function wantsCexExchangeSearch(exchange: string, venue: string): boolean {
+  const parts = parseExchangeFilter(exchange)
+  if (parts.length === 0) {
+    return false
+  }
+  return parts.some((ex) => ex === venue || (venue === 'GATEIO' && ex === 'GATE'))
+}
+
+/** Поиск только по CEX (без Alor). */
+function wantsCexOnly(exchange: string): boolean {
+  const parts = parseExchangeFilter(exchange)
+  return parts.length > 0 && parts.every((ex) => CEX_SEARCH_EXCHANGES.has(ex))
 }
 
 /**
@@ -463,6 +523,9 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const moexCodes = allLegCodes.filter((code) => isAlorLegCode(code))
       const hlCodes = allLegCodes.filter((code) => isHyperliquidChartTicker(code))
       const bnCodes = allLegCodes.filter((code) => isBinanceChartTicker(code))
+      const asterCodes = allLegCodes.filter((code) => isAsterChartTicker(code))
+      const bybitCodes = allLegCodes.filter((code) => isBybitChartTicker(code))
+      const gateCodesSnap = allLegCodes.filter((code) => isGateChartTicker(code))
       if (moexCodes.length > 0) {
         try {
           const snapshot = await fetchAlorQuotesSnapshot(moexCodes, 'MOEX')
@@ -519,6 +582,41 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           console.warn('BN quotes initial:', error)
         }
       }
+      const fillCexQuotes = async (
+        codes: string[],
+        label: string,
+        parse: (code: string) => string | null,
+        fetchQuotes: (
+          symbols: string[],
+        ) => Promise<Map<string, { last: number; prevDay: number | null }>>,
+      ) => {
+        if (codes.length === 0) {
+          return
+        }
+        try {
+          const symbols = codes
+            .map((code) => parse(code))
+            .filter((symbol): symbol is string => Boolean(symbol))
+          const quotes = await fetchQuotes(symbols)
+          for (const code of codes) {
+            const symbol = parse(code)
+            const q = symbol ? quotes.get(symbol) : undefined
+            if (!q) {
+              continue
+            }
+            byCode.set(code, {
+              symbol: code,
+              last_price: q.last,
+              prev_close_price: q.prevDay ?? undefined,
+            } as AlorSymbol)
+          }
+        } catch (error) {
+          console.warn(`${label} quotes initial:`, error)
+        }
+      }
+      await fillCexQuotes(asterCodes, 'Aster', asterSymbolFromChartTicker, fetchAsterFuturesQuotes)
+      await fillCexQuotes(bybitCodes, 'Bybit', bybitSymbolFromChartTicker, fetchBybitFuturesQuotes)
+      await fillCexQuotes(gateCodesSnap, 'Gate', gateSymbolFromChartTicker, fetchGateFuturesQuotes)
       const fxCodes = allLegCodes.filter((code) => isFxproChartTicker(code))
       if (fxCodes.length > 0) {
         try {
@@ -593,6 +691,9 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
 
       const hlLegCodes = new Set<string>()
       const bnLegCodes = new Set<string>()
+      const asterLegCodes = new Set<string>()
+      const bybitLegCodes = new Set<string>()
+      const gateLegCodes = new Set<string>()
       const fxLegCodes = new Set<string>()
       for (const chartName of unique) {
         const legs = parseComposite(chartName)
@@ -609,6 +710,18 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             }
             if (isBinanceChartTicker(code)) {
               bnLegCodes.add(code)
+              continue
+            }
+            if (isAsterChartTicker(code)) {
+              asterLegCodes.add(code)
+              continue
+            }
+            if (isBybitChartTicker(code)) {
+              bybitLegCodes.add(code)
+              continue
+            }
+            if (isGateChartTicker(code)) {
+              gateLegCodes.add(code)
               continue
             }
             if (isFxproChartTicker(code)) {
@@ -633,6 +746,30 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         const code = bareSymbol(chartName)
         if (!code || code.includes('/')) {
           onRealtimeCallback([mapAlorSymbolToQuote(chartName, null)])
+          continue
+        }
+        if (isBinanceChartTicker(code)) {
+          bnLegCodes.add(code)
+          continue
+        }
+        if (isAsterChartTicker(code)) {
+          asterLegCodes.add(code)
+          continue
+        }
+        if (isBybitChartTicker(code)) {
+          bybitLegCodes.add(code)
+          continue
+        }
+        if (isGateChartTicker(code)) {
+          gateLegCodes.add(code)
+          continue
+        }
+        if (isFxproChartTicker(code)) {
+          fxLegCodes.add(code)
+          continue
+        }
+        if (isHyperliquidChartTicker(code)) {
+          hlLegCodes.add(code)
           continue
         }
         const exchange = resolveExchange(chartName)
@@ -766,6 +903,91 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         }
       }
 
+      const startPrefixedQuoteLegs = (
+        codesSet: Set<string>,
+        label: string,
+        parse: (code: string) => string | null,
+        fetchQuotes: (
+          symbols: string[],
+        ) => Promise<Map<string, { last: number; prevDay: number | null }>>,
+        subscribe: (symbol: string, onData: (q: { last: number }) => void) => () => void,
+      ) => {
+        if (codesSet.size === 0) {
+          return
+        }
+        const codesList = [...codesSet]
+        const prevByCode = new Map<string, number | null>()
+        void (async () => {
+          try {
+            const symbols = codesList
+              .map((code) => parse(code))
+              .filter((symbol): symbol is string => Boolean(symbol))
+            const quotes = await fetchQuotes(symbols)
+            if (subState.cancelled) {
+              return
+            }
+            for (const code of codesList) {
+              const symbol = parse(code)
+              const q = symbol ? quotes.get(symbol) : undefined
+              if (!q) {
+                continue
+              }
+              prevByCode.set(code, q.prevDay)
+              compositeLegs.set(code, {
+                symbol: code,
+                last_price: q.last,
+                prev_close_price: q.prevDay ?? undefined,
+              } as AlorSymbol)
+            }
+            emitComposites()
+          } catch (error) {
+            console.warn(`${label} quotes initial:`, error)
+          }
+        })()
+        for (const code of codesList) {
+          const symbol = parse(code)
+          if (!symbol) {
+            continue
+          }
+          unsubs.push(
+            subscribe(symbol, (quote) => {
+              if (subState.cancelled) {
+                return
+              }
+              const prev = prevByCode.get(code) ?? null
+              compositeLegs.set(code, {
+                symbol: code,
+                last_price: quote.last,
+                prev_close_price: prev ?? undefined,
+              } as AlorSymbol)
+              emitComposites()
+            }),
+          )
+        }
+      }
+
+      startPrefixedQuoteLegs(
+        asterLegCodes,
+        'Aster',
+        asterSymbolFromChartTicker,
+        fetchAsterFuturesQuotes,
+        subscribeAsterMarkPrice,
+      )
+      startPrefixedQuoteLegs(
+        bybitLegCodes,
+        'Bybit',
+        bybitSymbolFromChartTicker,
+        fetchBybitFuturesQuotes,
+        subscribeBybitMarkPrice,
+      )
+      startPrefixedQuoteLegs(
+        gateLegCodes,
+        'Gate',
+        gateSymbolFromChartTicker,
+        fetchGateFuturesQuotes,
+        subscribeGateMarkPrice,
+      )
+
       if (fxLegCodes.size > 0) {
         const fxCodesList = [...fxLegCodes]
         void (async () => {
@@ -822,7 +1044,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   }
 
   /**
-   * Symbol Search: Alor getSecurities + FXPRO (Tauri hub) при необходимости.
+   * Symbol Search: Alor getSecurities + CEX REST + FXPRO (Tauri) при необходимости.
    */
   private async runSearchSymbols(
     userInput: string,
@@ -833,9 +1055,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     try {
       const query = bareSymbol(userInput.split('/')[0] ?? userInput)
       const fxOnly = wantsFxproOnly(exchange)
+      const cexOnly = wantsCexOnly(exchange)
       const includeFxpro =
         wantsFxproSearch(exchange) &&
         (symbolType === '' || symbolType === 'forex' || symbolType === 'spot')
+      const includeCexFutures = symbolType === '' || symbolType === 'futures'
 
       const seen = new Set<string>()
       const mapped: SearchSymbolResultItem[] = []
@@ -861,16 +1085,54 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         }
       }
 
-      if (fxOnly) {
+      if (includeCexFutures) {
+        const pushCex = async (
+          venue: string,
+          enabled: boolean,
+          search: (q: string) => Promise<Array<{ symbol: string; description: string }>>,
+        ) => {
+          if (!enabled) {
+            return
+          }
+          try {
+            const rows = await search(query)
+            for (const row of rows) {
+              if (seen.has(row.symbol)) {
+                continue
+              }
+              seen.add(row.symbol)
+              mapped.push({
+                symbol: row.symbol,
+                exchange: venue,
+                ticker: row.symbol,
+                description: row.description,
+                type: 'futures',
+              })
+            }
+          } catch (error) {
+            console.warn(`${venue} Symbol Search:`, error)
+          }
+        }
+        await pushCex('ASTER', wantsCexExchangeSearch(exchange, 'ASTER'), searchAsterSymbols)
+        await pushCex('BYBIT', wantsCexExchangeSearch(exchange, 'BYBIT'), searchBybitSymbols)
+        await pushCex('GATEIO', wantsCexExchangeSearch(exchange, 'GATEIO'), searchGateSymbols)
+        // Binance search через exchangeInfo — опционально через aster-style; BN уже в парах.
+        // Для единообразия TV-листа: если выбран BINANCE — ищем Aster/Bybit pattern нет;
+        // оставляем ASTER/BYBIT/GATEIO как в плане.
+      }
+
+      if (fxOnly || cexOnly) {
         onResult(mapped)
         return
       }
 
-      const exchangeFilter = String(exchange)
-        .split(',')
-        .map((part) => part.trim().toUpperCase())
-        .filter(Boolean)
-        .filter((ex) => ex !== 'FXPRO' && ex !== 'FOREX' && ex !== 'CTRADER')
+      const exchangeFilter = parseExchangeFilter(exchange).filter(
+        (ex) =>
+          ex !== 'FXPRO' &&
+          ex !== 'FOREX' &&
+          ex !== 'CTRADER' &&
+          !CEX_SEARCH_EXCHANGES.has(ex),
+      )
       const exchanges: Array<'MOEX' | 'SPBX'> =
         exchangeFilter.length === 0
           ? ['MOEX']
@@ -1042,7 +1304,40 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   }
 
   /**
-   * Resolve: одиночный — Alor / FXPRO; композит — всегда синтетика.
+   * Синтетический LibrarySymbolInfo для CEX futures (`ASTER:` / `BYBIT:` / …).
+   */
+  private buildCexFuturesSymbolInfo(
+    symbolName: string,
+    exchange: string,
+    bare: string,
+  ): LibrarySymbolInfo {
+    const precision = 4
+    const pricescale = 10 ** precision
+    return {
+      ticker: symbolName,
+      name: symbolName,
+      description: bare,
+      type: 'futures',
+      session: '24x7',
+      timezone: MOEX_TIMEZONE,
+      exchange,
+      listed_exchange: exchange,
+      currency_code: 'USDT',
+      format: 'price',
+      pricescale,
+      minmov: 1,
+      has_intraday: true,
+      has_daily: true,
+      has_seconds: false,
+      has_weekly_and_monthly: true,
+      supported_resolutions: SUPPORTED_RESOLUTIONS,
+      volume_precision: 0,
+      data_status: 'streaming',
+    }
+  }
+
+  /**
+   * Resolve: одиночный — Alor / FXPRO / CEX; композит — всегда синтетика.
    */
   private async resolveSymbolAsync(
     symbolName: string,
@@ -1072,7 +1367,14 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           ) {
             currency = String(security.currency)
           }
-        } else if (isFxproChartTicker(left)) {
+        } else if (
+          isFxproChartTicker(left) ||
+          isBinanceChartTicker(left) ||
+          isAsterChartTicker(left) ||
+          isBybitChartTicker(left) ||
+          isGateChartTicker(left) ||
+          isHyperliquidChartTicker(left)
+        ) {
           currency = 'USD'
         }
       } catch (error) {
@@ -1084,6 +1386,32 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
 
     if (isFxproChartTicker(symbol)) {
       onResolve(this.buildFxproSymbolInfo(symbol))
+      return
+    }
+
+    if (isAsterChartTicker(symbol)) {
+      const bare = asterSymbolFromChartTicker(symbol) ?? symbol
+      onResolve(this.buildCexFuturesSymbolInfo(symbol, 'ASTER', bare))
+      return
+    }
+    if (isBybitChartTicker(symbol)) {
+      const bare = bybitSymbolFromChartTicker(symbol) ?? symbol
+      onResolve(this.buildCexFuturesSymbolInfo(symbol, 'BYBIT', bare))
+      return
+    }
+    if (isGateChartTicker(symbol)) {
+      const bare = gateSymbolFromChartTicker(symbol) ?? symbol
+      onResolve(this.buildCexFuturesSymbolInfo(symbol, 'GATEIO', bare))
+      return
+    }
+    if (isBinanceChartTicker(symbol)) {
+      const bare = binanceSymbolFromChartTicker(symbol) ?? symbol
+      onResolve(this.buildCexFuturesSymbolInfo(symbol, 'BINANCE', bare))
+      return
+    }
+    if (isHyperliquidChartTicker(symbol)) {
+      const bare = hyperliquidCoinFromChartTicker(symbol) ?? symbol
+      onResolve(this.buildCexFuturesSymbolInfo(symbol, 'HYPERLIQUID', bare))
       return
     }
 
@@ -1196,6 +1524,69 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         return () => undefined
       }
       return subscribeBinanceKline(symbol, interval, (bar) => {
+        if (opts.subState.cancelled) {
+          return
+        }
+        opts.onData({
+          time: bar.time,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+          volume: bar.volume,
+        })
+      })
+    }
+
+    if (isAsterChartTicker(opts.code)) {
+      const symbol = asterSymbolFromChartTicker(opts.code)
+      const interval = mapTfToAsterInterval(opts.tf)
+      if (!symbol || !interval) {
+        return () => undefined
+      }
+      return subscribeAsterKline(symbol, interval, (bar) => {
+        if (opts.subState.cancelled) {
+          return
+        }
+        opts.onData({
+          time: bar.time,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+          volume: bar.volume,
+        })
+      })
+    }
+
+    if (isBybitChartTicker(opts.code)) {
+      const symbol = bybitSymbolFromChartTicker(opts.code)
+      const interval = mapTfToBybitInterval(opts.tf)
+      if (!symbol || !interval) {
+        return () => undefined
+      }
+      return subscribeBybitKline(symbol, interval, (bar) => {
+        if (opts.subState.cancelled) {
+          return
+        }
+        opts.onData({
+          time: bar.time,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+          volume: bar.volume,
+        })
+      })
+    }
+
+    if (isGateChartTicker(opts.code)) {
+      const symbol = gateSymbolFromChartTicker(opts.code)
+      const interval = mapTfToGateInterval(opts.tf)
+      if (!symbol || !interval) {
+        return () => undefined
+      }
+      return subscribeGateKline(symbol, interval, (bar) => {
         if (opts.subState.cancelled) {
           return
         }
@@ -1429,18 +1820,16 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         .sort((a, b) => a.time - b.time)
     }
 
-    if (isBinanceChartTicker(symbol)) {
-      const bnSymbol = binanceSymbolFromChartTicker(symbol)
-      const interval = mapTfToBinanceInterval(tf)
-      if (!bnSymbol || !interval) {
-        return []
-      }
-      const candles = await fetchBinanceCandles({
-        symbol: bnSymbol,
-        interval,
-        fromSec,
-        toSec,
-      })
+    const mapCexBars = (
+      candles: Array<{
+        time: number
+        open: number
+        high: number
+        low: number
+        close: number
+        volume: number
+      }>,
+    ): Bar[] => {
       const toMs = toSec * 1000
       return candles
         .map((bar) => ({
@@ -1455,25 +1844,79 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         .sort((a, b) => a.time - b.time)
     }
 
+    if (isBinanceChartTicker(symbol)) {
+      const bnSymbol = binanceSymbolFromChartTicker(symbol)
+      const interval = mapTfToBinanceInterval(tf)
+      if (!bnSymbol || !interval) {
+        return []
+      }
+      return mapCexBars(
+        await fetchBinanceCandles({
+          symbol: bnSymbol,
+          interval,
+          fromSec,
+          toSec,
+        }),
+      )
+    }
+
+    if (isAsterChartTicker(symbol)) {
+      const cexSymbol = asterSymbolFromChartTicker(symbol)
+      const interval = mapTfToAsterInterval(tf)
+      if (!cexSymbol || !interval) {
+        return []
+      }
+      return mapCexBars(
+        await fetchAsterCandles({
+          symbol: cexSymbol,
+          interval,
+          fromSec,
+          toSec,
+        }),
+      )
+    }
+
+    if (isBybitChartTicker(symbol)) {
+      const cexSymbol = bybitSymbolFromChartTicker(symbol)
+      const interval = mapTfToBybitInterval(tf)
+      if (!cexSymbol || !interval) {
+        return []
+      }
+      return mapCexBars(
+        await fetchBybitCandles({
+          symbol: cexSymbol,
+          interval,
+          fromSec,
+          toSec,
+        }),
+      )
+    }
+
+    if (isGateChartTicker(symbol)) {
+      const cexSymbol = gateSymbolFromChartTicker(symbol)
+      const interval = mapTfToGateInterval(tf)
+      if (!cexSymbol || !interval) {
+        return []
+      }
+      return mapCexBars(
+        await fetchGateCandles({
+          symbol: cexSymbol,
+          interval,
+          fromSec,
+          toSec,
+        }),
+      )
+    }
+
     if (isFxproChartTicker(symbol)) {
-      const candles = await fetchCtraderCandles({
-        symbol,
-        tf,
-        fromSec,
-        toSec,
-      })
-      const toMs = toSec * 1000
-      return candles
-        .map((bar) => ({
-          time: bar.time * 1000,
-          open: bar.open,
-          high: bar.high,
-          low: bar.low,
-          close: bar.close,
-          volume: bar.volume,
-        }))
-        .filter((bar) => Number.isFinite(bar.time) && bar.time <= toMs)
-        .sort((a, b) => a.time - b.time)
+      return mapCexBars(
+        await fetchCtraderCandles({
+          symbol,
+          tf,
+          fromSec,
+          toSec,
+        }),
+      )
     }
 
     const params = { symbol, exchange, tf, from: fromSec, to: toSec }

@@ -2,12 +2,30 @@ import type { Bar } from '@/assets/charting_library'
 import { fetchAlorCandles } from '@/api/alor-candles'
 import { getAlorRefreshToken } from '@/api/alor-client'
 import {
+  asterSymbolFromChartTicker,
+  fetchAsterCandles,
+  isAsterChartTicker,
+  mapTfToAsterInterval,
+} from '@/api/aster-futures'
+import {
   binanceSymbolFromChartTicker,
   fetchBinanceCandles,
   isBinanceChartTicker,
   mapTfToBinanceInterval,
 } from '@/api/binance-futures'
+import {
+  bybitSymbolFromChartTicker,
+  fetchBybitCandles,
+  isBybitChartTicker,
+  mapTfToBybitInterval,
+} from '@/api/bybit-futures'
 import { fetchCtraderCandles, isFxproChartTicker } from '@/api/ctrader-fxpro'
+import {
+  fetchGateCandles,
+  gateSymbolFromChartTicker,
+  isGateChartTicker,
+  mapTfToGateInterval,
+} from '@/api/gate-futures'
 import {
   fetchHyperliquidCandles,
   hyperliquidCoinFromChartTicker,
@@ -26,13 +44,36 @@ import {
   parseCompositeTicker,
 } from '@/chart/alor-spread'
 
-/** Нога истории не через Alor (HL / Binance / FXPRO). */
+/** Нога истории не через Alor (HL / CEX / FXPRO). */
 function isNonAlorLeg(code: string): boolean {
   return (
     isHyperliquidChartTicker(code) ||
     isBinanceChartTicker(code) ||
+    isAsterChartTicker(code) ||
+    isBybitChartTicker(code) ||
+    isGateChartTicker(code) ||
     isFxproChartTicker(code)
   )
+}
+
+function mapCandlesToBars(
+  candles: Array<{
+    time: number
+    open: number
+    high: number
+    low: number
+    close: number
+    volume: number
+  }>,
+): Bar[] {
+  return candles.map((bar) => ({
+    time: bar.time * 1000,
+    open: bar.open,
+    high: bar.high,
+    low: bar.low,
+    close: bar.close,
+    volume: bar.volume,
+  }))
 }
 
 /** ТФ Alor для BB в списке арбитражей. */
@@ -163,61 +204,103 @@ async function fetchLegHistories(
             result.set(code, [])
             continue
           }
-          const candles = await fetchBinanceCandles({
-            symbol,
-            interval,
-            fromSec: from,
-            toSec: to,
-          })
           result.set(
             code,
-            candles.map((bar) => ({
-              time: bar.time * 1000,
-              open: bar.open,
-              high: bar.high,
-              low: bar.low,
-              close: bar.close,
-              volume: bar.volume,
-            })),
+            mapCandlesToBars(
+              await fetchBinanceCandles({
+                symbol,
+                interval,
+                fromSec: from,
+                toSec: to,
+              }),
+            ),
+          )
+          continue
+        }
+        if (isAsterChartTicker(code)) {
+          const symbol = asterSymbolFromChartTicker(code)
+          const interval = mapTfToAsterInterval(ARB_BB_TF)
+          if (!symbol || !interval) {
+            result.set(code, [])
+            continue
+          }
+          result.set(
+            code,
+            mapCandlesToBars(
+              await fetchAsterCandles({
+                symbol,
+                interval,
+                fromSec: from,
+                toSec: to,
+              }),
+            ),
+          )
+          continue
+        }
+        if (isBybitChartTicker(code)) {
+          const symbol = bybitSymbolFromChartTicker(code)
+          const interval = mapTfToBybitInterval(ARB_BB_TF)
+          if (!symbol || !interval) {
+            result.set(code, [])
+            continue
+          }
+          result.set(
+            code,
+            mapCandlesToBars(
+              await fetchBybitCandles({
+                symbol,
+                interval,
+                fromSec: from,
+                toSec: to,
+              }),
+            ),
+          )
+          continue
+        }
+        if (isGateChartTicker(code)) {
+          const symbol = gateSymbolFromChartTicker(code)
+          const interval = mapTfToGateInterval(ARB_BB_TF)
+          if (!symbol || !interval) {
+            result.set(code, [])
+            continue
+          }
+          result.set(
+            code,
+            mapCandlesToBars(
+              await fetchGateCandles({
+                symbol,
+                interval,
+                fromSec: from,
+                toSec: to,
+              }),
+            ),
           )
           continue
         }
         if (isFxproChartTicker(code)) {
-          const candles = await fetchCtraderCandles({
-            symbol: code,
-            tf: ARB_BB_TF,
-            fromSec: from,
-            toSec: to,
-          })
           result.set(
             code,
-            candles.map((bar) => ({
-              time: bar.time * 1000,
-              open: bar.open,
-              high: bar.high,
-              low: bar.low,
-              close: bar.close,
-              volume: bar.volume,
-            })),
+            mapCandlesToBars(
+              await fetchCtraderCandles({
+                symbol: code,
+                tf: ARB_BB_TF,
+                fromSec: from,
+                toSec: to,
+              }),
+            ),
           )
           continue
         }
-        const candles = await fetchAlorCandles({
-          symbol: code,
-          tf: ARB_BB_TF,
-          from,
-          to,
-        })
         result.set(
           code,
-          candles.map((bar) => ({
-            time: bar.time * 1000,
-            open: bar.open,
-            high: bar.high,
-            low: bar.low,
-            close: bar.close,
-            volume: bar.volume,
-          })),
+          mapCandlesToBars(
+            await fetchAlorCandles({
+              symbol: code,
+              tf: ARB_BB_TF,
+              from,
+              to,
+            }),
+          ),
         )
       } catch (error) {
         console.warn('BB15m getHistory:', code, error)
