@@ -229,6 +229,16 @@ export interface ForexBrokerSymbolMask {
   xpt?: string
   /** Палладий */
   xpd?: string
+  /**
+   * Brent spot/CFD после канона коннектора:
+   * FXPRO `BRENT`, Vantage `UKOUSD`, MT5 (Alfa/BCS/Gerchik) `LCO`.
+   */
+  brent?: string
+  /**
+   * NatGas spot/CFD после канона:
+   * FXPRO `NAT.GAS`, Vantage `NG-C`, MT5 (Alfa/BCS/Gerchik) `NGAS`.
+   */
+  natgas?: string
   /** USD/CNH|CNY для тройника SI/CNY/fx */
   usdCnh?: string
   /** EUR/CNH|CNY для тройника EU/CNY/fx */
@@ -255,6 +265,8 @@ export const FOREX_BROKER_SYMBOL_MASKS: Record<
     xag: 'XAGUSD',
     xpt: 'XPTUSD',
     xpd: 'XPDUSD',
+    brent: 'BRENT',
+    natgas: 'NAT.GAS',
     usdCnh: 'USDCNH',
     eurCnh: 'EURCNH',
   },
@@ -263,6 +275,8 @@ export const FOREX_BROKER_SYMBOL_MASKS: Record<
     xag: 'XAGUSD',
     xpt: 'XPTUSD',
     xpd: 'XPDUSD',
+    brent: 'LCO',
+    natgas: 'NGAS',
     usdCnh: 'USDCNY',
     eurCnh: 'EURCNY',
     usdRub: 'USDRUB',
@@ -274,6 +288,8 @@ export const FOREX_BROKER_SYMBOL_MASKS: Record<
     xag: 'XAGUSD',
     xpt: 'XPTUSD',
     xpd: 'XPDUSD',
+    brent: 'LCO',
+    natgas: 'NGAS',
     usdCnh: 'USDCNY',
     eurCnh: 'EURCNY',
     usdRub: 'USDRUB',
@@ -285,15 +301,19 @@ export const FOREX_BROKER_SYMBOL_MASKS: Record<
     xag: 'XAGUSD',
     xpt: 'XPTUSD',
     xpd: 'XPDUSD',
+    brent: 'UKOUSD',
+    natgas: 'NG-C',
     usdCnh: 'USDCNH',
     eurCnh: 'EURCNH',
   },
-  /** Gerchik MT5 Web (terminal.gerchik.co) — металлы/CNH как FXPRO. */
+  /** Gerchik MT5 Web — металлы/CNH как FXPRO; нефть/газ как MT5 `LCO`/`NGAS`. */
   GERCHIK: {
     xau: 'XAUUSD',
     xag: 'XAGUSD',
     xpt: 'XPTUSD',
     xpd: 'XPDUSD',
+    brent: 'LCO',
+    natgas: 'NGAS',
     usdCnh: 'USDCNH',
     eurCnh: 'EURCNH',
   },
@@ -361,6 +381,10 @@ const FXPRO_XP_LOTS_BY_MOEX_ROOT: Readonly<
   PLT: { lotRatios: [1, 0.01], defaultBaseLots: 1 },
   /** 1 PLD ↔ 0.01 XPDUSD */
   PLD: { lotRatios: [1, 0.01], defaultBaseLots: 1 },
+  /** 1 BR ↔ 0.01 BRENT / UKOUSD / LCO (FxproCalculator) */
+  BR: { lotRatios: [1, 0.01], defaultBaseLots: 1 },
+  /** 1 NG ↔ 0.01 NAT.GAS / NG-C / NGAS (FxproCalculator) */
+  NG: { lotRatios: [1, 0.01], defaultBaseLots: 1 },
 }
 
 /** Лотности FXPRO для MOEX-корня (fallback 1 : 0.01). */
@@ -443,6 +467,20 @@ function buildForexBrokerPairs(broker: ArbForexBrokerPrefix, label: string): Arb
     out.push(
       forexBrokerMoexPair(broker, 'PLD-12.26', mask.xpd, `PLD · FORTS / ${label}`),
       forexBrokerMoexPair(broker, 'PLD-3.27', mask.xpd, `PLD · FORTS / ${label}`),
+    )
+  }
+  // BR: текущий + следующий FORTS (ISS LASTTRADEDATE: BR-1.27 / BR-2.27)
+  if (mask.brent) {
+    out.push(
+      forexBrokerMoexPair(broker, 'BR-1.27', mask.brent, `BR · FORTS / ${label}`),
+      forexBrokerMoexPair(broker, 'BR-2.27', mask.brent, `BR · FORTS / ${label}`),
+    )
+  }
+  // NG: текущий + следующий FORTS (ISS: NG-12.26 / NG-1.27)
+  if (mask.natgas) {
+    out.push(
+      forexBrokerMoexPair(broker, 'NG-12.26', mask.natgas, `NG · FORTS / ${label}`),
+      forexBrokerMoexPair(broker, 'NG-1.27', mask.natgas, `NG · FORTS / ${label}`),
     )
   }
 
@@ -727,6 +765,259 @@ function gateMoexPair(moex: string, cexSymbol: string, description: string): Arb
 }
 
 /**
+ * MOEX crypto-вечники (*USDF) ↔ CEX: размер 1 контракта MOEX
+ * (BTC 0.001 / ETH 0.01 / SOL 1 / XRP·TRX 100) в qty биржи (монеты).
+ * BN / Aster / Bybit / HL — qty в монете; Gate — контракты × quanto.
+ */
+const CRYPTO_MOEX_PERPS = ['BTCUSDF', 'ETHUSDF', 'SOLUSDF', 'XRPUSDF', 'TRXUSDF'] as const
+
+/** Лотности *USDF ↔ CEX с qty в монете (BN / Aster / Bybit / HL). */
+const CRYPTO_CEX_COIN_LOTS: Readonly<
+  Record<(typeof CRYPTO_MOEX_PERPS)[number], { lotRatios: number[]; defaultBaseLots: number }>
+> = {
+  BTCUSDF: { lotRatios: [1, 0.001], defaultBaseLots: 1 },
+  ETHUSDF: { lotRatios: [1, 0.01], defaultBaseLots: 1 },
+  SOLUSDF: { lotRatios: [1, 1], defaultBaseLots: 1 },
+  XRPUSDF: { lotRatios: [1, 100], defaultBaseLots: 1 },
+  TRXUSDF: { lotRatios: [1, 100], defaultBaseLots: 1 },
+}
+
+/**
+ * Gate USDT-M quanto: BTC 0.0001 → 10 контрактов на 1 BTCUSDF;
+ * ETH 0.01 → 1; SOL 1 → 1; XRP 10 → 10; TRX 100 → 1.
+ */
+const CRYPTO_GATE_LOTS: Readonly<
+  Record<(typeof CRYPTO_MOEX_PERPS)[number], { lotRatios: number[]; defaultBaseLots: number }>
+> = {
+  BTCUSDF: { lotRatios: [1, 10], defaultBaseLots: 1 },
+  ETHUSDF: { lotRatios: [1, 1], defaultBaseLots: 1 },
+  SOLUSDF: { lotRatios: [1, 1], defaultBaseLots: 1 },
+  XRPUSDF: { lotRatios: [1, 10], defaultBaseLots: 1 },
+  TRXUSDF: { lotRatios: [1, 1], defaultBaseLots: 1 },
+}
+
+/** Символы CEX для crypto-вечников MOEX. */
+const CRYPTO_CEX_SYMBOLS: Readonly<
+  Record<
+    (typeof CRYPTO_MOEX_PERPS)[number],
+    { hl: string; bn: string; gate: string }
+  >
+> = {
+  BTCUSDF: { hl: 'BTC', bn: 'BTCUSDT', gate: 'BTC_USDT' },
+  ETHUSDF: { hl: 'ETH', bn: 'ETHUSDT', gate: 'ETH_USDT' },
+  SOLUSDF: { hl: 'SOL', bn: 'SOLUSDT', gate: 'SOL_USDT' },
+  XRPUSDF: { hl: 'XRP', bn: 'XRPUSDT', gate: 'XRP_USDT' },
+  TRXUSDF: { hl: 'TRX', bn: 'TRXUSDT', gate: 'TRX_USDT' },
+}
+
+/** Пары MOEX *USDF ↔ CEX по всем крипто-биржам арбитражей. */
+function buildCryptoMoexCexPairs(): {
+  hl: ArbPair[]
+  bn: ArbPair[]
+  aster: ArbPair[]
+  bybit: ArbPair[]
+  gate: ArbPair[]
+} {
+  const hl: ArbPair[] = []
+  const bn: ArbPair[] = []
+  const aster: ArbPair[] = []
+  const bybit: ArbPair[] = []
+  const gate: ArbPair[] = []
+  for (const moex of CRYPTO_MOEX_PERPS) {
+    const sym = CRYPTO_CEX_SYMBOLS[moex]
+    const coinLots = CRYPTO_CEX_COIN_LOTS[moex]
+    const gateLots = CRYPTO_GATE_LOTS[moex]
+    hl.push(
+      ratioPair(
+        `${moex}/HYPERLIQUID:${sym.hl}`,
+        coinLots.lotRatios,
+        coinLots.defaultBaseLots,
+        `${moex} · HL`,
+      ),
+    )
+    bn.push(
+      ratioPair(
+        `${moex}/BINANCE:${sym.bn}`,
+        coinLots.lotRatios,
+        coinLots.defaultBaseLots,
+        `${moex} · BN`,
+      ),
+    )
+    aster.push(
+      ratioPair(
+        `${moex}/ASTER:${sym.bn}`,
+        coinLots.lotRatios,
+        coinLots.defaultBaseLots,
+        `${moex} · Aster`,
+      ),
+    )
+    bybit.push(
+      ratioPair(
+        `${moex}/BYBIT:${sym.bn}`,
+        coinLots.lotRatios,
+        coinLots.defaultBaseLots,
+        `${moex} · Bybit`,
+      ),
+    )
+    gate.push(
+      ratioPair(
+        `${moex}/GATEIO:${sym.gate}`,
+        gateLots.lotRatios,
+        gateLots.defaultBaseLots,
+        `${moex} · Gate`,
+      ),
+    )
+  }
+  return { hl, bn, aster, bybit, gate }
+}
+
+const CRYPTO_MOEX_CEX_PAIRS = buildCryptoMoexCexPairs()
+
+/**
+ * MOEX вечники на US-акции (*F, LASTTRADEDATE 2100) ↔ CEX.
+ * 1 контракт MOEX ≈ 1 акция (STEPPRICE); BN/Bybit/Aster/HL — qty в акциях;
+ * Gate — контракты × quanto (обычно 0.01 → 100 контрактов на 1 акцию).
+ * Без ноги: CMGF, UF (нет ликвидного CEX).
+ */
+interface UsStockMoexCexRow {
+  /** Тикер MOEX (`TSLAF`) */
+  moex: string
+  /** Underlying (`TSLA`) */
+  base: string
+  /** Есть `xyz:{base}` на HL */
+  hl?: boolean
+  /** Есть `{base}USDT` на Binance USDT-M */
+  bn?: boolean
+  /** Есть на Aster */
+  aster?: boolean
+  /** Есть на Bybit linear */
+  bybit?: boolean
+  /** Gate quanto (акций на 1 контракт); нет = без Gate */
+  gateQuanto?: number
+}
+
+const US_STOCK_MOEX_CEX: readonly UsStockMoexCexRow[] = [
+  { moex: 'AAOIF', base: 'AAOI', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'ABNBF', base: 'ABNB', gateQuanto: 0.01 },
+  { moex: 'ADBEF', base: 'ADBE', bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'ALABF', base: 'ALAB', bn: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'AMDF', base: 'AMD', hl: true, bn: true, aster: true, gateQuanto: 0.01 },
+  { moex: 'AMZNF', base: 'AMZN', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'ANTF', base: 'ANT', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'APPF', base: 'APP', hl: true, bn: true, gateQuanto: 0.01 },
+  { moex: 'ARMF', base: 'ARM', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'BEF', base: 'BE', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'BIIBF', base: 'BIIB', bybit: true, gateQuanto: 0.01 },
+  { moex: 'BSXF', base: 'BSX', gateQuanto: 0.1 },
+  { moex: 'CIENF', base: 'CIEN', bn: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'COHRF', base: 'COHR', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'COINF', base: 'COIN', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'CRCLF', base: 'CRCL', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.1 },
+  { moex: 'CRDOF', base: 'CRDO', bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'CRWDF', base: 'CRWD', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'CRWVF', base: 'CRWV', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'CVNAF', base: 'CVNA', bn: true, bybit: true, gateQuanto: 0.1 },
+  { moex: 'DASHF', base: 'DASH', bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'DDOGF', base: 'DDOG', bn: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'DUOLF', base: 'DUOL', bybit: true, gateQuanto: 0.01 },
+  { moex: 'GTLBF', base: 'GTLB', bn: true, bybit: true, gateQuanto: 0.1 },
+  { moex: 'HOODF', base: 'HOOD', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'INTCF', base: 'INTC', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.1 },
+  { moex: 'IRENF', base: 'IREN', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.1 },
+  { moex: 'LITEF', base: 'LITE', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'LULUF', base: 'LULU', bybit: true, gateQuanto: 0.1 },
+  { moex: 'MRNAF', base: 'MRNA', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'MSTRF', base: 'MSTR', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'NBISF', base: 'NBIS', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'NFLXF', base: 'NFLX', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'NOWF', base: 'NOW', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'ONF', base: 'ON', bn: true, aster: true, bybit: true, gateQuanto: 10 },
+  { moex: 'PANWF', base: 'PANW', hl: true, bn: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'RDDTF', base: 'RDDT', hl: true, bn: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'SHOPF', base: 'SHOP', bn: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'SMCIF', base: 'SMCI', hl: true, bn: true, bybit: true, gateQuanto: 0.1 },
+  { moex: 'SNDKF', base: 'SNDK', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'SNOWF', base: 'SNOW', hl: true, bn: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'SPOTF', base: 'SPOT', bybit: true, gateQuanto: 0.01 },
+  { moex: 'TEAMF', base: 'TEAM', bn: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'TSLAF', base: 'TSLA', hl: true, bn: true, aster: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'TTWOF', base: 'TTWO', hl: true, bn: true, bybit: true, gateQuanto: 0.01 },
+  { moex: 'UBERF', base: 'UBER', bn: true, aster: true, bybit: true, gateQuanto: 0.1 },
+]
+
+/** Пары MOEX US-stock *F ↔ CEX. */
+function buildUsStockMoexCexPairs(): {
+  hl: ArbPair[]
+  bn: ArbPair[]
+  aster: ArbPair[]
+  bybit: ArbPair[]
+  gate: ArbPair[]
+} {
+  const hl: ArbPair[] = []
+  const bn: ArbPair[] = []
+  const aster: ArbPair[] = []
+  const bybit: ArbPair[] = []
+  const gate: ArbPair[] = []
+  const shareLots = { lotRatios: [1, 1] as number[], defaultBaseLots: 1 }
+  for (const row of US_STOCK_MOEX_CEX) {
+    if (row.hl) {
+      hl.push(
+        ratioPair(
+          `${row.moex}/HYPERLIQUID:xyz:${row.base}`,
+          shareLots.lotRatios,
+          shareLots.defaultBaseLots,
+          `${row.moex} · HL`,
+        ),
+      )
+    }
+    if (row.bn) {
+      bn.push(
+        ratioPair(
+          `${row.moex}/BINANCE:${row.base}USDT`,
+          shareLots.lotRatios,
+          shareLots.defaultBaseLots,
+          `${row.moex} · BN`,
+        ),
+      )
+    }
+    if (row.aster) {
+      aster.push(
+        ratioPair(
+          `${row.moex}/ASTER:${row.base}USDT`,
+          shareLots.lotRatios,
+          shareLots.defaultBaseLots,
+          `${row.moex} · Aster`,
+        ),
+      )
+    }
+    if (row.bybit) {
+      bybit.push(
+        ratioPair(
+          `${row.moex}/BYBIT:${row.base}USDT`,
+          shareLots.lotRatios,
+          shareLots.defaultBaseLots,
+          `${row.moex} · Bybit`,
+        ),
+      )
+    }
+    if (row.gateQuanto != null && row.gateQuanto > 0) {
+      const gateContracts = 1 / row.gateQuanto
+      gate.push(
+        ratioPair(
+          `${row.moex}/GATEIO:${row.base}_USDT`,
+          [1, gateContracts],
+          1,
+          `${row.moex} · Gate`,
+        ),
+      )
+    }
+  }
+  return { hl, bn, aster, bybit, gate }
+}
+
+const US_STOCK_MOEX_CEX_PAIRS = buildUsStockMoexCexPairs()
+
+/**
  * Пара акция TQBR / фьючерс (1:1).
  * По умолчанию фьюч = `{stock}-12.26`; исключения: SBER→SBRF, GAZP→GAZR, MTSS→MTSI, SNGS→SNGR, NVTK→NOTKM, PLZL→PLZLM, TRNFP→TRNF, CHMF→CHMFM.
  */
@@ -740,6 +1031,10 @@ function stockFuturePair(stock: string, futureRoot = stock): ArbPair {
 export const ARB_FOREX_PAIRS: ArbPair[] = [
   calendarPair('GOLD-12.26/GOLD-3.27'),
   calendarPair('SILV-12.26/SILV-3.27'),
+  // BR: текущий + следующий (BR-1.27 last 2027-01-04, BR-2.27 last 2027-02-01)
+  calendarPair('BR-1.27/BR-2.27'),
+  // NG: текущий + следующий (NG-12.26 last 2026-12-29, NG-1.27 last 2027-01-27)
+  calendarPair('NG-12.26/NG-1.27'),
   calendarPair('ED-12.26/ED-3.27'),
   calendarPair('EU-12.26/EU-3.27'),
   calendarPair('CNY-12.26/CNYRUBF'),
@@ -749,10 +1044,17 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   calendarPair('EU-12.26/EURRUBF'),
   calendarPair('EU-3.27/EURRUBF'),
   calendarPair('MIX-12.26/IMOEXF'),
+  // Crypto-вечники vs текущий + следующий датированный (ISS: *-12.26 / *-1.27)
   calendarPair('BTCUSDF/BTC-12.26'),
-  calendarPair('BTCUSDF/BTC-3.27'),
+  calendarPair('BTCUSDF/BTC-1.27'),
   calendarPair('ETHUSDF/ETH-12.26'),
-  calendarPair('ETHUSDF/ETH-3.27'),
+  calendarPair('ETHUSDF/ETH-1.27'),
+  calendarPair('SOLUSDF/SOL-12.26'),
+  calendarPair('SOLUSDF/SOL-1.27'),
+  calendarPair('XRPUSDF/XRP-12.26'),
+  calendarPair('XRPUSDF/XRP-1.27'),
+  calendarPair('TRXUSDF/TRX-12.26'),
+  calendarPair('TRXUSDF/TRX-1.27'),
   siCnyFxPair('SI-12.26/CNY-12.26'),
   siCnyFxPair('SI-3.27/CNY-3.27'),
   siCnyFxPair('SI-12.26/CNY-3.27'),
@@ -862,6 +1164,8 @@ export const ARB_HL_PAIRS: ArbPair[] = [
   // NG-10.26 / NG-11.26 эксп. → 12.26 + 1.27
   hlMoexPair('NG-12.26', 'xyz:NATGAS', 'NG · FORTS / HL'),
   hlMoexPair('NG-1.27', 'xyz:NATGAS', 'NG · FORTS / HL'),
+  ...CRYPTO_MOEX_CEX_PAIRS.hl,
+  ...US_STOCK_MOEX_CEX_PAIRS.hl,
 ]
 
 /**
@@ -882,6 +1186,8 @@ export const ARB_BN_PAIRS: ArbPair[] = [
   bnMoexPair('BR-2.27', 'BZUSDT', 'BR · FORTS / BN'),
   bnMoexPair('NG-12.26', 'NATGASUSDT', 'NG · FORTS / BN'),
   bnMoexPair('NG-1.27', 'NATGASUSDT', 'NG · FORTS / BN'),
+  ...CRYPTO_MOEX_CEX_PAIRS.bn,
+  ...US_STOCK_MOEX_CEX_PAIRS.bn,
 ]
 
 /**
@@ -902,6 +1208,8 @@ export const ARB_ASTER_PAIRS: ArbPair[] = [
   asterMoexPair('BR-2.27', 'BZUSDT', 'BR · FORTS / Aster'),
   asterMoexPair('NG-12.26', 'NATGASUSDT', 'NG · FORTS / Aster'),
   asterMoexPair('NG-1.27', 'NATGASUSDT', 'NG · FORTS / Aster'),
+  ...CRYPTO_MOEX_CEX_PAIRS.aster,
+  ...US_STOCK_MOEX_CEX_PAIRS.aster,
 ]
 
 /**
@@ -922,6 +1230,8 @@ export const ARB_BYBIT_PAIRS: ArbPair[] = [
   bybitMoexPair('BR-2.27', 'BZUSDT', 'BR · FORTS / Bybit'),
   bybitMoexPair('NG-12.26', 'NATGASUSDT', 'NG · FORTS / Bybit'),
   bybitMoexPair('NG-1.27', 'NATGASUSDT', 'NG · FORTS / Bybit'),
+  ...CRYPTO_MOEX_CEX_PAIRS.bybit,
+  ...US_STOCK_MOEX_CEX_PAIRS.bybit,
 ]
 
 /**
@@ -942,6 +1252,8 @@ export const ARB_GATE_PAIRS: ArbPair[] = [
   gateMoexPair('BR-2.27', 'BZ_USDT', 'BR · FORTS / Gate'),
   gateMoexPair('NG-12.26', 'NATGAS_USDT', 'NG · FORTS / Gate'),
   gateMoexPair('NG-1.27', 'NATGAS_USDT', 'NG · FORTS / Gate'),
+  ...CRYPTO_MOEX_CEX_PAIRS.gate,
+  ...US_STOCK_MOEX_CEX_PAIRS.gate,
 ]
 
 /**
