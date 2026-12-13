@@ -46,15 +46,15 @@ function DialogContent({
       <DialogPrimitive.Content
         data-slot="dialog-content"
         className={cn(
-          // Mobile: full-screen + safe-area (челка / Home Indicator в PWA). Desktop: centered dialog.
-          'bg-[var(--menu-background)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed inset-0 z-50 flex flex-col w-screen h-[100dvh] max-w-none translate-x-0 translate-y-0 overflow-hidden duration-200 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] sm:inset-auto sm:top-[50%] sm:left-[50%] sm:grid sm:h-auto sm:w-full sm:max-w-[calc(100%-2rem)] sm:max-h-[calc(100dvh-2rem)] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded sm:shadow-lg sm:overflow-hidden sm:pt-0 sm:pb-0 sm:pl-0 sm:pr-0',
+          // Mobile: full-screen + safe-area. Desktop: centered, max-height + scroll body.
+          'bg-[var(--menu-background)] data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 fixed inset-0 z-50 flex flex-col w-screen h-[100dvh] max-w-none translate-x-0 translate-y-0 overflow-hidden duration-200 pt-[env(safe-area-inset-top,0px)] pb-[env(safe-area-inset-bottom,0px)] pl-[env(safe-area-inset-left,0px)] pr-[env(safe-area-inset-right,0px)] sm:inset-auto sm:top-[50%] sm:left-[50%] sm:h-auto sm:max-h-[calc(100dvh-2rem)] sm:w-full sm:max-w-[calc(100%-2rem)] sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded sm:shadow-lg sm:pt-0 sm:pb-0 sm:pl-0 sm:pr-0',
           className,
         )}
         {...props}
       >
         <div
           data-slot="dialog-body"
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain sm:contents"
+          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
         >
           {children}
         </div>
@@ -77,8 +77,8 @@ function DialogHeader({ className, ...props }: React.ComponentProps<'div'>) {
     <div
       data-slot="dialog-header"
       className={cn(
-        // Sticky header so close button stays visible while body scrolls (mobile-first).
-        'sticky top-0 z-10 flex flex-col gap-2 p-5 pr-12 text-center text-[20px] leading-7 font-semibold bg-[var(--menu-background)] sm:static sm:text-left',
+        // Sticky header — виден при скролле длинного контента (настройки и т.п.).
+        'sticky top-0 z-10 flex flex-col gap-2 p-5 pr-12 text-center text-[20px] leading-7 font-semibold bg-[var(--menu-background)] sm:text-left',
         className,
       )}
       {...props}

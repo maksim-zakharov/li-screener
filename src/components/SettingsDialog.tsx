@@ -377,11 +377,11 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
+        <DialogHeader className="shrink-0">
           <DialogTitle>Настройки</DialogTitle>
           <DialogDescription>Токен Alor для загрузки свечей на графике.</DialogDescription>
         </DialogHeader>
-        <DialogBody className="flex flex-col gap-3">
+        <DialogBody className="flex min-h-0 flex-col gap-3">
           {!hasToken ? (
             <div className="rounded-md border border-[rgba(166,189,213,0.2)] bg-[rgba(255,255,255,0.02)] px-3 py-3">
               <div className="mb-2 text-xs font-medium text-foreground">Как получить токен</div>
