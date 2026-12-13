@@ -1,5 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { getAlorRefreshToken, setAlorRefreshToken } from '@/api/alor-client'
+import {
+  getCtraderAuthStatus,
+  isCtraderAuthAvailable,
+  startCtraderOauthLogin,
+  type CtraderAuthStatus,
+} from '@/api/ctrader-auth'
 import { getOiServiceToken, setOiServiceToken } from '@/api/oi-service'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
 import { Button } from '@/components/ui/button'
@@ -23,18 +29,37 @@ interface SettingsDialogProps {
 }
 
 /**
- * Настройки приложения: Alor refresh token.
+ * Настройки приложения: Alor refresh token + cTrader OAuth (Tauri).
  */
 export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const [tokenDraft, setTokenDraft] = useState(() => getAlorRefreshToken() ?? '')
   const [oiTokenDraft, setOiTokenDraft] = useState(() => getOiServiceToken() ?? '')
+  const showCtrader = isCtraderAuthAvailable()
+  const [ctraderStatus, setCtraderStatus] = useState<CtraderAuthStatus | null>(null)
+  const [ctraderBusy, setCtraderBusy] = useState(false)
+  const [ctraderMessage, setCtraderMessage] = useState<string | null>(null)
+
+  const refreshCtraderStatus = useCallback(async () => {
+    if (!showCtrader) {
+      return
+    }
+    try {
+      const status = await getCtraderAuthStatus()
+      setCtraderStatus(status)
+      setCtraderMessage(null)
+    } catch (error) {
+      setCtraderStatus(null)
+      setCtraderMessage(error instanceof Error ? error.message : String(error))
+    }
+  }, [showCtrader])
 
   useEffect(() => {
     if (open) {
       setTokenDraft(getAlorRefreshToken() ?? '')
       setOiTokenDraft(getOiServiceToken() ?? '')
+      void refreshCtraderStatus()
     }
-  }, [open])
+  }, [open, refreshCtraderStatus])
 
   const hasToken = tokenDraft.trim().length > 0
 
@@ -50,6 +75,38 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
     setOiTokenDraft('')
     setOiServiceToken(null)
   }
+
+  const handleCtraderLogin = async () => {
+    setCtraderBusy(true)
+    setCtraderMessage('Открой браузер и выдай доступ приложению…')
+    try {
+      await startCtraderOauthLogin()
+      const status = await getCtraderAuthStatus()
+      setCtraderStatus(status)
+      setCtraderMessage(
+        status.ready
+          ? `Готово, account ${status.accountId ?? '—'}`
+          : status.error ?? 'Сессия сохранена, подключение ещё не готово',
+      )
+    } catch (error) {
+      setCtraderMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setCtraderBusy(false)
+    }
+  }
+
+  const ctraderLabel = (() => {
+    if (!ctraderStatus) {
+      return 'статус неизвестен'
+    }
+    if (ctraderStatus.ready) {
+      return `подключено · account ${ctraderStatus.accountId ?? '—'}`
+    }
+    if (ctraderStatus.error) {
+      return ctraderStatus.error
+    }
+    return 'нет активной сессии'
+  })()
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -114,6 +171,32 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
               </a>
             </p>
           </div>
+          {showCtrader ? (
+            <div className="flex flex-col gap-2 rounded-md border border-[rgba(166,189,213,0.2)] bg-[rgba(255,255,255,0.02)] px-3 py-3">
+              <div className="text-sm font-medium text-foreground">cTrader / FXPRO</div>
+              <p className="text-xs text-muted-foreground">{ctraderLabel}</p>
+              {ctraderMessage ? (
+                <p className="text-xs text-muted-foreground">{ctraderMessage}</p>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={ctraderBusy}
+                  onClick={() => void refreshCtraderStatus()}
+                >
+                  Обновить статус
+                </Button>
+                <Button type="button" disabled={ctraderBusy} onClick={() => void handleCtraderLogin()}>
+                  {ctraderBusy ? 'Жду браузер…' : 'Войти через cTrader'}
+                </Button>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Откроется системный браузер. В Open API portal должен быть redirect{' '}
+                <code className="text-[11px]">http://127.0.0.1:18765/callback</code>.
+              </p>
+            </div>
+          ) : null}
         </DialogBody>
         <DialogFooter className="px-5 pb-5">
           <Button type="button" variant="secondary" onClick={handleClear}>

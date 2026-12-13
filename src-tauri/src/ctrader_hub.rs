@@ -747,6 +747,10 @@ impl HubState {
 }
 
 async fn health(State(hub): State<HubState>) -> impl IntoResponse {
+    // После свежего OAuth пробуем поднять сессию, чтобы UI сразу видел ready.
+    if !hub.auth_status().await.ready {
+        let _ = hub.ensure_ready().await;
+    }
     Json(hub.auth_status().await)
 }
 
