@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-get-vantage-api-base"
+description = "Разрешает получить base URL локального Vantage hub"
+commands.allow = ["get_vantage_api_base"]
+
+[[permission]]
+identifier = "allow-vantage-portal-browser-login"
+description = "Разрешает браузерный логин Client Portal (WebView → xtoken)"
+commands.allow = ["vantage_portal_browser_login"]

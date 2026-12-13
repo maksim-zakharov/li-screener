@@ -20,6 +20,8 @@
     "allow-get-cassandra-api-base",
     "allow-get-cassandra-auth-base",
     "allow-get-metatrader-api-base",
+    "allow-get-vantage-api-base",
+    "allow-vantage-portal-browser-login",
     "allow-ctrader-auth-status",
     "allow-ctrader-oauth-login",
     "allow-ctrader-oauth-logout"
