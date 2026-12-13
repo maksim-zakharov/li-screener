@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeftRight, Briefcase, Calculator, LineChart } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  DEFAULT_ARB_LIST,
+  ARB_ALWAYS_ON_FILTERS,
+  DEFAULT_ARB_FILTERS,
   DEFAULT_ARB_PAIR,
   getArbPairs,
-  getArbPairsByList,
-  resolveArbListId,
-  type ArbListId,
+  getArbPairsByFilters,
+  resolveArbFilterId,
+  type ArbFilterId,
   type ArbPair,
 } from '@/arbitrages/arb-pairs'
 import { loadArbPositions } from '@/arbitrages/arb-positions'
@@ -47,15 +48,17 @@ export function ArbitragesPage() {
   const includeFxpro = isTauriShell()
   const allPairs = useMemo(() => getArbPairs(includeFxpro), [includeFxpro])
   const [mobileTab, setMobileTab] = useState<ArbMobileTab>('chart')
-  const [listId, setListId] = useState<ArbListId>(DEFAULT_ARB_LIST)
+  const [filters, setFilters] = useState<Set<ArbFilterId>>(
+    () => new Set(DEFAULT_ARB_FILTERS),
+  )
   const [searchParams, setSearchParams] = useSearchParams()
   const selected = useMemo(
     () => resolvePairFromQuery(searchParams.get(TICKER_QUERY), includeFxpro),
     [searchParams, includeFxpro],
   )
   const visiblePairs = useMemo(
-    () => getArbPairsByList(listId, includeFxpro),
-    [listId, includeFxpro],
+    () => getArbPairsByFilters(filters, includeFxpro),
+    [filters, includeFxpro],
   )
   /**
    * Quotes только для открытого списка (+ выбранный спред и тикеры позиций).
@@ -96,9 +99,20 @@ export function ArbitragesPage() {
     )
   }, [searchParams, selected.ticker, setSearchParams])
 
-  /** Список подстраиваем под пару из URL (deep-link на акции). */
+  /** Deep-link: включаем плашку источника выбранной пары (Moex остаётся). */
   useEffect(() => {
-    setListId(resolveArbListId(selected))
+    const needed = resolveArbFilterId(selected)
+    setFilters((prev) => {
+      if (prev.has(needed)) {
+        return prev
+      }
+      const next = new Set(prev)
+      next.add(needed)
+      for (const locked of ARB_ALWAYS_ON_FILTERS) {
+        next.add(locked)
+      }
+      return next
+    })
   }, [selected.id])
 
   const onSelect = useCallback(
@@ -115,10 +129,13 @@ export function ArbitragesPage() {
     [setSearchParams],
   )
 
-  const onListChange = useCallback(
-    (nextListId: ArbListId) => {
-      setListId(nextListId)
-      const pairs = getArbPairsByList(nextListId, includeFxpro)
+  const onFiltersChange = useCallback(
+    (nextFilters: Set<ArbFilterId>) => {
+      for (const locked of ARB_ALWAYS_ON_FILTERS) {
+        nextFilters.add(locked)
+      }
+      setFilters(new Set(nextFilters))
+      const pairs = getArbPairsByFilters(nextFilters, includeFxpro)
       const stillVisible = pairs.some((pair) => pair.ticker === selected.ticker)
       if (!stillVisible && pairs[0]) {
         onSelect(pairs[0])
@@ -151,8 +168,9 @@ export function ArbitragesPage() {
               pairs={visiblePairs}
               selectedTicker={selected.ticker}
               onSelect={onSelectFromTable}
-              listId={listId}
-              onListChange={onListChange}
+              filters={filters}
+              onFiltersChange={onFiltersChange}
+              showFxproFilter={includeFxpro}
               quotes={quotes}
               showDetails={false}
               className="w-full flex-1"
@@ -234,8 +252,9 @@ export function ArbitragesPage() {
         pairs={visiblePairs}
         selectedTicker={selected.ticker}
         onSelect={onSelect}
-        listId={listId}
-        onListChange={onListChange}
+        filters={filters}
+        onFiltersChange={onFiltersChange}
+        showFxproFilter={includeFxpro}
         quotes={quotes}
       />
     </div>

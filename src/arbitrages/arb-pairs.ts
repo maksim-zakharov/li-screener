@@ -644,6 +644,7 @@ export const ARB_FXPRO_PAIRS: ArbPair[] = [
 
 /**
  * Forex-список: базовые FORTS + FXPRO (если передан includeFxpro).
+ * @deprecated для UI — {@link getArbPairsByFilters}
  */
 export function resolveForexPairs(includeFxpro: boolean): ArbPair[] {
   if (!includeFxpro) {
@@ -651,6 +652,18 @@ export function resolveForexPairs(includeFxpro: boolean): ArbPair[] {
   }
   return [...ARB_FOREX_PAIRS, ...ARB_FXPRO_PAIRS]
 }
+
+/**
+ * Фильтр-плашка над поиском: Moex всегда, остальные — мультивыбор.
+ * `moex` = базовые FORTS forex-спреды ({@link ARB_FOREX_PAIRS}).
+ */
+export type ArbFilterId = 'moex' | 'bn' | 'hl' | 'fxpro' | 'stocks'
+
+/** Плашки, которые нельзя выключить. */
+export const ARB_ALWAYS_ON_FILTERS: readonly ArbFilterId[] = ['moex']
+
+/** Фильтры по умолчанию (только Moex). */
+export const DEFAULT_ARB_FILTERS: readonly ArbFilterId[] = ['moex']
 
 /** Пары по id списка. */
 export const ARB_PAIRS_BY_LIST: Record<ArbListId, ArbPair[]> = {
@@ -684,6 +697,43 @@ export function getArbPairsByList(listId: ArbListId, includeFxpro: boolean): Arb
   return ARB_PAIRS_BY_LIST[listId]
 }
 
+/**
+ * Объединение пар по включённым плашкам (Moex + опционально BN/HL/FXPRO/Акции).
+ */
+export function getArbPairsByFilters(
+  filters: ReadonlySet<ArbFilterId> | readonly ArbFilterId[],
+  fxproAvailable: boolean,
+): ArbPair[] {
+  const enabled = filters instanceof Set ? filters : new Set(filters)
+  const out: ArbPair[] = []
+  const seen = new Set<string>()
+  const add = (pairs: readonly ArbPair[]) => {
+    for (const pair of pairs) {
+      if (seen.has(pair.id)) {
+        continue
+      }
+      seen.add(pair.id)
+      out.push(pair)
+    }
+  }
+  if (enabled.has('moex')) {
+    add(ARB_FOREX_PAIRS)
+  }
+  if (enabled.has('bn')) {
+    add(ARB_BN_PAIRS)
+  }
+  if (enabled.has('hl')) {
+    add(ARB_HL_PAIRS)
+  }
+  if (enabled.has('stocks')) {
+    add(ARB_STOCK_PAIRS)
+  }
+  if (enabled.has('fxpro') && fxproAvailable) {
+    add(ARB_FXPRO_PAIRS)
+  }
+  return out
+}
+
 /** Список по умолчанию. */
 export const DEFAULT_ARB_LIST: ArbListId = 'forex'
 
@@ -701,10 +751,24 @@ export function resolveArbListId(pair: ArbPair): ArbListId {
   if (ARB_STOCK_PAIRS.some((item) => item.id === pair.id)) {
     return 'stocks'
   }
-  if (ARB_FXPRO_PAIRS.some((item) => item.id === pair.id)) {
-    return 'forex'
-  }
   return 'forex'
+}
+
+/** Плашка, которой принадлежит пара (для deep-link / авто-включения). */
+export function resolveArbFilterId(pair: ArbPair): ArbFilterId {
+  if (ARB_BN_PAIRS.some((item) => item.id === pair.id)) {
+    return 'bn'
+  }
+  if (ARB_HL_PAIRS.some((item) => item.id === pair.id)) {
+    return 'hl'
+  }
+  if (ARB_STOCK_PAIRS.some((item) => item.id === pair.id)) {
+    return 'stocks'
+  }
+  if (ARB_FXPRO_PAIRS.some((item) => item.id === pair.id)) {
+    return 'fxpro'
+  }
+  return 'moex'
 }
 
 /**

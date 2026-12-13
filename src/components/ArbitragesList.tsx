@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import type { ArbListId, ArbPair } from '@/arbitrages/arb-pairs'
+import {
+  ARB_ALWAYS_ON_FILTERS,
+  type ArbFilterId,
+  type ArbPair,
+} from '@/arbitrages/arb-pairs'
 import {
   formatArbNumber,
   formatArbPercent,
@@ -10,14 +14,8 @@ import {
 import { useArbBbDelta } from '@/arbitrages/useArbBbDelta'
 import { useArbQuotes } from '@/arbitrages/useArbQuotes'
 import { ArbSpreadDetailsCard } from '@/components/ArbSpreadDetailsCard'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import {
   Table,
   TableBody,
@@ -33,36 +31,22 @@ type SortKey = 'ticker' | 'last' | 'changePercent' | 'bbDelta' | 'maDelta'
 /** Направление сортировки. */
 type SortDir = 'asc' | 'desc'
 
-/** Иконки бирж как на crypto-spreads (`exchangeImgMap`). */
-const EXCHANGE_LIST_ICON: Partial<Record<ArbListId, string>> = {
-  forex: 'https://s3-symbol-logo.tradingview.com/moscow-exchange--big.svg',
+/** Иконки плашек (как на crypto-spreads). */
+const FILTER_CHIP_ICON: Partial<Record<ArbFilterId, string>> = {
+  moex: 'https://s3-symbol-logo.tradingview.com/moscow-exchange--big.svg',
   stocks: 'https://s3-symbol-logo.tradingview.com/moscow-exchange--big.svg',
   hl: 'https://s2.coinmarketcap.com/static/img/coins/64x64/32196.png',
   bn: 'https://s2.coinmarketcap.com/static/img/exchanges/64x64/270.png',
 }
 
-/** Опции выбора списка. */
-const LIST_OPTIONS: { value: ArbListId; label: string }[] = [
-  { value: 'forex', label: 'Форекс' },
-  { value: 'stocks', label: 'Акции' },
-  { value: 'hl', label: 'Hyperliquid' },
-  { value: 'bn', label: 'Binance' },
+/** Порядок плашек над поиском. */
+const FILTER_CHIPS: { id: ArbFilterId; label: string }[] = [
+  { id: 'bn', label: 'Binance' },
+  { id: 'moex', label: 'Moex' },
+  { id: 'hl', label: 'Hyperliquid' },
+  { id: 'fxpro', label: 'FXPRO' },
+  { id: 'stocks', label: 'Акции' },
 ]
-
-/**
- * Подпись опции списка (+ иконка биржи для HL / Binance).
- */
-function ArbListOptionLabel({ value, label }: { value: ArbListId; label: string }) {
-  const iconSrc = EXCHANGE_LIST_ICON[value]
-  return (
-    <span className="inline-flex items-center gap-1.5">
-      {iconSrc ? (
-        <img src={iconSrc} alt="" className="size-3.5 shrink-0 rounded-full" />
-      ) : null}
-      <span>{label}</span>
-    </span>
-  )
-}
 
 interface ArbitragesListProps {
   /** Пары в списке */
@@ -71,10 +55,12 @@ interface ArbitragesListProps {
   selectedTicker: string
   /** Выбор пары */
   onSelect: (pair: ArbPair) => void
-  /** Активный список (Форекс / Акции) */
-  listId: ArbListId
-  /** Смена списка */
-  onListChange: (listId: ArbListId) => void
+  /** Включённые фильтры-плашки */
+  filters: ReadonlySet<ArbFilterId>
+  /** Смена набора фильтров */
+  onFiltersChange: (filters: Set<ArbFilterId>) => void
+  /** Показывать плашку FXPRO (Tauri) */
+  showFxproFilter?: boolean
   /** Live-котировки (если не переданы — подписка внутри) */
   quotes?: Record<string, ArbQuoteRow>
   /** Показывать карточку деталей под списком (десктоп) */
@@ -90,8 +76,9 @@ export function ArbitragesList({
   pairs,
   selectedTicker,
   onSelect,
-  listId,
-  onListChange,
+  filters,
+  onFiltersChange,
+  showFxproFilter = false,
   quotes: quotesProp,
   showDetails = true,
   className,
@@ -105,6 +92,12 @@ export function ArbitragesList({
   const bbByTicker = useArbBbDelta(pairs, quotes)
   const selected = pairs.find((p) => p.ticker === selectedTicker) ?? pairs[0]
   const columnCount = 5
+  const alwaysOn = useMemo(() => new Set(ARB_ALWAYS_ON_FILTERS), [])
+
+  const visibleChips = useMemo(
+    () => FILTER_CHIPS.filter((chip) => chip.id !== 'fxpro' || showFxproFilter),
+    [showFxproFilter],
+  )
 
   const filteredPairs = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -162,6 +155,22 @@ export function ArbitragesList({
     setSortDir(key === 'ticker' ? 'asc' : 'desc')
   }
 
+  const toggleFilter = (id: ArbFilterId) => {
+    if (alwaysOn.has(id)) {
+      return
+    }
+    const next = new Set(filters)
+    if (next.has(id)) {
+      next.delete(id)
+    } else {
+      next.add(id)
+    }
+    for (const locked of alwaysOn) {
+      next.add(locked)
+    }
+    onFiltersChange(next)
+  }
+
   return (
     <aside
       className={cn(
@@ -170,20 +179,32 @@ export function ArbitragesList({
       )}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-none bg-card">
-        <div className="flex shrink-0 gap-2 px-3 py-2">
-          <Select value={listId} onValueChange={(value) => onListChange(value as ArbListId)}>
-            <SelectTrigger size="sm" aria-label="Список арбитражей" className="w-[168px] shrink-0">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {LIST_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  <ArbListOptionLabel value={option.value} label={option.label} />
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <div className="relative min-w-0 flex-1">
+        <div className="flex shrink-0 flex-col gap-2 px-3 py-2">
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Фильтры спредов">
+            {visibleChips.map((chip) => {
+              const active = filters.has(chip.id)
+              const locked = alwaysOn.has(chip.id)
+              const iconSrc = FILTER_CHIP_ICON[chip.id]
+              return (
+                <Button
+                  key={chip.id}
+                  type="button"
+                  size="xs"
+                  variant={active ? 'default' : 'secondary'}
+                  aria-pressed={active}
+                  title={locked ? 'Moex всегда включён' : undefined}
+                  className="rounded-full px-2.5"
+                  onClick={() => toggleFilter(chip.id)}
+                >
+                  {iconSrc ? (
+                    <img src={iconSrc} alt="" className="size-3.5 shrink-0 rounded-full" />
+                  ) : null}
+                  {chip.label}
+                </Button>
+              )
+            })}
+          </div>
+          <div className="relative min-w-0">
             <Search
               aria-hidden
               className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[color:var(--placeholder)]"
