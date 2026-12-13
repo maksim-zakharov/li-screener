@@ -26,7 +26,12 @@ import {
   normalizeFxproTicker,
   subscribeCtraderQuotes,
 } from '@/api/ctrader-fxpro'
-import { isMetatraderChartTicker } from '@/api/metatrader.api'
+import {
+  fetchMetatraderQuotes,
+  isMetatraderChartTicker,
+  normalizeMetatraderTicker,
+  subscribeMetatraderQuotes,
+} from '@/api/metatrader.api'
 import {
   fetchGateFuturesQuotes,
   gateSymbolFromChartTicker,
@@ -136,6 +141,8 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
       .filter((symbol): symbol is string => Boolean(symbol))
     const fxCodes = codes.filter((code) => isFxproChartTicker(code))
     const fxSymbols = fxCodes.map((code) => normalizeFxproTicker(code))
+    const mtCodes = codes.filter((code) => isMetatraderChartTicker(code))
+    const mtSymbols = mtCodes.map((code) => normalizeMetatraderTicker(code))
 
     const startAlor = async () => {
       if (moexCodes.length === 0 || !getAlorRefreshToken()) {
@@ -320,6 +327,44 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
       }
     }
 
+    const startMt = async () => {
+      if (mtSymbols.length === 0) {
+        return
+      }
+      try {
+        const quotes = await fetchMetatraderQuotes(mtSymbols)
+        if (cancelled) {
+          return
+        }
+        for (const code of mtCodes) {
+          const key = normalizeMetatraderTicker(code)
+          const q = quotes.get(key)
+          if (!q || q.last == null) {
+            continue
+          }
+          prevByCode.set(code, null)
+          legs.set(code, cexQuoteAsAlorSymbol(code, q.last, null))
+          legs.set(key, cexQuoteAsAlorSymbol(key, q.last, null))
+        }
+        emitAll()
+      } catch (error) {
+        console.warn('Arb MetaTrader quotes snapshot:', error)
+      }
+      for (const code of mtCodes) {
+        const key = normalizeMetatraderTicker(code)
+        unsubs.push(
+          subscribeMetatraderQuotes(key, (quote) => {
+            if (cancelled || quote.last == null) {
+              return
+            }
+            legs.set(code, cexQuoteAsAlorSymbol(code, quote.last, prevByCode.get(code) ?? null))
+            legs.set(key, cexQuoteAsAlorSymbol(key, quote.last, prevByCode.get(code) ?? null))
+            emitAll()
+          }),
+        )
+      }
+    }
+
     void Promise.all([
       startAlor(),
       startHl(),
@@ -356,6 +401,7 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
         subscribe: subscribeGateMarkPrice,
       }),
       startFx(),
+      startMt(),
     ]).catch((error) => {
       console.warn('Arb quotes: ошибка подписки', error)
     })

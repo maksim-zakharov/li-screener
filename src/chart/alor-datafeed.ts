@@ -58,7 +58,13 @@ import {
   subscribeCtraderCandle,
   subscribeCtraderQuotes,
 } from '@/api/ctrader-fxpro'
-import { isMetatraderChartTicker } from '@/api/metatrader.api'
+import {
+  fetchMetatraderCandles,
+  fetchMetatraderQuotes,
+  isMetatraderChartTicker,
+  normalizeMetatraderTicker,
+  subscribeMetatraderQuotes,
+} from '@/api/metatrader.api'
 import {
   fetchGateCandles,
   fetchGateFuturesQuotes,
@@ -642,6 +648,31 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           console.warn('FXPRO quotes snapshot:', error)
         }
       }
+      const mtCodesSnap = allLegCodes.filter((code) => isMetatraderChartTicker(code))
+      if (mtCodesSnap.length > 0) {
+        try {
+          const quotes = await fetchMetatraderQuotes(
+            mtCodesSnap.map((c) => normalizeMetatraderTicker(c)),
+          )
+          for (const code of mtCodesSnap) {
+            const key = normalizeMetatraderTicker(code)
+            const q = quotes.get(key)
+            if (!q || q.last == null) {
+              continue
+            }
+            byCode.set(code, {
+              symbol: code,
+              last_price: q.last,
+            } as AlorSymbol)
+            byCode.set(key, {
+              symbol: key,
+              last_price: q.last,
+            } as AlorSymbol)
+          }
+        } catch (error) {
+          console.warn('MetaTrader quotes snapshot:', error)
+        }
+      }
       const out: QuoteData[] = []
       for (const { chartName, code, wire } of simple) {
         out.push(mapAlorSymbolToQuote(chartName, byCode.get(wire) ?? byCode.get(code)))
@@ -697,6 +728,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const bybitLegCodes = new Set<string>()
       const gateLegCodes = new Set<string>()
       const fxLegCodes = new Set<string>()
+      const mtLegCodes = new Set<string>()
       for (const chartName of unique) {
         const legs = parseComposite(chartName)
         if (legs && legs.length >= 2) {
@@ -728,6 +760,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             }
             if (isFxproChartTicker(code)) {
               fxLegCodes.add(code)
+              continue
+            }
+            if (isMetatraderChartTicker(code)) {
+              mtLegCodes.add(code)
               continue
             }
             unsubs.push(
@@ -768,6 +804,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         }
         if (isFxproChartTicker(code)) {
           fxLegCodes.add(code)
+          continue
+        }
+        if (isMetatraderChartTicker(code)) {
+          mtLegCodes.add(code)
           continue
         }
         if (isHyperliquidChartTicker(code)) {
@@ -1018,6 +1058,49 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           const key = normalizeFxproTicker(code)
           unsubs.push(
             subscribeCtraderQuotes(key, (quote) => {
+              if (subState.cancelled || quote.last == null) {
+                return
+              }
+              compositeLegs.set(code, {
+                symbol: code,
+                last_price: quote.last,
+              } as AlorSymbol)
+              emitComposites()
+            }),
+          )
+        }
+      }
+
+      if (mtLegCodes.size > 0) {
+        const mtCodesList = [...mtLegCodes]
+        void (async () => {
+          try {
+            const quotes = await fetchMetatraderQuotes(
+              mtCodesList.map((c) => normalizeMetatraderTicker(c)),
+            )
+            if (subState.cancelled) {
+              return
+            }
+            for (const code of mtCodesList) {
+              const key = normalizeMetatraderTicker(code)
+              const q = quotes.get(key)
+              if (!q || q.last == null) {
+                continue
+              }
+              compositeLegs.set(code, {
+                symbol: code,
+                last_price: q.last,
+              } as AlorSymbol)
+            }
+            emitComposites()
+          } catch (error) {
+            console.warn('MetaTrader quotes snapshot:', error)
+          }
+        })()
+        for (const code of mtCodesList) {
+          const key = normalizeMetatraderTicker(code)
+          unsubs.push(
+            subscribeMetatraderQuotes(key, (quote) => {
               if (subState.cancelled || quote.last == null) {
                 return
               }
@@ -1371,6 +1454,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           }
         } else if (
           isFxproChartTicker(left) ||
+          isMetatraderChartTicker(left) ||
           isBinanceChartTicker(left) ||
           isAsterChartTicker(left) ||
           isBybitChartTicker(left) ||
@@ -1387,6 +1471,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     }
 
     if (isFxproChartTicker(symbol)) {
+      onResolve(this.buildFxproSymbolInfo(symbol))
+      return
+    }
+
+    if (isMetatraderChartTicker(symbol)) {
       onResolve(this.buildFxproSymbolInfo(symbol))
       return
     }
@@ -1615,6 +1704,28 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           low: bar.low,
           close: bar.close,
           volume: bar.volume,
+        })
+      })
+    }
+
+    if (isMetatraderChartTicker(opts.code)) {
+      // Live-свечей в hub пока нет — обновляем last бара по quote mid.
+      return subscribeMetatraderQuotes(opts.code, (quote) => {
+        if (opts.subState.cancelled || quote.last == null) {
+          return
+        }
+        const tfSec = Number.parseInt(opts.tf, 10)
+        const period = Number.isFinite(tfSec) && tfSec > 0 ? tfSec : 60
+        const nowSec = Math.floor(Date.now() / 1000)
+        const time = nowSec - (nowSec % period)
+        const px = quote.last
+        opts.onData({
+          time,
+          open: px,
+          high: px,
+          low: px,
+          close: px,
+          volume: 0,
         })
       })
     }
@@ -1913,6 +2024,17 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     if (isFxproChartTicker(symbol)) {
       return mapCexBars(
         await fetchCtraderCandles({
+          symbol,
+          tf,
+          fromSec,
+          toSec,
+        }),
+      )
+    }
+
+    if (isMetatraderChartTicker(symbol)) {
+      return mapCexBars(
+        await fetchMetatraderCandles({
           symbol,
           tf,
           fromSec,

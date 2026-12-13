@@ -1,18 +1,22 @@
 //! Локальный MetaTrader hub через `rust-metatrader-connector`.
 
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use futures_util::{SinkExt, StreamExt};
 use parking_lot::Mutex;
-use rust_metatrader_connector::{Endpoint, Mt5Client, Mt5Config};
+use rust_metatrader_connector::{Endpoint, Mt5Client, Mt5Config, Quote};
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
+use tokio::sync::broadcast;
 use tower_http::cors::{Any, CorsLayer};
 use tracing::warn;
 
@@ -22,22 +26,28 @@ static API_PORT: AtomicU16 = AtomicU16::new(0);
 #[derive(Clone)]
 pub struct MetatraderHub {
     inner: Arc<Mutex<HubInner>>,
+    bus: broadcast::Sender<Quote>,
 }
 
 struct HubInner {
     client: Option<Arc<Mt5Client>>,
     broker: Option<String>,
     login: Option<u64>,
+    /// Символы с активным forwarder → bus (чтобы не плодить подписки).
+    quote_forwarders: HashSet<String>,
 }
 
 impl MetatraderHub {
     fn new() -> Self {
+        let (bus, _) = broadcast::channel(512);
         Self {
             inner: Arc::new(Mutex::new(HubInner {
                 client: None,
                 broker: None,
                 login: None,
+                quote_forwarders: HashSet::new(),
             })),
+            bus,
         }
     }
 }
@@ -101,6 +111,85 @@ struct SymbolQuery {
     symbol: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+struct QuotesQuery {
+    symbols: Option<String>,
+}
+
+/// DTO котировки для фронта (как у cTrader hub).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct QuoteDto {
+    symbol: String,
+    bid: Option<f64>,
+    ask: Option<f64>,
+    last: Option<f64>,
+    ts_ms: i64,
+}
+
+impl From<&Quote> for QuoteDto {
+    fn from(q: &Quote) -> Self {
+        let last = if q.price > 0.0 {
+            q.price
+        } else if q.last_price > 0.0 {
+            q.last_price
+        } else if q.bid > 0.0 && q.ask > 0.0 {
+            (q.bid + q.ask) / 2.0
+        } else if q.bid > 0.0 {
+            q.bid
+        } else {
+            q.ask
+        };
+        Self {
+            symbol: q.symbol.clone(),
+            bid: (q.bid > 0.0).then_some(q.bid),
+            ask: (q.ask > 0.0).then_some(q.ask),
+            last: (last > 0.0).then_some(last),
+            ts_ms: if q.timestamp > 0 {
+                q.timestamp
+            } else {
+                now_ms()
+            },
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "op", rename_all = "camelCase")]
+enum WsIn {
+    #[serde(rename = "subscribe_quotes")]
+    SubscribeQuotes { symbols: Vec<String> },
+    #[serde(rename = "unsubscribe_quotes")]
+    UnsubscribeQuotes { symbols: Vec<String> },
+}
+
+#[derive(Debug, Serialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+enum WsOut {
+    #[serde(rename = "quote")]
+    Quote(QuoteDto),
+    #[serde(rename = "error")]
+    Error { message: String },
+    #[serde(rename = "subscribed")]
+    Subscribed { channel: String, symbol: String },
+}
+
+fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+fn bare_symbol(raw: &str) -> String {
+    let t = raw.trim();
+    if let Some((_, rest)) = t.split_once(':') {
+        rest.trim().to_ascii_uppercase()
+    } else {
+        t.to_ascii_uppercase()
+    }
+}
+
 fn build_router(hub: MetatraderHub) -> Router {
     Router::new()
         .route("/metatrader/health", get(health))
@@ -109,7 +198,9 @@ fn build_router(hub: MetatraderHub) -> Router {
         .route("/metatrader/symbols", get(symbols))
         .route("/metatrader/symbol", get(symbol_detail))
         .route("/metatrader/tickers", get(tickers))
+        .route("/metatrader/quotes", get(quotes))
         .route("/metatrader/candles", get(candles))
+        .route("/metatrader/ws", get(ws_handler))
         .with_state(hub)
 }
 
@@ -185,9 +276,9 @@ async fn login(
             .into_response();
     }
 
-    // Закрыть предыдущий клиент
     let prev = {
         let mut st = hub.inner.lock();
+        st.quote_forwarders.clear();
         st.client.take()
     };
     if let Some(prev) = prev {
@@ -219,6 +310,7 @@ async fn login(
         st.client = Some(client);
         st.broker = broker_label.clone();
         st.login = Some(body.login);
+        st.quote_forwarders.clear();
     }
     Json(AuthStatus {
         ready: true,
@@ -237,6 +329,7 @@ async fn logout(State(hub): State<MetatraderHub>) -> Json<AuthStatus> {
         let prev = st.client.take();
         st.broker = None;
         st.login = None;
+        st.quote_forwarders.clear();
         prev
     };
     if let Some(prev) = prev {
@@ -258,6 +351,39 @@ fn client_or_err(hub: &MetatraderHub) -> Result<Arc<Mt5Client>, (StatusCode, Str
         .client
         .clone()
         .ok_or((StatusCode::UNAUTHORIZED, "Сначала войдите в MetaTrader".into()))
+}
+
+/// Подписка на тики символа + forward в bus (один раз на символ).
+async fn ensure_quote_forward(
+    hub: &MetatraderHub,
+    client: &Mt5Client,
+    symbol: &str,
+) -> Result<(), String> {
+    let key = bare_symbol(symbol);
+    if key.is_empty() {
+        return Err("пустой символ".into());
+    }
+    {
+        let st = hub.inner.lock();
+        if st.quote_forwarders.contains(&key) {
+            return Ok(());
+        }
+    }
+    let mut rx = client
+        .subscribe_quotes(&key)
+        .await
+        .map_err(|e| e.to_string())?;
+    {
+        let mut st = hub.inner.lock();
+        st.quote_forwarders.insert(key.clone());
+    }
+    let bus = hub.bus.clone();
+    tokio::spawn(async move {
+        while let Some(q) = rx.recv().await {
+            let _ = bus.send(q);
+        }
+    });
+    Ok(())
 }
 
 async fn symbols(State(hub): State<MetatraderHub>) -> impl IntoResponse {
@@ -291,7 +417,7 @@ async fn symbol_detail(
     if symbol.trim().is_empty() {
         return Json(serde_json::json!({})).into_response();
     }
-    match client.lookup_symbol(&symbol) {
+    match client.lookup_symbol(&bare_symbol(&symbol)) {
         Some(info) => Json(info).into_response(),
         None => Json(serde_json::json!({})).into_response(),
     }
@@ -314,6 +440,53 @@ async fn tickers(State(hub): State<MetatraderHub>) -> impl IntoResponse {
     }
 }
 
+async fn quotes(
+    State(hub): State<MetatraderHub>,
+    Query(q): Query<QuotesQuery>,
+) -> impl IntoResponse {
+    let client = match client_or_err(&hub) {
+        Ok(c) => c,
+        Err((code, msg)) => {
+            return (code, Json(serde_json::json!({ "message": msg }))).into_response();
+        }
+    };
+    let symbols: Vec<String> = q
+        .symbols
+        .unwrap_or_default()
+        .split(',')
+        .map(bare_symbol)
+        .filter(|s| !s.is_empty())
+        .collect::<HashSet<_>>()
+        .into_iter()
+        .collect();
+    if symbols.is_empty() {
+        return Json(Vec::<QuoteDto>::new()).into_response();
+    }
+    for sym in &symbols {
+        if let Err(e) = ensure_quote_forward(&hub, client.as_ref(), sym).await {
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(serde_json::json!({ "message": e })),
+            )
+                .into_response();
+        }
+    }
+    // ждём первый тик после subscribe
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    let snap: HashMap<String, Quote> = client
+        .snapshot_quotes()
+        .into_iter()
+        .map(|q| (q.symbol.to_ascii_uppercase(), q))
+        .collect();
+    let mut out = Vec::new();
+    for sym in &symbols {
+        if let Some(q) = snap.get(sym) {
+            out.push(QuoteDto::from(q));
+        }
+    }
+    Json(out).into_response()
+}
+
 async fn candles(
     State(hub): State<MetatraderHub>,
     Query(q): Query<CandlesQuery>,
@@ -324,8 +497,8 @@ async fn candles(
             return (code, Json(serde_json::json!({ "message": msg }))).into_response();
         }
     };
-    let symbol = q.symbol.unwrap_or_default();
-    if symbol.trim().is_empty() {
+    let symbol = bare_symbol(&q.symbol.unwrap_or_default());
+    if symbol.is_empty() {
         return Json(serde_json::json!([])).into_response();
     }
     let to = q.to.unwrap_or_else(|| {
@@ -343,5 +516,115 @@ async fn candles(
             Json(serde_json::json!({ "message": e.to_string() })),
         )
             .into_response(),
+    }
+}
+
+async fn ws_handler(ws: WebSocketUpgrade, State(hub): State<MetatraderHub>) -> impl IntoResponse {
+    ws.on_upgrade(move |socket| client_ws(socket, hub))
+}
+
+async fn client_ws(socket: WebSocket, hub: MetatraderHub) {
+    let (mut sink, mut stream) = socket.split();
+    let mut bus_rx = hub.bus.subscribe();
+    let mut quote_syms: HashSet<String> = HashSet::new();
+
+    loop {
+        tokio::select! {
+            msg = stream.next() => {
+                match msg {
+                    Some(Ok(Message::Text(text))) => {
+                        let parsed: Result<WsIn, _> = serde_json::from_str(&text);
+                        match parsed {
+                            Ok(WsIn::SubscribeQuotes { symbols }) => {
+                                let client = match client_or_err(&hub) {
+                                    Ok(c) => c,
+                                    Err((_, msg)) => {
+                                        let _ = sink.send(Message::Text(
+                                            serde_json::to_string(&WsOut::Error { message: msg })
+                                                .unwrap_or_default()
+                                                .into(),
+                                        )).await;
+                                        continue;
+                                    }
+                                };
+                                for raw in symbols {
+                                    let sym = bare_symbol(&raw);
+                                    if sym.is_empty() {
+                                        continue;
+                                    }
+                                    match ensure_quote_forward(&hub, client.as_ref(), &sym).await {
+                                        Ok(()) => {
+                                            quote_syms.insert(sym.clone());
+                                            let _ = sink.send(Message::Text(
+                                                serde_json::to_string(&WsOut::Subscribed {
+                                                    channel: "quotes".into(),
+                                                    symbol: sym.clone(),
+                                                })
+                                                .unwrap_or_default()
+                                                .into(),
+                                            )).await;
+                                            // сразу отдать snapshot, если уже есть
+                                            if let Some(q) = client
+                                                .snapshot_quotes()
+                                                .into_iter()
+                                                .find(|q| q.symbol.eq_ignore_ascii_case(&sym))
+                                            {
+                                                let _ = sink.send(Message::Text(
+                                                    serde_json::to_string(&WsOut::Quote(QuoteDto::from(&q)))
+                                                        .unwrap_or_default()
+                                                        .into(),
+                                                )).await;
+                                            }
+                                        }
+                                        Err(e) => {
+                                            let _ = sink.send(Message::Text(
+                                                serde_json::to_string(&WsOut::Error { message: e })
+                                                    .unwrap_or_default()
+                                                    .into(),
+                                            )).await;
+                                        }
+                                    }
+                                }
+                            }
+                            Ok(WsIn::UnsubscribeQuotes { symbols }) => {
+                                for raw in symbols {
+                                    quote_syms.remove(&bare_symbol(&raw));
+                                }
+                            }
+                            Err(e) => {
+                                let _ = sink.send(Message::Text(
+                                    serde_json::to_string(&WsOut::Error {
+                                        message: e.to_string(),
+                                    })
+                                    .unwrap_or_default()
+                                    .into(),
+                                )).await;
+                            }
+                        }
+                    }
+                    Some(Ok(Message::Ping(p))) => {
+                        let _ = sink.send(Message::Pong(p)).await;
+                    }
+                    Some(Ok(Message::Close(_))) | None => break,
+                    _ => {}
+                }
+            }
+            event = bus_rx.recv() => {
+                match event {
+                    Ok(q) => {
+                        let key = q.symbol.to_ascii_uppercase();
+                        if quote_syms.contains(&key) {
+                            let _ = sink.send(Message::Text(
+                                serde_json::to_string(&WsOut::Quote(QuoteDto::from(&q)))
+                                    .unwrap_or_default()
+                                    .into(),
+                            )).await;
+                        }
+                    }
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        }
     }
 }

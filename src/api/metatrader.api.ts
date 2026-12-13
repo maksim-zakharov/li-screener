@@ -210,3 +210,265 @@ export async function logoutMetatrader(): Promise<void> {
     notifyMetatraderSettingsChanged()
   }
 }
+
+/** UI-тикер с префиксом брокера (`ALFAFX:XAUUSD`). */
+export function normalizeMetatraderTicker(code: string): string {
+  const raw = code.trim()
+  if (!raw) {
+    return raw
+  }
+  if (isAlfafxChartTicker(raw) || isBcsfxChartTicker(raw)) {
+    const bare = metatraderBareSymbol(raw).toUpperCase()
+    return isBcsfxChartTicker(raw) ? `BCSFX:${bare}` : `ALFAFX:${bare}`
+  }
+  const bare = metatraderBareSymbol(raw).toUpperCase()
+  return loadMetatraderBroker() === 'bcsforex' ? `BCSFX:${bare}` : `ALFAFX:${bare}`
+}
+
+/** Котировка MT5 для арбитража / графика. */
+export interface MetatraderQuote {
+  symbol: string
+  bid: number | null
+  ask: number | null
+  last: number | null
+  tsMs: number
+}
+
+/** Свеча MT5 (unix sec). */
+export interface MetatraderBar {
+  time: number
+  open: number
+  high: number
+  low: number
+  close: number
+  volume: number
+}
+
+/**
+ * REST snapshot quotes (hub подписывает символы и ждёт первый тик).
+ * Ключи Map — UI-тикеры (`ALFAFX:XAUUSD`).
+ */
+export async function fetchMetatraderQuotes(
+  symbols: string[],
+): Promise<Map<string, MetatraderQuote>> {
+  const out = new Map<string, MetatraderQuote>()
+  if (!isTauriShell() || symbols.length === 0 || !hasMetatraderSession()) {
+    return out
+  }
+  const base = await resolveMetatraderApiBase()
+  const uiSymbols = symbols.map(normalizeMetatraderTicker)
+  const bareList = [...new Set(uiSymbols.map(metatraderBareSymbol))]
+  const qs = encodeURIComponent(bareList.join(','))
+  const resp = await fetch(`${base}/quotes?symbols=${qs}`)
+  if (!resp.ok) {
+    throw new Error(`MetaTrader quotes HTTP ${resp.status}`)
+  }
+  const rows = (await resp.json()) as Array<{
+    symbol: string
+    bid?: number | null
+    ask?: number | null
+    last?: number | null
+    tsMs?: number
+  }>
+  const byBare = new Map<string, MetatraderQuote>()
+  for (const row of rows) {
+    const bare = String(row.symbol ?? '')
+      .trim()
+      .toUpperCase()
+    if (!bare) {
+      continue
+    }
+    byBare.set(bare, {
+      symbol: bare,
+      bid: row.bid ?? null,
+      ask: row.ask ?? null,
+      last: row.last ?? null,
+      tsMs: row.tsMs ?? Date.now(),
+    })
+  }
+  for (const ui of uiSymbols) {
+    const bare = metatraderBareSymbol(ui).toUpperCase()
+    const q = byBare.get(bare)
+    if (!q) {
+      continue
+    }
+    out.set(ui, { ...q, symbol: ui })
+  }
+  return out
+}
+
+/**
+ * История свечей (time unix sec). `from`/`to` — секунды.
+ */
+export async function fetchMetatraderCandles(opts: {
+  symbol: string
+  tf: string
+  fromSec: number
+  toSec: number
+}): Promise<MetatraderBar[]> {
+  if (!isTauriShell() || !hasMetatraderSession()) {
+    return []
+  }
+  const base = await resolveMetatraderApiBase()
+  const symbol = encodeURIComponent(metatraderBareSymbol(opts.symbol))
+  const tf = encodeURIComponent(opts.tf)
+  const resp = await fetch(
+    `${base}/candles?symbol=${symbol}&tf=${tf}&from=${opts.fromSec}&to=${opts.toSec}`,
+  )
+  if (!resp.ok) {
+    throw new Error(`MetaTrader candles HTTP ${resp.status}`)
+  }
+  const rows = (await resp.json()) as Array<{
+    time: number
+    open: number
+    high: number
+    low: number
+    close: number
+    volume: number
+  }>
+  return rows
+    .map((b) => ({
+      time: b.time,
+      open: b.open,
+      high: b.high,
+      low: b.low,
+      close: b.close,
+      volume: b.volume,
+    }))
+    .filter((b) => Number.isFinite(b.time))
+    .sort((a, b) => a.time - b.time)
+}
+
+type QuoteListener = (quote: MetatraderQuote) => void
+
+interface SharedMtWs {
+  ws: WebSocket | null
+  ready: Promise<void>
+  resolveReady: (() => void) | null
+  /** bare symbol → listeners (UI-тикер передаётся в callback через map) */
+  quoteListeners: Map<string, Set<QuoteListener>>
+  /** bare → UI-тикеры, на которые подписаны */
+  bareToUi: Map<string, Set<string>>
+}
+
+const sharedMt: SharedMtWs = {
+  ws: null,
+  ready: Promise.resolve(),
+  resolveReady: null,
+  quoteListeners: new Map(),
+  bareToUi: new Map(),
+}
+
+async function ensureMetatraderWs(): Promise<WebSocket | null> {
+  if (!isTauriShell() || !hasMetatraderSession()) {
+    return null
+  }
+  const base = await resolveMetatraderApiBase()
+  if (sharedMt.ws && (sharedMt.ws.readyState === WebSocket.OPEN || sharedMt.ws.readyState === WebSocket.CONNECTING)) {
+    return sharedMt.ws
+  }
+  const wsUrl = `${base.replace(/^http/, 'ws')}/ws`
+  let resolveReady: () => void = () => undefined
+  sharedMt.ready = new Promise<void>((resolve) => {
+    resolveReady = resolve
+  })
+  sharedMt.resolveReady = resolveReady
+  const ws = new WebSocket(wsUrl)
+  sharedMt.ws = ws
+  ws.onopen = () => {
+    sharedMt.resolveReady?.()
+    for (const bare of sharedMt.quoteListeners.keys()) {
+      ws.send(JSON.stringify({ op: 'subscribe_quotes', symbols: [bare] }))
+    }
+  }
+  ws.onmessage = (event) => {
+    try {
+      const msg = JSON.parse(String(event.data)) as {
+        type?: string
+        symbol?: string
+        bid?: number | null
+        ask?: number | null
+        last?: number | null
+        tsMs?: number
+      }
+      if (msg.type !== 'quote' || !msg.symbol) {
+        return
+      }
+      const bare = String(msg.symbol).trim().toUpperCase()
+      const listeners = sharedMt.quoteListeners.get(bare)
+      if (!listeners || listeners.size === 0) {
+        return
+      }
+      const ui =
+        [...(sharedMt.bareToUi.get(bare) ?? [])][0] ?? normalizeMetatraderTicker(bare)
+      const quote: MetatraderQuote = {
+        symbol: ui,
+        bid: msg.bid ?? null,
+        ask: msg.ask ?? null,
+        last: msg.last ?? null,
+        tsMs: msg.tsMs ?? Date.now(),
+      }
+      for (const listener of listeners) {
+        listener(quote)
+      }
+    } catch {
+      // ignore malformed
+    }
+  }
+  ws.onclose = () => {
+    sharedMt.ws = null
+  }
+  await sharedMt.ready
+  return ws
+}
+
+/**
+ * Live-подписка на котировку MT5-ноги (`ALFAFX:XAUUSD`).
+ */
+export function subscribeMetatraderQuotes(
+  symbol: string,
+  onQuote: QuoteListener,
+): () => void {
+  const ui = normalizeMetatraderTicker(symbol)
+  const bare = metatraderBareSymbol(ui).toUpperCase()
+  let set = sharedMt.quoteListeners.get(bare)
+  if (!set) {
+    set = new Set()
+    sharedMt.quoteListeners.set(bare, set)
+  }
+  set.add(onQuote)
+  let uiSet = sharedMt.bareToUi.get(bare)
+  if (!uiSet) {
+    uiSet = new Set()
+    sharedMt.bareToUi.set(bare, uiSet)
+  }
+  uiSet.add(ui)
+  void ensureMetatraderWs().then((ws) => {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ op: 'subscribe_quotes', symbols: [bare] }))
+    }
+  })
+  return () => {
+    const room = sharedMt.quoteListeners.get(bare)
+    if (!room) {
+      return
+    }
+    room.delete(onQuote)
+    const uis = sharedMt.bareToUi.get(bare)
+    // UI-тикер оставляем, пока есть хоть один listener (несколько подписчиков на один bare)
+    if (room.size === 0) {
+      sharedMt.quoteListeners.delete(bare)
+      sharedMt.bareToUi.delete(bare)
+      const ws = sharedMt.ws
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ op: 'unsubscribe_quotes', symbols: [bare] }))
+      }
+    } else if (uis) {
+      // если больше никто не слушает этот ui — убрать
+      const stillUsed = [...room].length > 0
+      if (!stillUsed) {
+        uis.delete(ui)
+      }
+    }
+  }
+}
