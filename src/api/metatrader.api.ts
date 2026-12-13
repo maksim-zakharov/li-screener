@@ -6,7 +6,7 @@ import { invoke } from '@tauri-apps/api/core'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 
 /** Пресет брокера */
-export type MetatraderBroker = 'alfaforex' | 'bcsforex'
+export type MetatraderBroker = 'alfaforex' | 'bcsforex' | 'gerchik'
 
 /** Endpoint терминала */
 export interface MetatraderEndpoint {
@@ -16,6 +16,8 @@ export interface MetatraderEndpoint {
   origin: string
   /** Подпись в UI */
   label: string
+  /** Имя trade-server в MT5 Web (опционально). */
+  tradeServer?: string
 }
 
 /** Пресеты брокеров → хост терминала. */
@@ -29,6 +31,13 @@ export const METATRADER_BROKER_PRESETS: Record<MetatraderBroker, MetatraderEndpo
     label: 'BCS Forex',
     wsUrl: 'wss://mt5.bcs-forex.ru/terminal',
     origin: 'https://mt5.bcs-forex.ru',
+  },
+  /** MetaTrader 5 Web: https://terminal.gerchik.co/ (`__terminal_params`). */
+  gerchik: {
+    label: 'Gerchik',
+    wsUrl: 'wss://terminal.gerchik.co/terminal',
+    origin: 'https://terminal.gerchik.co',
+    tradeServer: 'GerchikCo-MT5',
   },
 }
 
@@ -45,6 +54,7 @@ export const MT5_SETTINGS_CHANGED_EVENT = 'metatrader-settings-changed'
 
 const ALFAFX_PREFIX = /^ALFAFX:/i
 const BCSFX_PREFIX = /^BCSFX:/i
+const GERCHIK_PREFIX = /^GERCHIK:/i
 
 let cachedApiBase: string | null = null
 
@@ -64,9 +74,25 @@ export function isBcsfxChartTicker(code: string): boolean {
   return BCSFX_PREFIX.test(code.trim())
 }
 
-/** Любая MT5-нога (Alfa / BCS). */
+/** Нога `GERCHIK:XAUUSD`. */
+export function isGerchikChartTicker(code: string): boolean {
+  return GERCHIK_PREFIX.test(code.trim())
+}
+
+/** Любая MT5-нога (Alfa / BCS / Gerchik). */
 export function isMetatraderChartTicker(code: string): boolean {
-  return isAlfafxChartTicker(code) || isBcsfxChartTicker(code)
+  return isAlfafxChartTicker(code) || isBcsfxChartTicker(code) || isGerchikChartTicker(code)
+}
+
+/** UI-префикс по пресету брокера. */
+export function metatraderTickerPrefix(broker: MetatraderBroker): 'ALFAFX' | 'BCSFX' | 'GERCHIK' {
+  if (broker === 'bcsforex') {
+    return 'BCSFX'
+  }
+  if (broker === 'gerchik') {
+    return 'GERCHIK'
+  }
+  return 'ALFAFX'
 }
 
 /** Bare-символ без префикса брокера. */
@@ -77,6 +103,9 @@ export function metatraderBareSymbol(code: string): string {
   }
   if (BCSFX_PREFIX.test(raw)) {
     return raw.replace(BCSFX_PREFIX, '')
+  }
+  if (GERCHIK_PREFIX.test(raw)) {
+    return raw.replace(GERCHIK_PREFIX, '')
   }
   return raw
 }
@@ -115,7 +144,13 @@ export async function resolveMetatraderApiBase(): Promise<string> {
 export function loadMetatraderBroker(): MetatraderBroker {
   if (typeof window === 'undefined') return 'alfaforex'
   const raw = localStorage.getItem(MT5_BROKER_KEY)?.trim().toLowerCase() ?? ''
-  return raw === 'bcsforex' || raw === 'bcs' ? 'bcsforex' : 'alfaforex'
+  if (raw === 'bcsforex' || raw === 'bcs') {
+    return 'bcsforex'
+  }
+  if (raw === 'gerchik' || raw === 'gerchikco' || raw === 'gch') {
+    return 'gerchik'
+  }
+  return 'alfaforex'
 }
 
 export function saveMetatraderBroker(broker: MetatraderBroker): void {
@@ -278,18 +313,23 @@ export async function logoutMetatrader(): Promise<void> {
   }
 }
 
-/** UI-тикер с префиксом брокера (`ALFAFX:XAUUSD`). */
+/** UI-тикер с префиксом брокера (`ALFAFX:XAUUSD` / `GERCHIK:XAUUSD`). */
 export function normalizeMetatraderTicker(code: string): string {
   const raw = code.trim()
   if (!raw) {
     return raw
   }
-  if (isAlfafxChartTicker(raw) || isBcsfxChartTicker(raw)) {
-    const bare = metatraderBareSymbol(raw).toUpperCase()
-    return isBcsfxChartTicker(raw) ? `BCSFX:${bare}` : `ALFAFX:${bare}`
-  }
   const bare = metatraderBareSymbol(raw).toUpperCase()
-  return loadMetatraderBroker() === 'bcsforex' ? `BCSFX:${bare}` : `ALFAFX:${bare}`
+  if (isBcsfxChartTicker(raw)) {
+    return `BCSFX:${bare}`
+  }
+  if (isGerchikChartTicker(raw)) {
+    return `GERCHIK:${bare}`
+  }
+  if (isAlfafxChartTicker(raw)) {
+    return `ALFAFX:${bare}`
+  }
+  return `${metatraderTickerPrefix(loadMetatraderBroker())}:${bare}`
 }
 
 /** Котировка MT5 для арбитража / графика. */

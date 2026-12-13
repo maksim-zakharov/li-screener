@@ -46,6 +46,7 @@ function resolveForexAvailability(): ArbForexAvailability {
     alfafx: mtLoggedIn && mtBroker === 'alfaforex',
     bcsfx: mtLoggedIn && mtBroker === 'bcsforex',
     vantage: isTauriShell() && hasVantageSession(),
+    gerchik: mtLoggedIn && mtBroker === 'gerchik',
   }
 }
 
@@ -209,6 +210,7 @@ export function ArbitragesPage() {
               showAlfafxFilter={forexAvailability.alfafx}
               showBcsfxFilter={forexAvailability.bcsfx}
               showVantageFilter={forexAvailability.vantage}
+              showGerchikFilter={forexAvailability.gerchik}
               quotes={quotes}
               showDetails={false}
               className="w-full flex-1"
@@ -296,6 +298,7 @@ export function ArbitragesPage() {
         showAlfafxFilter={forexAvailability.alfafx}
         showBcsfxFilter={forexAvailability.bcsfx}
         showVantageFilter={forexAvailability.vantage}
+        showGerchikFilter={forexAvailability.gerchik}
         quotes={quotes}
       />
     </div>

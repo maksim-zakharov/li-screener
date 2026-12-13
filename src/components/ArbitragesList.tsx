@@ -54,6 +54,7 @@ const FILTER_CHIPS: { id: ArbFilterId; label: string }[] = [
   { id: 'alfafx', label: 'AlfaFX' },
   { id: 'bcsfx', label: 'BCSFX' },
   { id: 'vantage', label: 'Vantage' },
+  { id: 'gerchik', label: 'Gerchik' },
   { id: 'stocks', label: 'Акции' },
 ]
 
@@ -76,6 +77,8 @@ interface ArbitragesListProps {
   showBcsfxFilter?: boolean
   /** Показывать плашку Vantage (Tauri, после login) */
   showVantageFilter?: boolean
+  /** Показывать плашку Gerchik (MT5, после login) */
+  showGerchikFilter?: boolean
   /** Live-котировки (если не переданы — подписка внутри) */
   quotes?: Record<string, ArbQuoteRow>
   /** Показывать карточку деталей под списком (десктоп) */
@@ -97,6 +100,7 @@ export function ArbitragesList({
   showAlfafxFilter = false,
   showBcsfxFilter = false,
   showVantageFilter = false,
+  showGerchikFilter = false,
   quotes: quotesProp,
   showDetails = true,
   className,
@@ -119,9 +123,10 @@ export function ArbitragesList({
         if (chip.id === 'alfafx') return showAlfafxFilter
         if (chip.id === 'bcsfx') return showBcsfxFilter
         if (chip.id === 'vantage') return showVantageFilter
+        if (chip.id === 'gerchik') return showGerchikFilter
         return true
       }),
-    [showFxproFilter, showAlfafxFilter, showBcsfxFilter, showVantageFilter],
+    [showFxproFilter, showAlfafxFilter, showBcsfxFilter, showVantageFilter, showGerchikFilter],
   )
 
   const filteredPairs = useMemo(() => {

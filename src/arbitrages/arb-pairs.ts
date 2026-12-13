@@ -213,7 +213,7 @@ export function isSiCnyFxPair(codes: readonly string[]): boolean {
 }
 
 /** Префикс forex-брокера в тикере арбитража. */
-export type ArbForexBrokerPrefix = 'FXPRO' | 'ALFAFX' | 'BCSFX' | 'VANTAGE'
+export type ArbForexBrokerPrefix = 'FXPRO' | 'ALFAFX' | 'BCSFX' | 'VANTAGE' | 'GERCHIK'
 
 /**
  * Канонические символы брокера в UI-тикере (`ALFAFX:XAUUSD`).
@@ -288,6 +288,15 @@ export const FOREX_BROKER_SYMBOL_MASKS: Record<
     usdCnh: 'USDCNH',
     eurCnh: 'EURCNH',
   },
+  /** Gerchik MT5 Web (terminal.gerchik.co) — металлы/CNH как FXPRO. */
+  GERCHIK: {
+    xau: 'XAUUSD',
+    xag: 'XAGUSD',
+    xpt: 'XPTUSD',
+    xpd: 'XPDUSD',
+    usdCnh: 'USDCNH',
+    eurCnh: 'EURCNH',
+  },
 }
 
 /** Forex CNH-нога тройника (`FXPRO:USDCNH` / `ALFAFX:…` / bare). */
@@ -296,7 +305,7 @@ function isForexCnhLeg(code: string): boolean {
   if (u === 'USDCNH' || u === 'EURCNH' || u === 'USDCNY' || u === 'EURCNY') {
     return true
   }
-  return /^(FXPRO|ALFAFX|BCSFX|VANTAGE):(USDCNH|EURCNH|USDCNY|EURCNY)$/.test(u)
+  return /^(FXPRO|ALFAFX|BCSFX|VANTAGE|GERCHIK):(USDCNH|EURCNH|USDCNY|EURCNY)$/.test(u)
 }
 
 /**
@@ -950,6 +959,9 @@ export const ARB_BCSFX_PAIRS: ArbPair[] = buildForexBrokerPairs('BCSFX', 'BCS')
 /** MOEX ↔ Vantage Web (Tauri hub, после login). */
 export const ARB_VANTAGE_PAIRS: ArbPair[] = buildForexBrokerPairs('VANTAGE', 'Vantage')
 
+/** MOEX ↔ Gerchik MT5 (Tauri hub, после login). */
+export const ARB_GERCHIK_PAIRS: ArbPair[] = buildForexBrokerPairs('GERCHIK', 'Gerchik')
+
 /**
  * Forex-список: базовые FORTS + FXPRO (если передан includeFxpro).
  * @deprecated для UI — {@link getArbPairsByFilters}
@@ -973,6 +985,7 @@ export type ArbFilterId =
   | 'alfafx'
   | 'bcsfx'
   | 'vantage'
+  | 'gerchik'
   | 'stocks'
   | 'aster'
   | 'bybit'
@@ -988,6 +1001,8 @@ export interface ArbForexAvailability {
   bcsfx: boolean
   /** Vantage Web (Tauri, после login). */
   vantage: boolean
+  /** Gerchik MT5 Web (Tauri, после login). */
+  gerchik: boolean
 }
 
 /** Плашки, которые нельзя выключить. */
@@ -1022,7 +1037,7 @@ export const ARB_PAIRS: ArbPair[] = [
 export function getArbPairs(availability: boolean | ArbForexAvailability): ArbPair[] {
   const avail =
     typeof availability === 'boolean'
-      ? { fxpro: availability, alfafx: false, bcsfx: false, vantage: false }
+      ? { fxpro: availability, alfafx: false, bcsfx: false, vantage: false, gerchik: false }
       : availability
   const out = [...ARB_PAIRS]
   if (avail.fxpro) {
@@ -1036,6 +1051,9 @@ export function getArbPairs(availability: boolean | ArbForexAvailability): ArbPa
   }
   if (avail.vantage) {
     out.push(...ARB_VANTAGE_PAIRS)
+  }
+  if (avail.gerchik) {
+    out.push(...ARB_GERCHIK_PAIRS)
   }
   return out
 }
@@ -1057,7 +1075,7 @@ export function getArbPairsByFilters(
 ): ArbPair[] {
   const avail =
     typeof availability === 'boolean'
-      ? { fxpro: availability, alfafx: false, bcsfx: false, vantage: false }
+      ? { fxpro: availability, alfafx: false, bcsfx: false, vantage: false, gerchik: false }
       : availability
   const enabled = filters instanceof Set ? filters : new Set(filters)
   const out: ArbPair[] = []
@@ -1103,6 +1121,9 @@ export function getArbPairsByFilters(
   }
   if (enabled.has('vantage') && avail.vantage) {
     add(ARB_VANTAGE_PAIRS)
+  }
+  if (enabled.has('gerchik') && avail.gerchik) {
+    add(ARB_GERCHIK_PAIRS)
   }
   return out
 }
@@ -1167,6 +1188,9 @@ export function resolveArbFilterId(pair: ArbPair): ArbFilterId {
   }
   if (ARB_VANTAGE_PAIRS.some((item) => item.id === pair.id)) {
     return 'vantage'
+  }
+  if (ARB_GERCHIK_PAIRS.some((item) => item.id === pair.id)) {
+    return 'gerchik'
   }
   return 'moex'
 }

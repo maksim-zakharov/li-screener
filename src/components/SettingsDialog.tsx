@@ -525,6 +525,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                   <SelectContent>
                     <SelectItem value="alfaforex">AlfaForex</SelectItem>
                     <SelectItem value="bcsforex">BCS Forex</SelectItem>
+                    <SelectItem value="gerchik">Gerchik</SelectItem>
                   </SelectContent>
                 </Select>
               </div>

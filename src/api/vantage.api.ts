@@ -38,7 +38,17 @@ export const VANTAGE_BROKER_KEY = 'vantageBroker'
 export const VANTAGE_EMAIL_KEY = 'vantageEmail'
 export const VANTAGE_PASSWORD_KEY = 'vantagePassword'
 export const VANTAGE_LOGGED_IN_KEY = 'vantageLoggedIn'
+/** Persist trade-сессии (без повторного browser-login). */
+export const VANTAGE_SESSION_KEY = 'vantageSession'
 export const VANTAGE_SETTINGS_CHANGED_EVENT = 'vantage-settings-changed'
+
+/** Сохранённая торговая сессия (localStorage). */
+export interface VantageStoredSession {
+  accountId: string
+  crmUserId: string
+  userToken: string
+  tradeToken: string
+}
 
 const VANTAGE_PREFIX = /^VANTAGE:/i
 
@@ -76,6 +86,10 @@ export interface VantageAuthStatus {
   broker?: string
   email?: string
   symbols?: number
+  accountId?: string
+  crmUserId?: string
+  userToken?: string
+  tradeToken?: string
   error?: string
 }
 
@@ -130,9 +144,51 @@ export function hasVantageCredentials(): boolean {
   return Boolean(loadVantageEmail().trim() && loadVantagePassword())
 }
 
+export function loadVantageStoredSession(): VantageStoredSession | null {
+  if (typeof window === 'undefined') return null
+  const raw = localStorage.getItem(VANTAGE_SESSION_KEY)
+  if (!raw) return null
+  try {
+    const parsed = JSON.parse(raw) as Partial<VantageStoredSession>
+    const accountId = String(parsed.accountId ?? '').trim()
+    const crmUserId = String(parsed.crmUserId ?? '').trim()
+    const userToken = String(parsed.userToken ?? '').trim()
+    const tradeToken = String(parsed.tradeToken ?? '').trim()
+    if (!accountId || !crmUserId || !userToken || !tradeToken) {
+      return null
+    }
+    return { accountId, crmUserId, userToken, tradeToken }
+  } catch {
+    return null
+  }
+}
+
+export function saveVantageStoredSession(session: VantageStoredSession): void {
+  if (typeof window === 'undefined') return
+  localStorage.setItem(VANTAGE_SESSION_KEY, JSON.stringify(session))
+}
+
+export function clearVantageStoredSession(): void {
+  if (typeof window === 'undefined') return
+  localStorage.removeItem(VANTAGE_SESSION_KEY)
+}
+
+function persistSessionFromAuth(data: VantageAuthStatus): void {
+  const accountId = data.accountId?.trim() ?? ''
+  const crmUserId = data.crmUserId?.trim() ?? ''
+  const userToken = data.userToken?.trim() ?? ''
+  const tradeToken = data.tradeToken?.trim() ?? ''
+  if (accountId && crmUserId && userToken && tradeToken) {
+    saveVantageStoredSession({ accountId, crmUserId, userToken, tradeToken })
+  }
+}
+
 export function hasVantageSession(): boolean {
   if (typeof window === 'undefined') return false
-  return localStorage.getItem(VANTAGE_LOGGED_IN_KEY) === 'true'
+  if (localStorage.getItem(VANTAGE_LOGGED_IN_KEY) === 'true') {
+    return true
+  }
+  return loadVantageStoredSession() != null
 }
 
 function setLoggedInFlag(on: boolean): void {
@@ -155,6 +211,43 @@ export async function fetchVantageHealth(): Promise<VantageAuthStatus> {
 interface PortalBrowserTokens {
   userToken: string
   crmUserId: string
+}
+
+/** Восстановить hub из сохранённой trade-сессии (без browser). */
+async function restoreVantageSessionFromStore(
+  broker: VantageBroker,
+  email?: string,
+): Promise<VantageAuthStatus | null> {
+  const stored = loadVantageStoredSession()
+  if (!stored) {
+    return null
+  }
+  const endpoint = vantageEndpointForBroker(broker)
+  const base = await resolveVantageApiBase()
+  const resp = await fetch(`${base}/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      broker,
+      apiBase: endpoint.apiBase,
+      wsPublic: endpoint.wsPublic,
+      portalBase: endpoint.portalBase,
+      serverId: endpoint.serverId,
+      email: email?.trim() || undefined,
+      accountId: stored.accountId,
+      crmUserId: stored.crmUserId,
+      userToken: stored.userToken,
+      tradeToken: stored.tradeToken,
+    }),
+  })
+  const data = (await resp.json()) as VantageAuthStatus & { message?: string }
+  if (!resp.ok || !data.loggedIn) {
+    clearVantageStoredSession()
+    return null
+  }
+  persistSessionFromAuth(data)
+  setLoggedInFlag(true)
+  return data
 }
 
 export async function loginVantage(
@@ -194,6 +287,7 @@ export async function loginVantage(
     setLoggedInFlag(false)
     throw new Error(data.message ?? data.error ?? `HTTP ${resp.status}`)
   }
+  persistSessionFromAuth(data)
   setLoggedInFlag(Boolean(data.loggedIn))
   notifyVantageSettingsChanged()
   return data
@@ -204,6 +298,7 @@ export async function logoutVantage(): Promise<VantageAuthStatus> {
   const resp = await fetch(`${base}/logout`, { method: 'POST' })
   const data = (await resp.json()) as VantageAuthStatus
   setLoggedInFlag(false)
+  clearVantageStoredSession()
   if (typeof window !== 'undefined') {
     localStorage.removeItem(VANTAGE_PASSWORD_KEY)
   }
@@ -212,17 +307,53 @@ export async function logoutVantage(): Promise<VantageAuthStatus> {
 }
 
 export async function ensureVantageSession(): Promise<boolean> {
-  if (!isTauriShell() || !hasVantageCredentials()) {
+  if (!isTauriShell()) {
+    return false
+  }
+  const hasCreds = hasVantageCredentials()
+  const hasStored = loadVantageStoredSession() != null
+  if (!hasCreds && !hasStored) {
     return false
   }
   try {
+    // hub поднимается асинхронно
+    for (let attempt = 0; attempt < 40; attempt++) {
+      try {
+        await resolveVantageApiBase()
+        break
+      } catch {
+        await new Promise((r) => setTimeout(r, 250))
+        if (attempt === 39) {
+          setLoggedInFlag(false)
+          return false
+        }
+      }
+    }
+
     const health = await fetchVantageHealth()
     if (health.loggedIn) {
+      persistSessionFromAuth(health)
       setLoggedInFlag(true)
       return true
     }
-    await loginVantage(loadVantageBroker(), loadVantageEmail(), loadVantagePassword())
-    return true
+
+    // После рестарта Tauri — поднять hub из localStorage (без browser).
+    const restored = await restoreVantageSessionFromStore(
+      loadVantageBroker(),
+      loadVantageEmail(),
+    )
+    if (restored?.loggedIn) {
+      notifyVantageSettingsChanged()
+      return true
+    }
+
+    // Нет валидной сессии — только если есть пароль, открываем portal.
+    if (hasCreds) {
+      await loginVantage(loadVantageBroker(), loadVantageEmail(), loadVantagePassword())
+      return true
+    }
+    setLoggedInFlag(false)
+    return false
   } catch {
     setLoggedInFlag(false)
     return false

@@ -78,9 +78,40 @@ pub struct AuthStatus {
     /// Число символов в каталоге.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub symbols: Option<usize>,
+    /// Account id (для persist).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub account_id: Option<String>,
+    /// CRM user id.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub crm_user_id: Option<String>,
+    /// Portal xtoken / userToken.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub user_token: Option<String>,
+    /// Trade-token.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub trade_token: Option<String>,
     /// Ошибка.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+}
+
+fn session_fields(client: &VantageClient) -> (Option<String>, Option<String>, Option<String>, Option<String>) {
+    let s = client.session();
+    (
+        non_empty_opt(&s.account_id),
+        non_empty_opt(&s.crm_user_id),
+        non_empty_opt(&s.user_token),
+        non_empty_opt(&s.trade_token),
+    )
+}
+
+fn non_empty_opt(s: &str) -> Option<String> {
+    let t = s.trim();
+    if t.is_empty() {
+        None
+    } else {
+        Some(t.to_string())
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -248,12 +279,17 @@ async fn health(State(hub): State<VantageHub>) -> Json<AuthStatus> {
     };
     if let Some(client) = client {
         let symbols = client.symbol_list().await.ok().map(|s| s.len());
+        let (account_id, crm_user_id, user_token, trade_token) = session_fields(&client);
         Json(AuthStatus {
             ready: true,
             logged_in: true,
             broker,
             email,
             symbols,
+            account_id,
+            crm_user_id,
+            user_token,
+            trade_token,
             error: None,
         })
     } else {
@@ -263,6 +299,10 @@ async fn health(State(hub): State<VantageHub>) -> Json<AuthStatus> {
             broker,
             email,
             symbols: None,
+            account_id: None,
+            crm_user_id: None,
+            user_token: None,
+            trade_token: None,
             error: None,
         })
     }
@@ -364,12 +404,24 @@ async fn login(State(hub): State<VantageHub>, Json(body): Json<LoginBody>) -> im
     // фоновый poll quotes → bus
     spawn_quote_poller(hub.clone());
 
+    let (account_id, crm_user_id, user_token, trade_token) = {
+        let st = hub.inner.lock();
+        st.client
+            .as_ref()
+            .map(|c| session_fields(c.as_ref()))
+            .unwrap_or((None, None, None, None))
+    };
+
     Json(AuthStatus {
         ready: true,
         logged_in: true,
         broker: broker_label,
         email: email_label,
         symbols,
+        account_id,
+        crm_user_id,
+        user_token,
+        trade_token,
         error: None,
     })
     .into_response()
@@ -424,6 +476,10 @@ async fn logout(State(hub): State<VantageHub>) -> Json<AuthStatus> {
         broker: None,
         email: None,
         symbols: None,
+        account_id: None,
+        crm_user_id: None,
+        user_token: None,
+        trade_token: None,
         error: None,
     })
 }
