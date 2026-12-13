@@ -215,6 +215,73 @@ export function isSiCnyFxPair(codes: readonly string[]): boolean {
 /** Префикс forex-брокера в тикере арбитража. */
 export type ArbForexBrokerPrefix = 'FXPRO' | 'ALFAFX' | 'BCSFX'
 
+/**
+ * Канонические символы брокера в UI-тикере (`ALFAFX:XAUUSD`).
+ * У MT5 на wire часто `XAUUSDrfd` / `#WTI` — коннектор уже нормализует;
+ * здесь маска **после** канона, и она разная по брокерам (FXPRO CNH vs Alfa RUB).
+ */
+export interface ForexBrokerSymbolMask {
+  /** Золото (обычно `XAUUSD`) */
+  xau?: string
+  /** Серебро */
+  xag?: string
+  /** Платина */
+  xpt?: string
+  /** Палладий */
+  xpd?: string
+  /** USD/CNH|CNY для тройника SI/CNY/fx */
+  usdCnh?: string
+  /** EUR/CNH|CNY для тройника EU/CNY/fx */
+  eurCnh?: string
+  /** USD/RUB спот (Alfa/BCS) */
+  usdRub?: string
+  /** EUR/RUB спот */
+  eurRub?: string
+  /** CNY/RUB спот */
+  cnyRub?: string
+}
+
+/**
+ * Маски символов по брокеру.
+ * Alfa — live-каталог trade.alfaforex.ru (XAUUSDrfd→XAUUSD, USDRUBrfd→USDRUB, …).
+ * BCS — пока как Alfa (тот же rfd-канон в Go); при расхождении править только эту запись.
+ */
+export const FOREX_BROKER_SYMBOL_MASKS: Record<
+  ArbForexBrokerPrefix,
+  ForexBrokerSymbolMask
+> = {
+  FXPRO: {
+    xau: 'XAUUSD',
+    xag: 'XAGUSD',
+    xpt: 'XPTUSD',
+    xpd: 'XPDUSD',
+    usdCnh: 'USDCNH',
+    eurCnh: 'EURCNH',
+  },
+  ALFAFX: {
+    xau: 'XAUUSD',
+    xag: 'XAGUSD',
+    xpt: 'XPTUSD',
+    xpd: 'XPDUSD',
+    usdCnh: 'USDCNY',
+    eurCnh: 'EURCNY',
+    usdRub: 'USDRUB',
+    eurRub: 'EURRUB',
+    cnyRub: 'CNYRUB',
+  },
+  BCSFX: {
+    xau: 'XAUUSD',
+    xag: 'XAGUSD',
+    xpt: 'XPTUSD',
+    xpd: 'XPDUSD',
+    usdCnh: 'USDCNY',
+    eurCnh: 'EURCNY',
+    usdRub: 'USDRUB',
+    eurRub: 'EURRUB',
+    cnyRub: 'CNYRUB',
+  },
+}
+
 /** Forex CNH-нога тройника (`FXPRO:USDCNH` / `ALFAFX:…` / bare). */
 function isForexCnhLeg(code: string): boolean {
   const u = code.trim().toUpperCase()
@@ -309,47 +376,108 @@ function forexBrokerMoexPair(
  * (GOLD/XAU)/(SILV/XAG)×100 — отношение базисов forex-брокера.
  * Лотности: 1 GOLD : 0.01 XAU + 5 SILV : 0.01 XAG.
  */
-function forexBrokerGoldSilverBasisPair(broker: ArbForexBrokerPrefix, expiry: string): ArbPair {
+function forexBrokerGoldSilverBasisPair(
+  broker: ArbForexBrokerPrefix,
+  expiry: string,
+  xau: string,
+  xag: string,
+): ArbPair {
   return ratioPair(
-    `GOLD-${expiry}/${broker}:XAUUSD/SILV-${expiry}/${broker}:XAGUSD`,
+    `GOLD-${expiry}/${broker}:${xau}/SILV-${expiry}/${broker}:${xag}`,
     [1, 0.01, 5, 0.01],
     1,
     `GOLD/XAU ÷ SILV/XAG · ${broker}`,
   )
 }
 
-/** Набор MOEX ↔ forex пар для брокера (как FXPRO). */
+/**
+ * Набор MOEX ↔ forex по маске брокера.
+ * FXPRO: металлы + CNH-тройники; Alfa/BCS: металлы + RUB-пары (+ CNY-cross если есть в маске).
+ */
 function buildForexBrokerPairs(broker: ArbForexBrokerPrefix, label: string): ArbPair[] {
-  const cnhUsd = broker === 'FXPRO' ? 'USDCNH' : 'USDCNY'
-  const cnhEur = broker === 'FXPRO' ? 'EURCNH' : 'EURCNY'
-  return [
-    forexBrokerMoexPair(broker, 'GOLD-12.26', 'XAUUSD', `GOLD · FORTS / ${label}`),
-    forexBrokerMoexPair(broker, 'GOLD-3.27', 'XAUUSD', `GOLD · FORTS / ${label}`),
-    forexBrokerMoexPair(broker, 'SILV-12.26', 'XAGUSD', `SILV · FORTS / ${label}`),
-    forexBrokerMoexPair(broker, 'SILV-3.27', 'XAGUSD', `SILV · FORTS / ${label}`),
-    forexBrokerGoldSilverBasisPair(broker, '12.26'),
-    forexBrokerGoldSilverBasisPair(broker, '3.27'),
-    forexBrokerMoexPair(broker, 'PLT-12.26', 'XPTUSD', `PLT · FORTS / ${label}`),
-    forexBrokerMoexPair(broker, 'PLT-3.27', 'XPTUSD', `PLT · FORTS / ${label}`),
-    forexBrokerMoexPair(broker, 'PLD-12.26', 'XPDUSD', `PLD · FORTS / ${label}`),
-    forexBrokerMoexPair(broker, 'PLD-3.27', 'XPDUSD', `PLD · FORTS / ${label}`),
-    fxproCnhTriplePair(
-      `SI-12.26/CNY-12.26/${broker}:${cnhUsd}`,
-      `SI/CNY · ${label} ${cnhUsd}`,
-    ),
-    fxproCnhTriplePair(
-      `SI-3.27/CNY-3.27/${broker}:${cnhUsd}`,
-      `SI/CNY · ${label} ${cnhUsd}`,
-    ),
-    fxproCnhTriplePair(
-      `EU-12.26/CNY-12.26/${broker}:${cnhEur}`,
-      `EU/CNY · ${label} ${cnhEur}`,
-    ),
-    fxproCnhTriplePair(
-      `EU-3.27/CNY-3.27/${broker}:${cnhEur}`,
-      `EU/CNY · ${label} ${cnhEur}`,
-    ),
-  ]
+  const mask = FOREX_BROKER_SYMBOL_MASKS[broker]
+  const out: ArbPair[] = []
+
+  if (mask.xau) {
+    out.push(
+      forexBrokerMoexPair(broker, 'GOLD-12.26', mask.xau, `GOLD · FORTS / ${label}`),
+      forexBrokerMoexPair(broker, 'GOLD-3.27', mask.xau, `GOLD · FORTS / ${label}`),
+    )
+  }
+  if (mask.xag) {
+    out.push(
+      forexBrokerMoexPair(broker, 'SILV-12.26', mask.xag, `SILV · FORTS / ${label}`),
+      forexBrokerMoexPair(broker, 'SILV-3.27', mask.xag, `SILV · FORTS / ${label}`),
+    )
+  }
+  if (mask.xau && mask.xag) {
+    out.push(
+      forexBrokerGoldSilverBasisPair(broker, '12.26', mask.xau, mask.xag),
+      forexBrokerGoldSilverBasisPair(broker, '3.27', mask.xau, mask.xag),
+    )
+  }
+  if (mask.xpt) {
+    out.push(
+      forexBrokerMoexPair(broker, 'PLT-12.26', mask.xpt, `PLT · FORTS / ${label}`),
+      forexBrokerMoexPair(broker, 'PLT-3.27', mask.xpt, `PLT · FORTS / ${label}`),
+    )
+  }
+  if (mask.xpd) {
+    out.push(
+      forexBrokerMoexPair(broker, 'PLD-12.26', mask.xpd, `PLD · FORTS / ${label}`),
+      forexBrokerMoexPair(broker, 'PLD-3.27', mask.xpd, `PLD · FORTS / ${label}`),
+    )
+  }
+
+  if (mask.usdRub) {
+    out.push(
+      calendarPair(`SI-12.26/${broker}:${mask.usdRub}`, `SI · ${label} ${mask.usdRub}`),
+      calendarPair(`SI-3.27/${broker}:${mask.usdRub}`, `SI · ${label} ${mask.usdRub}`),
+      calendarPair(`USDRUBF/${broker}:${mask.usdRub}`, `USDRUBF · ${label} ${mask.usdRub}`),
+    )
+  }
+  if (mask.eurRub) {
+    out.push(
+      calendarPair(`EU-12.26/${broker}:${mask.eurRub}`, `EU · ${label} ${mask.eurRub}`),
+      calendarPair(`EU-3.27/${broker}:${mask.eurRub}`, `EU · ${label} ${mask.eurRub}`),
+      calendarPair(`EURRUBF/${broker}:${mask.eurRub}`, `EURRUBF · ${label} ${mask.eurRub}`),
+    )
+  }
+  if (mask.cnyRub) {
+    out.push(
+      calendarPair(`CNY-12.26/${broker}:${mask.cnyRub}`, `CNY · ${label} ${mask.cnyRub}`),
+      calendarPair(`CNY-3.27/${broker}:${mask.cnyRub}`, `CNY · ${label} ${mask.cnyRub}`),
+      calendarPair(`CNYRUBF/${broker}:${mask.cnyRub}`, `CNYRUBF · ${label} ${mask.cnyRub}`),
+      calendarPair(`CNYRUB_TOM/${broker}:${mask.cnyRub}`, `CNYRUB_TOM · ${label} ${mask.cnyRub}`),
+    )
+  }
+
+  if (mask.usdCnh) {
+    out.push(
+      fxproCnhTriplePair(
+        `SI-12.26/CNY-12.26/${broker}:${mask.usdCnh}`,
+        `SI/CNY · ${label} ${mask.usdCnh}`,
+      ),
+      fxproCnhTriplePair(
+        `SI-3.27/CNY-3.27/${broker}:${mask.usdCnh}`,
+        `SI/CNY · ${label} ${mask.usdCnh}`,
+      ),
+    )
+  }
+  if (mask.eurCnh) {
+    out.push(
+      fxproCnhTriplePair(
+        `EU-12.26/CNY-12.26/${broker}:${mask.eurCnh}`,
+        `EU/CNY · ${label} ${mask.eurCnh}`,
+      ),
+      fxproCnhTriplePair(
+        `EU-3.27/CNY-3.27/${broker}:${mask.eurCnh}`,
+        `EU/CNY · ${label} ${mask.eurCnh}`,
+      ),
+    )
+  }
+
+  return out
 }
 
 /**
