@@ -1276,7 +1276,7 @@ export const ARB_GERCHIK_PAIRS: ArbPair[] = buildForexBrokerPairs('GERCHIK', 'Ge
 
 /**
  * Forex-список: базовые FORTS + FXPRO (если передан includeFxpro).
- * @deprecated для UI — {@link getArbPairsByFilters}
+ * @deprecated для UI — {@link getArbPairsBySelection}
  */
 export function resolveForexPairs(includeFxpro: boolean): ArbPair[] {
   if (!includeFxpro) {
@@ -1285,25 +1285,30 @@ export function resolveForexPairs(includeFxpro: boolean): ArbPair[] {
   return [...ARB_FOREX_PAIRS, ...ARB_FXPRO_PAIRS]
 }
 
-/**
- * Фильтр-плашка над поиском: Moex всегда, остальные — мультивыбор.
- * `moex` = базовые FORTS forex-спреды ({@link ARB_FOREX_PAIRS}).
- */
-export type ArbFilterId =
+/** Источник котировок / второй ноги (биржа или брокер). */
+export type ArbSourceId =
   | 'moex'
   | 'bn'
   | 'hl'
+  | 'aster'
+  | 'bybit'
+  | 'gate'
   | 'fxpro'
   | 'alfafx'
   | 'bcsfx'
   | 'vantage'
   | 'gerchik'
-  | 'stocks'
-  | 'aster'
-  | 'bybit'
-  | 'gate'
 
-/** Какие forex-брокерские плашки доступны (аккаунт подключён). */
+/** Категория спреда. */
+export type ArbCategoryId = 'forex' | 'moexStocks' | 'usStocks' | 'crypto'
+
+/**
+ * @deprecated плашки заменены на {@link ArbSourceId} + {@link ArbCategoryId}.
+ * Оставлен для совместимости deep-link / старых импортов.
+ */
+export type ArbFilterId = ArbSourceId | 'stocks'
+
+/** Какие forex-брокеры доступны (аккаунт подключён). */
 export interface ArbForexAvailability {
   /** cTrader / FXPRO (Tauri). */
   fxpro: boolean
@@ -1317,11 +1322,17 @@ export interface ArbForexAvailability {
   gerchik: boolean
 }
 
-/** Плашки, которые нельзя выключить. */
-export const ARB_ALWAYS_ON_FILTERS: readonly ArbFilterId[] = ['moex']
+/** Источники по умолчанию. */
+export const DEFAULT_ARB_SOURCES: readonly ArbSourceId[] = ['moex']
 
-/** Фильтры по умолчанию (только Moex). */
+/** Категории по умолчанию. */
+export const DEFAULT_ARB_CATEGORIES: readonly ArbCategoryId[] = ['forex']
+
+/** @deprecated используйте {@link DEFAULT_ARB_SOURCES}. */
 export const DEFAULT_ARB_FILTERS: readonly ArbFilterId[] = ['moex']
+
+/** @deprecated MOEX больше не always-on — см. настройки списка. */
+export const ARB_ALWAYS_ON_FILTERS: readonly ArbFilterId[] = []
 
 /** Пары по id списка. */
 export const ARB_PAIRS_BY_LIST: Record<ArbListId, ArbPair[]> = {
@@ -1378,18 +1389,101 @@ export function getArbPairsByList(listId: ArbListId, includeFxpro: boolean): Arb
   return ARB_PAIRS_BY_LIST[listId]
 }
 
+/** Id пар crypto *USDF ↔ CEX. */
+const CRYPTO_CEX_PAIR_IDS = new Set(
+  [
+    ...CRYPTO_MOEX_CEX_PAIRS.hl,
+    ...CRYPTO_MOEX_CEX_PAIRS.bn,
+    ...CRYPTO_MOEX_CEX_PAIRS.aster,
+    ...CRYPTO_MOEX_CEX_PAIRS.bybit,
+    ...CRYPTO_MOEX_CEX_PAIRS.gate,
+  ].map((pair) => pair.id),
+)
+
+/** Id пар US-stock *F ↔ CEX. */
+const US_STOCK_CEX_PAIR_IDS = new Set(
+  [
+    ...US_STOCK_MOEX_CEX_PAIRS.hl,
+    ...US_STOCK_MOEX_CEX_PAIRS.bn,
+    ...US_STOCK_MOEX_CEX_PAIRS.aster,
+    ...US_STOCK_MOEX_CEX_PAIRS.bybit,
+    ...US_STOCK_MOEX_CEX_PAIRS.gate,
+  ].map((pair) => pair.id),
+)
+
+/** Календарь MOEX crypto-вечник / датированный (`BTCUSDF/BTC-12.26`). */
+function isMoexCryptoCalendarPair(pair: ArbPair): boolean {
+  return /^(BTCUSDF|ETHUSDF|SOLUSDF|XRPUSDF|TRXUSDF)\//i.test(pair.ticker)
+}
+
+/** Категория пары. */
+export function resolveArbCategoryId(pair: ArbPair): ArbCategoryId {
+  if (ARB_STOCK_PAIRS.some((item) => item.id === pair.id)) {
+    return 'moexStocks'
+  }
+  if (CRYPTO_CEX_PAIR_IDS.has(pair.id) || isMoexCryptoCalendarPair(pair)) {
+    return 'crypto'
+  }
+  if (US_STOCK_CEX_PAIR_IDS.has(pair.id)) {
+    return 'usStocks'
+  }
+  return 'forex'
+}
+
+/** Источник пары (биржа / брокер / чистый MOEX). */
+export function resolveArbSourceId(pair: ArbPair): ArbSourceId {
+  if (ARB_BN_PAIRS.some((item) => item.id === pair.id)) {
+    return 'bn'
+  }
+  if (ARB_ASTER_PAIRS.some((item) => item.id === pair.id)) {
+    return 'aster'
+  }
+  if (ARB_BYBIT_PAIRS.some((item) => item.id === pair.id)) {
+    return 'bybit'
+  }
+  if (ARB_GATE_PAIRS.some((item) => item.id === pair.id)) {
+    return 'gate'
+  }
+  if (ARB_HL_PAIRS.some((item) => item.id === pair.id)) {
+    return 'hl'
+  }
+  if (ARB_FXPRO_PAIRS.some((item) => item.id === pair.id)) {
+    return 'fxpro'
+  }
+  if (ARB_ALFAFX_PAIRS.some((item) => item.id === pair.id)) {
+    return 'alfafx'
+  }
+  if (ARB_BCSFX_PAIRS.some((item) => item.id === pair.id)) {
+    return 'bcsfx'
+  }
+  if (ARB_VANTAGE_PAIRS.some((item) => item.id === pair.id)) {
+    return 'vantage'
+  }
+  if (ARB_GERCHIK_PAIRS.some((item) => item.id === pair.id)) {
+    return 'gerchik'
+  }
+  return 'moex'
+}
+
 /**
- * Объединение пар по включённым плашкам (Moex + опционально BN/HL/FXPRO/Alfa/BCS/Акции).
+ * Пары по включённым источникам и категориям.
+ * Default: MOEX + Forex → календарные FORTS / forex без crypto и без акций.
  */
-export function getArbPairsByFilters(
-  filters: ReadonlySet<ArbFilterId> | readonly ArbFilterId[],
+export function getArbPairsBySelection(
+  sources: ReadonlySet<ArbSourceId> | readonly ArbSourceId[],
+  categories: ReadonlySet<ArbCategoryId> | readonly ArbCategoryId[],
   availability: boolean | ArbForexAvailability,
 ): ArbPair[] {
   const avail =
     typeof availability === 'boolean'
       ? { fxpro: availability, alfafx: false, bcsfx: false, vantage: false, gerchik: false }
       : availability
-  const enabled = filters instanceof Set ? filters : new Set(filters)
+  const enabledSources = sources instanceof Set ? sources : new Set(sources)
+  const enabledCategories = categories instanceof Set ? categories : new Set(categories)
+  if (enabledSources.size === 0 || enabledCategories.size === 0) {
+    return []
+  }
+
   const out: ArbPair[] = []
   const seen = new Set<string>()
   const add = (pairs: readonly ArbPair[]) => {
@@ -1397,47 +1491,78 @@ export function getArbPairsByFilters(
       if (seen.has(pair.id)) {
         continue
       }
+      if (!enabledCategories.has(resolveArbCategoryId(pair))) {
+        continue
+      }
       seen.add(pair.id)
       out.push(pair)
     }
   }
-  if (enabled.has('moex')) {
+
+  if (enabledSources.has('moex')) {
     add(ARB_FOREX_PAIRS)
-  }
-  if (enabled.has('bn')) {
-    add(ARB_BN_PAIRS)
-  }
-  if (enabled.has('aster')) {
-    add(ARB_ASTER_PAIRS)
-  }
-  if (enabled.has('bybit')) {
-    add(ARB_BYBIT_PAIRS)
-  }
-  if (enabled.has('gate')) {
-    add(ARB_GATE_PAIRS)
-  }
-  if (enabled.has('hl')) {
-    add(ARB_HL_PAIRS)
-  }
-  if (enabled.has('stocks')) {
     add(ARB_STOCK_PAIRS)
   }
-  if (enabled.has('fxpro') && avail.fxpro) {
+  if (enabledSources.has('bn')) {
+    add(ARB_BN_PAIRS)
+  }
+  if (enabledSources.has('aster')) {
+    add(ARB_ASTER_PAIRS)
+  }
+  if (enabledSources.has('bybit')) {
+    add(ARB_BYBIT_PAIRS)
+  }
+  if (enabledSources.has('gate')) {
+    add(ARB_GATE_PAIRS)
+  }
+  if (enabledSources.has('hl')) {
+    add(ARB_HL_PAIRS)
+  }
+  if (enabledSources.has('fxpro') && avail.fxpro) {
     add(ARB_FXPRO_PAIRS)
   }
-  if (enabled.has('alfafx') && avail.alfafx) {
+  if (enabledSources.has('alfafx') && avail.alfafx) {
     add(ARB_ALFAFX_PAIRS)
   }
-  if (enabled.has('bcsfx') && avail.bcsfx) {
+  if (enabledSources.has('bcsfx') && avail.bcsfx) {
     add(ARB_BCSFX_PAIRS)
   }
-  if (enabled.has('vantage') && avail.vantage) {
+  if (enabledSources.has('vantage') && avail.vantage) {
     add(ARB_VANTAGE_PAIRS)
   }
-  if (enabled.has('gerchik') && avail.gerchik) {
+  if (enabledSources.has('gerchik') && avail.gerchik) {
     add(ARB_GERCHIK_PAIRS)
   }
   return out
+}
+
+/**
+ * @deprecated используйте {@link getArbPairsBySelection}.
+ * Плашка `moex` → источник moex + все категории; `stocks` → moex + moexStocks;
+ * CEX/брокер → соответствующий источник + все категории.
+ */
+export function getArbPairsByFilters(
+  filters: ReadonlySet<ArbFilterId> | readonly ArbFilterId[],
+  availability: boolean | ArbForexAvailability,
+): ArbPair[] {
+  const enabled = filters instanceof Set ? filters : new Set(filters)
+  const sources = new Set<ArbSourceId>()
+  const categories = new Set<ArbCategoryId>()
+  for (const id of enabled) {
+    if (id === 'stocks') {
+      sources.add('moex')
+      categories.add('moexStocks')
+      continue
+    }
+    sources.add(id)
+  }
+  if (categories.size === 0) {
+    categories.add('forex')
+    categories.add('moexStocks')
+    categories.add('usStocks')
+    categories.add('crypto')
+  }
+  return getArbPairsBySelection(sources, categories, availability)
 }
 
 /** Список по умолчанию. */
@@ -1469,42 +1594,15 @@ export function resolveArbListId(pair: ArbPair): ArbListId {
   return 'forex'
 }
 
-/** Плашка, которой принадлежит пара (для deep-link / авто-включения). */
+/**
+ * @deprecated для deep-link используйте {@link resolveArbSourceId} + {@link resolveArbCategoryId}.
+ * `moexStocks` → `'stocks'`, иначе источник.
+ */
 export function resolveArbFilterId(pair: ArbPair): ArbFilterId {
-  if (ARB_BN_PAIRS.some((item) => item.id === pair.id)) {
-    return 'bn'
-  }
-  if (ARB_ASTER_PAIRS.some((item) => item.id === pair.id)) {
-    return 'aster'
-  }
-  if (ARB_BYBIT_PAIRS.some((item) => item.id === pair.id)) {
-    return 'bybit'
-  }
-  if (ARB_GATE_PAIRS.some((item) => item.id === pair.id)) {
-    return 'gate'
-  }
-  if (ARB_HL_PAIRS.some((item) => item.id === pair.id)) {
-    return 'hl'
-  }
-  if (ARB_STOCK_PAIRS.some((item) => item.id === pair.id)) {
+  if (resolveArbCategoryId(pair) === 'moexStocks') {
     return 'stocks'
   }
-  if (ARB_FXPRO_PAIRS.some((item) => item.id === pair.id)) {
-    return 'fxpro'
-  }
-  if (ARB_ALFAFX_PAIRS.some((item) => item.id === pair.id)) {
-    return 'alfafx'
-  }
-  if (ARB_BCSFX_PAIRS.some((item) => item.id === pair.id)) {
-    return 'bcsfx'
-  }
-  if (ARB_VANTAGE_PAIRS.some((item) => item.id === pair.id)) {
-    return 'vantage'
-  }
-  if (ARB_GERCHIK_PAIRS.some((item) => item.id === pair.id)) {
-    return 'gerchik'
-  }
-  return 'moex'
+  return resolveArbSourceId(pair)
 }
 
 /**

@@ -2,15 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeftRight, Briefcase, Calculator, LineChart } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  ARB_ALWAYS_ON_FILTERS,
-  DEFAULT_ARB_FILTERS,
+  DEFAULT_ARB_CATEGORIES,
   DEFAULT_ARB_PAIR,
+  DEFAULT_ARB_SOURCES,
   getArbPairs,
-  getArbPairsByFilters,
-  resolveArbFilterId,
-  type ArbFilterId,
+  getArbPairsBySelection,
+  resolveArbCategoryId,
+  resolveArbSourceId,
+  type ArbCategoryId,
   type ArbForexAvailability,
   type ArbPair,
+  type ArbSourceId,
 } from '@/arbitrages/arb-pairs'
 import { loadArbPositions } from '@/arbitrages/arb-positions'
 import { useArbQuotes } from '@/arbitrages/useArbQuotes'
@@ -36,7 +38,7 @@ const TICKER_QUERY = 'ticker'
 /** Вкладки мобильного меню арбитражей. */
 type ArbMobileTab = 'chart' | 'table' | 'positions' | 'calculator'
 
-/** Доступность forex-плашек: FXPRO в Tauri; Alfa/BCS/Gerchik — независимо по MT5-сессиям. */
+/** Доступность forex-брокеров: FXPRO в Tauri; Alfa/BCS/Gerchik — по MT5-сессиям. */
 function resolveForexAvailability(): ArbForexAvailability {
   return {
     fxpro: isTauriShell(),
@@ -70,8 +72,11 @@ export function ArbitragesPage() {
   )
   const allPairs = useMemo(() => getArbPairs(forexAvailability), [forexAvailability])
   const [mobileTab, setMobileTab] = useState<ArbMobileTab>('chart')
-  const [filters, setFilters] = useState<Set<ArbFilterId>>(
-    () => new Set(DEFAULT_ARB_FILTERS),
+  const [sources, setSources] = useState<Set<ArbSourceId>>(
+    () => new Set(DEFAULT_ARB_SOURCES),
+  )
+  const [categories, setCategories] = useState<Set<ArbCategoryId>>(
+    () => new Set(DEFAULT_ARB_CATEGORIES),
   )
   const [searchParams, setSearchParams] = useSearchParams()
   const selected = useMemo(
@@ -79,12 +84,11 @@ export function ArbitragesPage() {
     [searchParams, forexAvailability],
   )
   const visiblePairs = useMemo(
-    () => getArbPairsByFilters(filters, forexAvailability),
-    [filters, forexAvailability],
+    () => getArbPairsBySelection(sources, categories, forexAvailability),
+    [sources, categories, forexAvailability],
   )
   /**
    * Quotes только для открытого списка (+ выбранный спред и тикеры позиций).
-   * Раньше ARB_PAIRS подписывал forex+stocks сразу.
    */
   const quotePairs = useMemo(() => {
     const byTicker = new Map<string, ArbPair>()
@@ -105,7 +109,7 @@ export function ArbitragesPage() {
   }, [visiblePairs, selected, allPairs])
   const quotes = useArbQuotes(quotePairs)
 
-  /** Обновить плашки после логина/логаута MT5 / Vantage. */
+  /** Обновить доступность брокеров после логина/логаута MT5 / Vantage. */
   useEffect(() => {
     const refresh = () => setForexAvailability(resolveForexAvailability())
     window.addEventListener(MT5_SETTINGS_CHANGED_EVENT, refresh)
@@ -132,18 +136,24 @@ export function ArbitragesPage() {
     )
   }, [searchParams, selected.ticker, setSearchParams])
 
-  /** Deep-link: включаем плашку источника выбранной пары (Moex остаётся). */
+  /** Deep-link: включаем источник и категорию выбранной пары. */
   useEffect(() => {
-    const needed = resolveArbFilterId(selected)
-    setFilters((prev) => {
-      if (prev.has(needed)) {
+    const neededSource = resolveArbSourceId(selected)
+    const neededCategory = resolveArbCategoryId(selected)
+    setSources((prev) => {
+      if (prev.has(neededSource)) {
         return prev
       }
       const next = new Set(prev)
-      next.add(needed)
-      for (const locked of ARB_ALWAYS_ON_FILTERS) {
-        next.add(locked)
+      next.add(neededSource)
+      return next
+    })
+    setCategories((prev) => {
+      if (prev.has(neededCategory)) {
+        return prev
       }
+      const next = new Set(prev)
+      next.add(neededCategory)
       return next
     })
   }, [selected.id])
@@ -162,19 +172,31 @@ export function ArbitragesPage() {
     [setSearchParams],
   )
 
-  const onFiltersChange = useCallback(
-    (nextFilters: Set<ArbFilterId>) => {
-      for (const locked of ARB_ALWAYS_ON_FILTERS) {
-        nextFilters.add(locked)
-      }
-      setFilters(new Set(nextFilters))
-      const pairs = getArbPairsByFilters(nextFilters, forexAvailability)
+  const ensureSelectionVisible = useCallback(
+    (nextSources: Set<ArbSourceId>, nextCategories: Set<ArbCategoryId>) => {
+      const pairs = getArbPairsBySelection(nextSources, nextCategories, forexAvailability)
       const stillVisible = pairs.some((pair) => pair.ticker === selected.ticker)
       if (!stillVisible && pairs[0]) {
         onSelect(pairs[0])
       }
     },
-    [onSelect, selected.ticker, forexAvailability],
+    [forexAvailability, onSelect, selected.ticker],
+  )
+
+  const onSourcesChange = useCallback(
+    (nextSources: Set<ArbSourceId>) => {
+      setSources(new Set(nextSources))
+      ensureSelectionVisible(nextSources, categories)
+    },
+    [categories, ensureSelectionVisible],
+  )
+
+  const onCategoriesChange = useCallback(
+    (nextCategories: Set<ArbCategoryId>) => {
+      setCategories(new Set(nextCategories))
+      ensureSelectionVisible(sources, nextCategories)
+    },
+    [sources, ensureSelectionVisible],
   )
 
   const onSelectFromTable = useCallback(
@@ -187,6 +209,17 @@ export function ArbitragesPage() {
     [isMobile, onSelect],
   )
 
+  const listProps = {
+    pairs: visiblePairs,
+    selectedTicker: selected.ticker,
+    sources,
+    categories,
+    onSourcesChange,
+    onCategoriesChange,
+    availability: forexAvailability,
+    quotes,
+  }
+
   if (isMobile) {
     return (
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -198,17 +231,8 @@ export function ArbitragesPage() {
           ) : null}
           {mobileTab === 'table' ? (
             <ArbitragesList
-              pairs={visiblePairs}
-              selectedTicker={selected.ticker}
+              {...listProps}
               onSelect={onSelectFromTable}
-              filters={filters}
-              onFiltersChange={onFiltersChange}
-              showFxproFilter={forexAvailability.fxpro}
-              showAlfafxFilter={forexAvailability.alfafx}
-              showBcsfxFilter={forexAvailability.bcsfx}
-              showVantageFilter={forexAvailability.vantage}
-              showGerchikFilter={forexAvailability.gerchik}
-              quotes={quotes}
               showDetails={false}
               className="w-full flex-1"
             />
@@ -285,19 +309,7 @@ export function ArbitragesPage() {
           className="h-[220px] overflow-hidden rounded-none bg-card"
         />
       </div>
-      <ArbitragesList
-        pairs={visiblePairs}
-        selectedTicker={selected.ticker}
-        onSelect={onSelect}
-        filters={filters}
-        onFiltersChange={onFiltersChange}
-        showFxproFilter={forexAvailability.fxpro}
-        showAlfafxFilter={forexAvailability.alfafx}
-        showBcsfxFilter={forexAvailability.bcsfx}
-        showVantageFilter={forexAvailability.vantage}
-        showGerchikFilter={forexAvailability.gerchik}
-        quotes={quotes}
-      />
+      <ArbitragesList {...listProps} onSelect={onSelect} />
     </div>
   )
 }

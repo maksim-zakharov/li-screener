@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
-import { cn } from '@/lib/utils'
+import { Search, Settings2 } from 'lucide-react'
 import {
-  ARB_ALWAYS_ON_FILTERS,
-  type ArbFilterId,
+  type ArbCategoryId,
+  type ArbForexAvailability,
   type ArbPair,
+  type ArbSourceId,
 } from '@/arbitrages/arb-pairs'
 import {
   formatArbNumber,
@@ -13,6 +13,7 @@ import {
 } from '@/arbitrages/arb-quote'
 import { useArbBbDelta } from '@/arbitrages/useArbBbDelta'
 import { useArbQuotes } from '@/arbitrages/useArbQuotes'
+import { ArbListSettingsDialog } from '@/components/ArbListSettingsDialog'
 import { ArbSpreadDetailsCard } from '@/components/ArbSpreadDetailsCard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -24,39 +25,13 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { cn } from '@/lib/utils'
 import { useIsMobile } from '@/useIsMobile'
 
 /** Колонки сортировки списка. */
 type SortKey = 'ticker' | 'last' | 'changePercent' | 'bbDelta' | 'maDelta'
 /** Направление сортировки. */
 type SortDir = 'asc' | 'desc'
-
-/** Иконки плашек (как на crypto-spreads). */
-const FILTER_CHIP_ICON: Partial<Record<ArbFilterId, string>> = {
-  moex: 'https://s3-symbol-logo.tradingview.com/moscow-exchange--big.svg',
-  stocks: 'https://s3-symbol-logo.tradingview.com/moscow-exchange--big.svg',
-  hl: 'https://s2.coinmarketcap.com/static/img/coins/64x64/32196.png',
-  bn: 'https://s2.coinmarketcap.com/static/img/exchanges/64x64/270.png',
-  aster: 'https://s2.coinmarketcap.com/static/img/coins/64x64/36341.png',
-  bybit: 'https://s2.coinmarketcap.com/static/img/exchanges/64x64/521.png',
-  gate: 'https://s2.coinmarketcap.com/static/img/exchanges/64x64/302.png',
-}
-
-/** Порядок плашек над поиском. */
-const FILTER_CHIPS: { id: ArbFilterId; label: string }[] = [
-  { id: 'bn', label: 'Binance' },
-  { id: 'aster', label: 'Aster' },
-  { id: 'bybit', label: 'Bybit' },
-  { id: 'gate', label: 'Gate' },
-  { id: 'moex', label: 'Moex' },
-  { id: 'hl', label: 'Hyperliquid' },
-  { id: 'fxpro', label: 'FXPRO' },
-  { id: 'alfafx', label: 'AlfaFX' },
-  { id: 'bcsfx', label: 'BCSFX' },
-  { id: 'vantage', label: 'Vantage' },
-  { id: 'gerchik', label: 'Gerchik' },
-  { id: 'stocks', label: 'Акции' },
-]
 
 interface ArbitragesListProps {
   /** Пары в списке */
@@ -65,20 +40,16 @@ interface ArbitragesListProps {
   selectedTicker: string
   /** Выбор пары */
   onSelect: (pair: ArbPair) => void
-  /** Включённые фильтры-плашки */
-  filters: ReadonlySet<ArbFilterId>
-  /** Смена набора фильтров */
-  onFiltersChange: (filters: Set<ArbFilterId>) => void
-  /** Показывать плашку FXPRO (Tauri) */
-  showFxproFilter?: boolean
-  /** Показывать плашку AlfaForex (MT5 аккаунт) */
-  showAlfafxFilter?: boolean
-  /** Показывать плашку BCS Forex (MT5 аккаунт) */
-  showBcsfxFilter?: boolean
-  /** Показывать плашку Vantage (Tauri, после login) */
-  showVantageFilter?: boolean
-  /** Показывать плашку Gerchik (MT5, после login) */
-  showGerchikFilter?: boolean
+  /** Включённые источники */
+  sources: ReadonlySet<ArbSourceId>
+  /** Включённые категории */
+  categories: ReadonlySet<ArbCategoryId>
+  /** Смена источников */
+  onSourcesChange: (sources: Set<ArbSourceId>) => void
+  /** Смена категорий */
+  onCategoriesChange: (categories: Set<ArbCategoryId>) => void
+  /** Доступность брокеров */
+  availability: ArbForexAvailability
   /** Live-котировки (если не переданы — подписка внутри) */
   quotes?: Record<string, ArbQuoteRow>
   /** Показывать карточку деталей под списком (десктоп) */
@@ -94,19 +65,18 @@ export function ArbitragesList({
   pairs,
   selectedTicker,
   onSelect,
-  filters,
-  onFiltersChange,
-  showFxproFilter = false,
-  showAlfafxFilter = false,
-  showBcsfxFilter = false,
-  showVantageFilter = false,
-  showGerchikFilter = false,
+  sources,
+  categories,
+  onSourcesChange,
+  onCategoriesChange,
+  availability,
   quotes: quotesProp,
   showDetails = true,
   className,
 }: ArbitragesListProps) {
   const isMobile = useIsMobile()
   const [query, setQuery] = useState('')
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [sortKey, setSortKey] = useState<SortKey>('maDelta')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
   const quotesFromHook = useArbQuotes(quotesProp ? [] : pairs)
@@ -114,20 +84,6 @@ export function ArbitragesList({
   const bbByTicker = useArbBbDelta(pairs, quotes)
   const selected = pairs.find((p) => p.ticker === selectedTicker) ?? pairs[0]
   const columnCount = 5
-  const alwaysOn = useMemo(() => new Set(ARB_ALWAYS_ON_FILTERS), [])
-
-  const visibleChips = useMemo(
-    () =>
-      FILTER_CHIPS.filter((chip) => {
-        if (chip.id === 'fxpro') return showFxproFilter
-        if (chip.id === 'alfafx') return showAlfafxFilter
-        if (chip.id === 'bcsfx') return showBcsfxFilter
-        if (chip.id === 'vantage') return showVantageFilter
-        if (chip.id === 'gerchik') return showGerchikFilter
-        return true
-      }),
-    [showFxproFilter, showAlfafxFilter, showBcsfxFilter, showVantageFilter, showGerchikFilter],
-  )
 
   const filteredPairs = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -185,22 +141,6 @@ export function ArbitragesList({
     setSortDir(key === 'ticker' ? 'asc' : 'desc')
   }
 
-  const toggleFilter = (id: ArbFilterId) => {
-    if (alwaysOn.has(id)) {
-      return
-    }
-    const next = new Set(filters)
-    if (next.has(id)) {
-      next.delete(id)
-    } else {
-      next.add(id)
-    }
-    for (const locked of alwaysOn) {
-      next.add(locked)
-    }
-    onFiltersChange(next)
-  }
-
   return (
     <aside
       className={cn(
@@ -210,43 +150,31 @@ export function ArbitragesList({
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-none bg-card">
         <div className="flex shrink-0 flex-col gap-2 px-3 py-2">
-          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Фильтры спредов">
-            {visibleChips.map((chip) => {
-              const active = filters.has(chip.id)
-              const locked = alwaysOn.has(chip.id)
-              const iconSrc = FILTER_CHIP_ICON[chip.id]
-              return (
-                <Button
-                  key={chip.id}
-                  type="button"
-                  size="xs"
-                  variant={active ? 'default' : 'secondary'}
-                  aria-pressed={active}
-                  title={locked ? 'Moex всегда включён' : undefined}
-                  className="rounded-full px-2.5"
-                  onClick={() => toggleFilter(chip.id)}
-                >
-                  {iconSrc ? (
-                    <img src={iconSrc} alt="" className="size-3.5 shrink-0 rounded-full" />
-                  ) : null}
-                  {chip.label}
-                </Button>
-              )
-            })}
-          </div>
-          <div className="relative min-w-0">
-            <Search
-              aria-hidden
-              className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[color:var(--placeholder)]"
-            />
-            <Input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Поиск…"
-              aria-label="Поиск арбитражей"
-              className="h-8 w-full pl-8"
-            />
+          <div className="flex items-center gap-1.5">
+            <div className="relative min-w-0 flex-1">
+              <Search
+                aria-hidden
+                className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-[color:var(--placeholder)]"
+              />
+              <Input
+                type="search"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                placeholder="Поиск…"
+                aria-label="Поиск арбитражей"
+                className="h-8 w-full pl-8"
+              />
+            </div>
+            <Button
+              type="button"
+              size="icon-sm"
+              variant="secondary"
+              aria-label="Настройки списка"
+              title="Настройки списка"
+              onClick={() => setSettingsOpen(true)}
+            >
+              <Settings2 className="size-4" />
+            </Button>
           </div>
         </div>
 
@@ -357,6 +285,16 @@ export function ArbitragesList({
           currentSpread={quotes[selected.ticker]?.last ?? null}
         />
       ) : null}
+
+      <ArbListSettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        sources={sources}
+        categories={categories}
+        onSourcesChange={onSourcesChange}
+        onCategoriesChange={onCategoriesChange}
+        availability={availability}
+      />
     </aside>
   )
 }
