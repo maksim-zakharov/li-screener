@@ -212,6 +212,65 @@ export function isSiCnyFxPair(codes: readonly string[]): boolean {
   return /^SI-\d/i.test(codes[0]!) && /^CNY-\d/i.test(codes[1]!)
 }
 
+/** Forex CNH-нога тройника (`FXPRO:USDCNH` / `FXPRO:EURCNH`). */
+function isFxproCnhLeg(code: string): boolean {
+  const u = code.trim().toUpperCase()
+  return (
+    u === 'FXPRO:USDCNH' ||
+    u === 'FXPRO:EURCNH' ||
+    u === 'USDCNH' ||
+    u === 'EURCNH'
+  )
+}
+
+/**
+ * Тройник SI|EU / CNY / FXPRO:USDCNH|EURCNH.
+ * Средняя CNY-нога = LAST forex CNH (как SI/CNY/USDCNH_xp в калькуляторе).
+ */
+export function isFxproCnhTriple(codes: readonly string[]): boolean {
+  if (codes.length !== 3) {
+    return false
+  }
+  const left = codes[0]!
+  const mid = codes[1]!
+  const right = codes[2]!
+  const leftOk = /^SI-\d/i.test(left) || /^EU-\d/i.test(left)
+  return leftOk && /^CNY-\d/i.test(mid) && isFxproCnhLeg(right)
+}
+
+/**
+ * Лотности SI|EU / CNY / FXPRO CNH: 1 left ↔ cnhPrice CNY ↔ 0.01 forex.
+ */
+export function resolveFxproCnhTripleLotRatios(
+  cnhPrice: number | null | undefined,
+): { lotRatios: number[]; defaultBaseLots: number } {
+  const cnyLots = cnhPrice != null && cnhPrice > 0 ? cnhPrice : 0
+  return { lotRatios: [1, cnyLots, 0.01], defaultBaseLots: 1 }
+}
+
+function fxproCnhTriplePair(ticker: string, description = ''): ArbPair {
+  const { lotRatios, defaultBaseLots } = resolveFxproCnhTripleLotRatios(null)
+  return {
+    id: ticker,
+    ticker,
+    label: ticker.replace(/\*/g, '×').replace(/\//g, ' / '),
+    description,
+    lotRatios,
+    defaultBaseLots,
+  }
+}
+
+/** MOEX FORTS / FXPRO металл (лотности как HL/BN TradeFi). */
+function fxproMoexPair(moex: string, fxSymbol: string, description: string): ArbPair {
+  const lots = tradefiCexLots(moex)
+  return ratioPair(
+    `${moex}/FXPRO:${fxSymbol}`,
+    lots.lotRatios,
+    lots.defaultBaseLots,
+    description,
+  )
+}
+
 /**
  * Лотности SI/CNY: на 1 SI лотов CNY = LAST(SI) / LAST(CNY) / 1000.
  * SI в Alor/ISS часто ~83000 — тогда /1000; если уже ~83 — не делим повторно.
@@ -536,6 +595,35 @@ export const ARB_BN_PAIRS: ArbPair[] = [
   bnMoexPair('NG-1.27', 'NATGASUSDT', 'NG · FORTS / BN'),
 ]
 
+/**
+ * MOEX ↔ FXPRO (только Tauri / локальный cTrader hub).
+ * Металлы: лотности как HL; тройки SI|EU/CNY/CNH — CNY от LAST forex.
+ */
+export const ARB_FXPRO_PAIRS: ArbPair[] = [
+  fxproMoexPair('GOLD-12.26', 'XAUUSD', 'GOLD · FORTS / FXPRO'),
+  fxproMoexPair('GOLD-3.27', 'XAUUSD', 'GOLD · FORTS / FXPRO'),
+  fxproMoexPair('SILV-12.26', 'XAGUSD', 'SILV · FORTS / FXPRO'),
+  fxproMoexPair('SILV-3.27', 'XAGUSD', 'SILV · FORTS / FXPRO'),
+  fxproMoexPair('PLT-12.26', 'XPTUSD', 'PLT · FORTS / FXPRO'),
+  fxproMoexPair('PLT-3.27', 'XPTUSD', 'PLT · FORTS / FXPRO'),
+  fxproMoexPair('PLD-12.26', 'XPDUSD', 'PLD · FORTS / FXPRO'),
+  fxproMoexPair('PLD-3.27', 'XPDUSD', 'PLD · FORTS / FXPRO'),
+  fxproCnhTriplePair('SI-12.26/CNY-12.26/FXPRO:USDCNH', 'SI/CNY · FXPRO USDCNH'),
+  fxproCnhTriplePair('SI-3.27/CNY-3.27/FXPRO:USDCNH', 'SI/CNY · FXPRO USDCNH'),
+  fxproCnhTriplePair('EU-12.26/CNY-12.26/FXPRO:EURCNH', 'EU/CNY · FXPRO EURCNH'),
+  fxproCnhTriplePair('EU-3.27/CNY-3.27/FXPRO:EURCNH', 'EU/CNY · FXPRO EURCNH'),
+]
+
+/**
+ * Forex-список: базовые FORTS + FXPRO (если передан includeFxpro).
+ */
+export function resolveForexPairs(includeFxpro: boolean): ArbPair[] {
+  if (!includeFxpro) {
+    return ARB_FOREX_PAIRS
+  }
+  return [...ARB_FOREX_PAIRS, ...ARB_FXPRO_PAIRS]
+}
+
 /** Пары по id списка. */
 export const ARB_PAIRS_BY_LIST: Record<ArbListId, ArbPair[]> = {
   forex: ARB_FOREX_PAIRS,
@@ -544,13 +632,29 @@ export const ARB_PAIRS_BY_LIST: Record<ArbListId, ArbPair[]> = {
   bn: ARB_BN_PAIRS,
 }
 
-/** Все пары (котировки / резолв ticker из query). */
+/** Все пары (котировки / резолв ticker из query). FXPRO — через getArbPairs. */
 export const ARB_PAIRS: ArbPair[] = [
   ...ARB_FOREX_PAIRS,
   ...ARB_STOCK_PAIRS,
   ...ARB_HL_PAIRS,
   ...ARB_BN_PAIRS,
 ]
+
+/** Все пары с опциональным FXPRO (Tauri). */
+export function getArbPairs(includeFxpro: boolean): ArbPair[] {
+  if (!includeFxpro) {
+    return ARB_PAIRS
+  }
+  return [...ARB_PAIRS, ...ARB_FXPRO_PAIRS]
+}
+
+/** Пары списка с опциональным FXPRO. */
+export function getArbPairsByList(listId: ArbListId, includeFxpro: boolean): ArbPair[] {
+  if (listId === 'forex') {
+    return resolveForexPairs(includeFxpro)
+  }
+  return ARB_PAIRS_BY_LIST[listId]
+}
 
 /** Список по умолчанию. */
 export const DEFAULT_ARB_LIST: ArbListId = 'forex'
@@ -568,6 +672,9 @@ export function resolveArbListId(pair: ArbPair): ArbListId {
   }
   if (ARB_STOCK_PAIRS.some((item) => item.id === pair.id)) {
     return 'stocks'
+  }
+  if (ARB_FXPRO_PAIRS.some((item) => item.id === pair.id)) {
+    return 'forex'
   }
   return 'forex'
 }

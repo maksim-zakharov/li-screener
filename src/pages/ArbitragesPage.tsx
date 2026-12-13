@@ -2,10 +2,10 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeftRight, Briefcase, Calculator, LineChart } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  ARB_PAIRS,
-  ARB_PAIRS_BY_LIST,
   DEFAULT_ARB_LIST,
   DEFAULT_ARB_PAIR,
+  getArbPairs,
+  getArbPairsByList,
   resolveArbListId,
   type ArbListId,
   type ArbPair,
@@ -17,6 +17,7 @@ import { ArbitragesList } from '@/components/ArbitragesList'
 import { ArbPositionsPanel } from '@/components/ArbPositionsPanel'
 import { ArbSpreadDetailsCard } from '@/components/ArbSpreadDetailsCard'
 import { MobileBottomNav, MobileBottomNavItem } from '@/components/ui/mobile-bottom-nav'
+import { isTauriShell } from '@/tauri/is-tauri-shell'
 import { useIsMobile } from '@/useIsMobile'
 
 /** Query-параметр выбранного спреда. */
@@ -28,12 +29,13 @@ type ArbMobileTab = 'chart' | 'table' | 'positions' | 'calculator'
 /**
  * Пара по ticker/id из query; неизвестный → default.
  */
-function resolvePairFromQuery(raw: string | null): ArbPair {
+function resolvePairFromQuery(raw: string | null, includeFxpro: boolean): ArbPair {
   const value = raw?.trim()
   if (!value) {
     return DEFAULT_ARB_PAIR
   }
-  return ARB_PAIRS.find((pair) => pair.ticker === value || pair.id === value) ?? DEFAULT_ARB_PAIR
+  const all = getArbPairs(includeFxpro)
+  return all.find((pair) => pair.ticker === value || pair.id === value) ?? DEFAULT_ARB_PAIR
 }
 
 /**
@@ -42,14 +44,19 @@ function resolvePairFromQuery(raw: string | null): ArbPair {
  */
 export function ArbitragesPage() {
   const isMobile = useIsMobile()
+  const includeFxpro = isTauriShell()
+  const allPairs = useMemo(() => getArbPairs(includeFxpro), [includeFxpro])
   const [mobileTab, setMobileTab] = useState<ArbMobileTab>('chart')
   const [listId, setListId] = useState<ArbListId>(DEFAULT_ARB_LIST)
   const [searchParams, setSearchParams] = useSearchParams()
   const selected = useMemo(
-    () => resolvePairFromQuery(searchParams.get(TICKER_QUERY)),
-    [searchParams],
+    () => resolvePairFromQuery(searchParams.get(TICKER_QUERY), includeFxpro),
+    [searchParams, includeFxpro],
   )
-  const visiblePairs = ARB_PAIRS_BY_LIST[listId]
+  const visiblePairs = useMemo(
+    () => getArbPairsByList(listId, includeFxpro),
+    [listId, includeFxpro],
+  )
   /**
    * Quotes только для открытого списка (+ выбранный спред и тикеры позиций).
    * Раньше ARB_PAIRS подписывал forex+stocks сразу.
@@ -64,13 +71,13 @@ export function ArbitragesPage() {
       if (byTicker.has(pos.ticker)) {
         continue
       }
-      const pair = ARB_PAIRS.find((item) => item.ticker === pos.ticker)
+      const pair = allPairs.find((item) => item.ticker === pos.ticker)
       if (pair) {
         byTicker.set(pair.ticker, pair)
       }
     }
     return [...byTicker.values()]
-  }, [visiblePairs, selected])
+  }, [visiblePairs, selected, allPairs])
   const quotes = useArbQuotes(quotePairs)
 
   /** Нет/битый ticker в query → пишем актуальный (replace). */
@@ -111,13 +118,13 @@ export function ArbitragesPage() {
   const onListChange = useCallback(
     (nextListId: ArbListId) => {
       setListId(nextListId)
-      const pairs = ARB_PAIRS_BY_LIST[nextListId]
+      const pairs = getArbPairsByList(nextListId, includeFxpro)
       const stillVisible = pairs.some((pair) => pair.ticker === selected.ticker)
       if (!stillVisible && pairs[0]) {
         onSelect(pairs[0])
       }
     },
-    [onSelect, selected.ticker],
+    [onSelect, selected.ticker, includeFxpro],
   )
 
   const onSelectFromTable = useCallback(
@@ -156,7 +163,7 @@ export function ArbitragesPage() {
               selectedTicker={selected.ticker}
               quotes={quotes}
               onSelectTicker={(ticker) => {
-                const pair = ARB_PAIRS.find((item) => item.ticker === ticker)
+                const pair = allPairs.find((item) => item.ticker === ticker)
                 if (pair) {
                   onSelect(pair)
                   setMobileTab('chart')
@@ -215,7 +222,7 @@ export function ArbitragesPage() {
           selectedTicker={selected.ticker}
           quotes={quotes}
           onSelectTicker={(ticker) => {
-            const pair = ARB_PAIRS.find((item) => item.ticker === ticker)
+            const pair = allPairs.find((item) => item.ticker === ticker)
             if (pair) {
               onSelect(pair)
             }

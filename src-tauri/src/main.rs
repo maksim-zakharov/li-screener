@@ -1,10 +1,14 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod ctrader_hub;
 mod replay;
 
 use std::path::PathBuf;
+use std::sync::Mutex;
 use std::time::Duration;
 use tauri::Manager;
+
+struct CtraderSessionPath(Mutex<PathBuf>);
 
 const MOEX_OI_PREFIX: &str = "https://apim.moex.com/";
 const SW_PURGE_MARKER: &str = ".sw-purged-v1";
@@ -76,24 +80,108 @@ fn get_replay_api_base() -> Result<String, String> {
         .ok_or_else(|| "Replay API ещё не запущен".into())
 }
 
+/**
+ * Base URL локального cTrader hub (`http://127.0.0.1:port`).
+ */
+#[tauri::command]
+fn get_ctrader_api_base() -> Result<String, String> {
+    ctrader_hub::ctrader_api_base().ok_or_else(|| "cTrader hub ещё не запущен".into())
+}
+
+/**
+ * Статус cTrader OAuth / Open API.
+ */
+#[tauri::command]
+async fn ctrader_auth_status(
+    state: tauri::State<'_, CtraderSessionPath>,
+) -> Result<ctrader_hub::AuthStatus, String> {
+    let path = state
+        .0
+        .lock()
+        .map_err(|_| "session path lock".to_string())?
+        .clone();
+    let base = ctrader_hub::ctrader_api_base();
+    if let Some(base) = base {
+        let url = format!("{base}/ctrader/health");
+        match reqwest::get(&url).await {
+            Ok(resp) => {
+                let body = resp
+                    .text()
+                    .await
+                    .map_err(|e| format!("ctrader health body: {e}"))?;
+                let status: ctrader_hub::AuthStatus = serde_json::from_str(&body)
+                    .map_err(|e| format!("ctrader health json: {e}"))?;
+                return Ok(status);
+            }
+            Err(e) => {
+                return Ok(ctrader_hub::AuthStatus {
+                    ready: false,
+                    account_id: None,
+                    session_path: path.display().to_string(),
+                    error: Some(format!("hub unreachable: {e}")),
+                });
+            }
+        }
+    }
+    Ok(ctrader_hub::AuthStatus {
+        ready: false,
+        account_id: None,
+        session_path: path.display().to_string(),
+        error: Some("hub не запущен".into()),
+    })
+}
+
+/**
+ * Интерактивный OAuth (браузер) → session file. После этого перезапусти hub connect через health.
+ */
+#[tauri::command]
+async fn ctrader_oauth_login(
+    state: tauri::State<'_, CtraderSessionPath>,
+) -> Result<ctrader_hub::AuthStatus, String> {
+    let path = state
+        .0
+        .lock()
+        .map_err(|_| "session path lock".to_string())?
+        .clone();
+    ctrader_hub::oauth_login(path).await
+}
+
 fn main() {
     purge_stale_service_workers_once();
+    let _ = dotenvy::dotenv();
     tauri::Builder::default()
         .setup(|app| {
-            let cache_dir = app
+            let app_data = app
                 .path()
                 .app_data_dir()
-                .map(|p| p.join("replay").join("qscalp").join("cache"))
-                .unwrap_or_else(|_| PathBuf::from("data/qscalp/cache"));
+                .unwrap_or_else(|_| PathBuf::from("data"));
+            let session_path = ctrader_hub::default_session_path(&app_data);
+            app.manage(CtraderSessionPath(Mutex::new(session_path.clone())));
+
+            let cache_dir = app_data.join("replay").join("qscalp").join("cache");
             tauri::async_runtime::spawn(async move {
                 match replay::start_replay_server(cache_dir).await {
                     Ok(base) => eprintln!("Replay API: {base}"),
                     Err(err) => eprintln!("Не удалось стартовать Replay API: {err}"),
                 }
             });
+
+            let ctrader_dir = app_data.clone();
+            tauri::async_runtime::spawn(async move {
+                match ctrader_hub::start_ctrader_hub(ctrader_dir).await {
+                    Ok(base) => eprintln!("cTrader hub: {base}"),
+                    Err(err) => eprintln!("Не удалось стартовать cTrader hub: {err}"),
+                }
+            });
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![fetch_moex_oi, get_replay_api_base])
+        .invoke_handler(tauri::generate_handler![
+            fetch_moex_oi,
+            get_replay_api_base,
+            get_ctrader_api_base,
+            ctrader_auth_status,
+            ctrader_oauth_login
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

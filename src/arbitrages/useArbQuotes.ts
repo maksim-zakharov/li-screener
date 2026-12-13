@@ -9,6 +9,12 @@ import {
 } from '@/api/binance-futures'
 import { subscribeBinanceMarkPrice } from '@/api/binance-futures-ws-hub'
 import {
+  fetchCtraderQuotes,
+  isFxproChartTicker,
+  normalizeFxproTicker,
+  subscribeCtraderQuotes,
+} from '@/api/ctrader-fxpro'
+import {
   fetchHyperliquidCoinQuotes,
   hyperliquidCoinFromChartTicker,
   hyperliquidDexFromCoin,
@@ -37,9 +43,13 @@ function cexQuoteAsAlorSymbol(
   } as AlorSymbol
 }
 
-/** Нога Alor/MOEX (не CEX). */
+/** Нога Alor/MOEX (не CEX / FXPRO). */
 function isAlorLegCode(code: string): boolean {
-  return !isHyperliquidChartTicker(code) && !isBinanceChartTicker(code)
+  return (
+    !isHyperliquidChartTicker(code) &&
+    !isBinanceChartTicker(code) &&
+    !isFxproChartTicker(code)
+  )
 }
 
 /**
@@ -89,6 +99,8 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
     const bnSymbols = bnCodes
       .map((code) => binanceSymbolFromChartTicker(code))
       .filter((symbol): symbol is string => Boolean(symbol))
+    const fxCodes = codes.filter((code) => isFxproChartTicker(code))
+    const fxSymbols = fxCodes.map((code) => normalizeFxproTicker(code))
 
     const startAlor = async () => {
       if (moexCodes.length === 0 || !getAlorRefreshToken()) {
@@ -229,7 +241,45 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
       }
     }
 
-    void Promise.all([startAlor(), startHl(), startBn()]).catch((error) => {
+    const startFx = async () => {
+      if (fxSymbols.length === 0) {
+        return
+      }
+      try {
+        const quotes = await fetchCtraderQuotes(fxSymbols)
+        if (cancelled) {
+          return
+        }
+        for (const code of fxCodes) {
+          const key = normalizeFxproTicker(code)
+          const q = quotes.get(key)
+          if (!q || q.last == null) {
+            continue
+          }
+          prevByCode.set(code, null)
+          legs.set(code, cexQuoteAsAlorSymbol(code, q.last, null))
+          legs.set(key, cexQuoteAsAlorSymbol(key, q.last, null))
+        }
+        emitAll()
+      } catch (error) {
+        console.warn('Arb FXPRO quotes snapshot:', error)
+      }
+      for (const code of fxCodes) {
+        const key = normalizeFxproTicker(code)
+        unsubs.push(
+          subscribeCtraderQuotes(key, (quote) => {
+            if (cancelled || quote.last == null) {
+              return
+            }
+            legs.set(code, cexQuoteAsAlorSymbol(code, quote.last, prevByCode.get(code) ?? null))
+            legs.set(key, cexQuoteAsAlorSymbol(key, quote.last, prevByCode.get(code) ?? null))
+            emitAll()
+          }),
+        )
+      }
+    }
+
+    void Promise.all([startAlor(), startHl(), startBn(), startFx()]).catch((error) => {
       console.warn('Arb quotes: ошибка подписки', error)
     })
 

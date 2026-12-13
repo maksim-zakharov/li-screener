@@ -1,0 +1,9 @@
+[[permission]]
+identifier = "allow-ctrader-auth-status"
+description = "Разрешает статус cTrader OAuth/Open API"
+commands.allow = ["ctrader_auth_status"]
+
+[[permission]]
+identifier = "allow-ctrader-oauth-login"
+description = "Разрешает интерактивный OAuth login cTrader"
+commands.allow = ["ctrader_oauth_login"]

@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-get-ctrader-api-base"
+description = "Разрешает получить base URL локального cTrader hub"
+commands.allow = ["get_ctrader_api_base"]

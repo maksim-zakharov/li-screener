@@ -6,6 +6,17 @@ UI-кит, токены и дизайн перенесены из [smartmoney-cl
 
 Роутинг через `HashRouter` — подходит для GitHub Pages.
 
+## cTrader / FXPRO в Tauri
+
+В desktop-сборке (`npm run tauri:dev`) поднимается локальный hub на `rust-ctrader-connector`:
+котировки WS + свечи REST для ног `FXPRO:*`. Связки MOEX↔FXPRO появляются только в оболочке Tauri
+(список Forex на `/#/arbitrages`).
+
+`CTRADER_CLIENT_ID` / `CTRADER_CLIENT_SECRET` **вшиваются в бинарь при сборке** (`src-tauri/build.rs`):
+из env или из `.env` / `src-tauri/.env`. После смены кредов — пересобрать Tauri.
+Сессия: `app_data/ctrader-session.json` (или `CTRADER_SESSION_PATH`).  
+OAuth: invoke `ctrader_oauth_login` (redirect `http://127.0.0.1:18765/callback` в Open API portal).
+
 ## Скрипты
 
 ```bash

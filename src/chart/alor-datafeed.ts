@@ -32,6 +32,14 @@ import {
   subscribeBinanceMarkPrice,
 } from '@/api/binance-futures-ws-hub'
 import {
+  fetchCtraderCandles,
+  fetchCtraderQuotes,
+  isFxproChartTicker,
+  normalizeFxproTicker,
+  subscribeCtraderCandle,
+  subscribeCtraderQuotes,
+} from '@/api/ctrader-fxpro'
+import {
   fetchHyperliquidCoinQuotes,
   fetchHyperliquidCandles,
   hyperliquidCoinFromChartTicker,
@@ -55,9 +63,13 @@ import {
 } from '@/chart/alor-spread'
 import { processChartBarForAlerts } from '@/chart/chart-price-alerts'
 
-/** Нога Alor/MOEX (не CEX). */
+/** Нога Alor/MOEX (не CEX / FXPRO). */
 function isAlorLegCode(code: string): boolean {
-  return !isHyperliquidChartTicker(code) && !isBinanceChartTicker(code)
+  return (
+    !isHyperliquidChartTicker(code) &&
+    !isBinanceChartTicker(code) &&
+    !isFxproChartTicker(code)
+  )
 }
 
 /** Сессия MOEX для TradingView (как в smartmoney chart-session). */
@@ -462,6 +474,29 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           console.warn('BN quotes initial:', error)
         }
       }
+      const fxCodes = allLegCodes.filter((code) => isFxproChartTicker(code))
+      if (fxCodes.length > 0) {
+        try {
+          const quotes = await fetchCtraderQuotes(fxCodes.map((c) => normalizeFxproTicker(c)))
+          for (const code of fxCodes) {
+            const key = normalizeFxproTicker(code)
+            const q = quotes.get(key)
+            if (!q || q.last == null) {
+              continue
+            }
+            byCode.set(code, {
+              symbol: code,
+              last_price: q.last,
+            } as AlorSymbol)
+            byCode.set(key, {
+              symbol: key,
+              last_price: q.last,
+            } as AlorSymbol)
+          }
+        } catch (error) {
+          console.warn('FXPRO quotes snapshot:', error)
+        }
+      }
       const out: QuoteData[] = []
       for (const { chartName, code, wire } of simple) {
         out.push(mapAlorSymbolToQuote(chartName, byCode.get(wire) ?? byCode.get(code)))
@@ -513,6 +548,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
 
       const hlLegCodes = new Set<string>()
       const bnLegCodes = new Set<string>()
+      const fxLegCodes = new Set<string>()
       for (const chartName of unique) {
         const legs = parseComposite(chartName)
         if (legs && legs.length >= 2) {
@@ -528,6 +564,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             }
             if (isBinanceChartTicker(code)) {
               bnLegCodes.add(code)
+              continue
+            }
+            if (isFxproChartTicker(code)) {
+              fxLegCodes.add(code)
               continue
             }
             unsubs.push(
@@ -674,6 +714,47 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
                 symbol: code,
                 last_price: quote.last,
                 prev_close_price: prev ?? undefined,
+              } as AlorSymbol)
+              emitComposites()
+            }),
+          )
+        }
+      }
+
+      if (fxLegCodes.size > 0) {
+        const fxCodesList = [...fxLegCodes]
+        void (async () => {
+          try {
+            const quotes = await fetchCtraderQuotes(fxCodesList.map((c) => normalizeFxproTicker(c)))
+            if (subState.cancelled) {
+              return
+            }
+            for (const code of fxCodesList) {
+              const key = normalizeFxproTicker(code)
+              const q = quotes.get(key)
+              if (!q || q.last == null) {
+                continue
+              }
+              compositeLegs.set(code, {
+                symbol: code,
+                last_price: q.last,
+              } as AlorSymbol)
+            }
+            emitComposites()
+          } catch (error) {
+            console.warn('FXPRO quotes snapshot:', error)
+          }
+        })()
+        for (const code of fxCodesList) {
+          const key = normalizeFxproTicker(code)
+          unsubs.push(
+            subscribeCtraderQuotes(key, (quote) => {
+              if (subState.cancelled || quote.last == null) {
+                return
+              }
+              compositeLegs.set(code, {
+                symbol: code,
+                last_price: quote.last,
               } as AlorSymbol)
               emitComposites()
             }),
@@ -1004,6 +1085,22 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       })
     }
 
+    if (isFxproChartTicker(opts.code)) {
+      return subscribeCtraderCandle(opts.code, opts.tf, (bar) => {
+        if (opts.subState.cancelled) {
+          return
+        }
+        opts.onData({
+          time: bar.time,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+          volume: bar.volume,
+        })
+      })
+    }
+
     const sharedUnsub = alorSharedSubscribe({
       kind: 'candles',
       params: {
@@ -1216,6 +1313,27 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const candles = await fetchBinanceCandles({
         symbol: bnSymbol,
         interval,
+        fromSec,
+        toSec,
+      })
+      const toMs = toSec * 1000
+      return candles
+        .map((bar) => ({
+          time: bar.time * 1000,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+          volume: bar.volume,
+        }))
+        .filter((bar) => Number.isFinite(bar.time) && bar.time <= toMs)
+        .sort((a, b) => a.time - b.time)
+    }
+
+    if (isFxproChartTicker(symbol)) {
+      const candles = await fetchCtraderCandles({
+        symbol,
+        tf,
         fromSec,
         toSec,
       })

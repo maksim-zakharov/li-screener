@@ -2,11 +2,13 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   isEdFxTriple,
   isFxCnyrubfPair,
+  isFxproCnhTriple,
   isSiCnyFxPair,
   isUcnyFxTriple,
   resolveEdFuturesCode,
   resolveEdFxTripleLotRatios,
   resolveFxCnyrubfPairLotRatios,
+  resolveFxproCnhTripleLotRatios,
   resolveMetalFuturesCode,
   resolveMetalTripleKind,
   resolveMetalTripleLotRatios,
@@ -19,6 +21,11 @@ import { fetchMoexIssLast } from '@/arbitrages/moex-iss-last'
 import { extractLegPrices } from '@/arbitrages/arb-quote'
 import { getAlorRefreshToken } from '@/api/alor-client'
 import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
+import {
+  fetchCtraderQuotes,
+  normalizeFxproTicker,
+  subscribeCtraderQuotes,
+} from '@/api/ctrader-fxpro'
 
 /** Обновление LAST металла / ED / UCNY. */
 const POLL_MS = 30_000
@@ -57,6 +64,7 @@ export function useMetalTripleLots(
   const metalCode = useMemo(() => resolveMetalFuturesCode(codes), [codes])
   const edTriple = useMemo(() => isEdFxTriple(codes), [codes])
   const ucnyTriple = useMemo(() => isUcnyFxTriple(codes), [codes])
+  const fxproCnhTriple = useMemo(() => isFxproCnhTriple(codes), [codes])
   const siCnyPair = useMemo(() => isSiCnyFxPair(codes), [codes])
   const fxCnyrubfPair = useMemo(() => isFxCnyrubfPair(codes), [codes])
   const twoLegAlorPair = siCnyPair || fxCnyrubfPair
@@ -65,9 +73,10 @@ export function useMetalTripleLots(
     () => (ucnyTriple ? resolveUcnyFuturesCode(codes) : null),
     [codes, ucnyTriple],
   )
+  const fxproCnhCode = fxproCnhTriple ? (codes[2] ?? null) : null
   const leftCode = twoLegAlorPair ? (codes[0] ?? null) : null
   const rightCode = twoLegAlorPair ? (codes[1] ?? null) : null
-  const quoteCode = metalCode ?? edCode ?? ucnyCode ?? leftCode
+  const quoteCode = metalCode ?? edCode ?? ucnyCode ?? fxproCnhCode ?? leftCode
   const quoteLabel =
     metalCode != null
       ? 'Металл'
@@ -75,11 +84,13 @@ export function useMetalTripleLots(
         ? 'ED'
         : ucnyCode != null
           ? 'UCNY'
-          : siCnyPair
-            ? 'SI/CNY'
-            : fxCnyrubfPair
-              ? `${leftCode}/${rightCode}`
-              : null
+          : fxproCnhCode != null
+            ? 'FXPRO CNH'
+            : siCnyPair
+              ? 'SI/CNY'
+              : fxCnyrubfPair
+                ? `${leftCode}/${rightCode}`
+                : null
 
   const [quotePrice, setQuotePrice] = useState<number | null>(null)
   const [rightLast, setRightLast] = useState<number | null>(null)
@@ -152,9 +163,46 @@ export function useMetalTripleLots(
     }
   }, [leftCode, rightCode, twoLegAlorPair])
 
+  /** FXPRO CNH: quotes hub. */
+  useEffect(() => {
+    if (!fxproCnhTriple || !fxproCnhCode) {
+      return
+    }
+    let cancelled = false
+    const key = normalizeFxproTicker(fxproCnhCode)
+    setLoading(true)
+    void fetchCtraderQuotes([key])
+      .then((quotes) => {
+        if (cancelled) {
+          return
+        }
+        const q = quotes.get(key)
+        if (q?.last != null) {
+          setQuotePrice(q.last)
+        }
+        setLoading(false)
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          console.warn('FXPRO CNH quotes:', err)
+          setLoading(false)
+        }
+      })
+    const unsub = subscribeCtraderQuotes(key, (quote) => {
+      if (cancelled || quote.last == null) {
+        return
+      }
+      setQuotePrice(quote.last)
+    })
+    return () => {
+      cancelled = true
+      unsub()
+    }
+  }, [fxproCnhCode, fxproCnhTriple])
+
   /** Металл / ED / UCNY: ISS REST poll. */
   useEffect(() => {
-    if (twoLegAlorPair) {
+    if (twoLegAlorPair || fxproCnhTriple) {
       return
     }
 
@@ -200,7 +248,7 @@ export function useMetalTripleLots(
         clearInterval(timer)
       }
     }
-  }, [quoteCode, twoLegAlorPair])
+  }, [quoteCode, twoLegAlorPair, fxproCnhTriple])
 
   const resolved = useMemo(() => {
     if (metalKind) {
@@ -211,6 +259,9 @@ export function useMetalTripleLots(
     }
     if (ucnyTriple) {
       return resolveUcnyFxTripleLotRatios(quotePrice)
+    }
+    if (fxproCnhTriple) {
+      return resolveFxproCnhTripleLotRatios(quotePrice)
     }
     if (siCnyPair) {
       return resolveSiCnyPairLotRatios(quotePrice, rightLast)
@@ -225,6 +276,7 @@ export function useMetalTripleLots(
   }, [
     edTriple,
     fxCnyrubfPair,
+    fxproCnhTriple,
     metalKind,
     pair.defaultBaseLots,
     pair.lotRatios,

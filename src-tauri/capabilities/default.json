@@ -15,6 +15,9 @@
     "core:window:allow-start-dragging",
     "core:window:allow-set-title",
     "allow-fetch-moex-oi",
-    "allow-get-replay-api-base"
+    "allow-get-replay-api-base",
+    "allow-get-ctrader-api-base",
+    "allow-ctrader-auth-status",
+    "allow-ctrader-oauth-login"
   ]
 }
