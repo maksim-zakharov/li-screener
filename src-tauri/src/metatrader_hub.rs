@@ -471,17 +471,46 @@ async fn quotes(
                 .into_response();
         }
     }
-    // ждём первый тик после subscribe
-    tokio::time::sleep(Duration::from_millis(500)).await;
-    let snap: HashMap<String, Quote> = client
-        .snapshot_quotes()
-        .into_iter()
-        .map(|q| (q.symbol.to_ascii_uppercase(), q))
-        .collect();
+    // ждём тики после subscribe (на выходных тиков может не быть)
+    let mut snap: HashMap<String, Quote> = HashMap::new();
+    for _ in 0..6 {
+        tokio::time::sleep(Duration::from_millis(400)).await;
+        snap = client
+            .snapshot_quotes()
+            .into_iter()
+            .map(|q| (q.symbol.to_ascii_uppercase(), q))
+            .collect();
+        if symbols.iter().all(|s| snap.contains_key(s)) {
+            break;
+        }
+    }
     let mut out = Vec::new();
+    let to = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    let from = to.saturating_sub(10 * 24 * 3600);
     for sym in &symbols {
         if let Some(q) = snap.get(sym) {
             out.push(QuoteDto::from(q));
+            continue;
+        }
+        // fallback: last close из истории (когда тиков нет)
+        match client.get_candles(sym, from, to, "15m").await {
+            Ok(bars) => {
+                if let Some(bar) = bars.last() {
+                    out.push(QuoteDto {
+                        symbol: sym.clone(),
+                        bid: None,
+                        ask: None,
+                        last: Some(bar.close),
+                        ts_ms: bar.time.saturating_mul(1000),
+                    });
+                }
+            }
+            Err(e) => {
+                warn!("metatrader quotes seed candles {sym}: {e}");
+            }
         }
     }
     Json(out).into_response()

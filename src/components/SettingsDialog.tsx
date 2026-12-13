@@ -18,7 +18,8 @@ import {
   type CtraderAuthStatus,
 } from '@/api/ctrader-auth'
 import {
-  fetchMetatraderHealth,
+  ensureMetatraderSession,
+  hasMetatraderCredentials,
   hasMetatraderSession,
   isMetatraderAvailable,
   loadMetatraderBroker,
@@ -114,20 +115,20 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
       setMtPassword(loadMetatraderPassword())
       setMtLoggedIn(hasMetatraderSession())
       setMtMessage(null)
-      if (showMetatrader && hasMetatraderSession()) {
+      if (showMetatrader && hasMetatraderCredentials()) {
         const brokerHint = loadMetatraderBroker()
         const loginHint = loadMetatraderLogin()
-        void fetchMetatraderHealth()
-          .then((status) => {
-            setMtLoggedIn(status.loggedIn)
+        void ensureMetatraderSession()
+          .then((ok) => {
+            setMtLoggedIn(ok)
             setMtMessage(
-              status.loggedIn
-                ? `${status.broker ?? brokerHint} · счёт ${status.login ?? loginHint}` +
-                    (status.symbols != null ? ` · ${status.symbols} символов` : '')
-                : status.error ?? 'Не в системе',
+              ok
+                ? `${brokerHint} · счёт ${loginHint} · сессия восстановлена`
+                : 'Не удалось войти в MetaTrader',
             )
           })
           .catch((error) => {
+            setMtLoggedIn(false)
             setMtMessage(error instanceof Error ? error.message : String(error))
           })
       }

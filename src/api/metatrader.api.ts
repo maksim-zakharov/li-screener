@@ -163,6 +163,71 @@ export async function fetchMetatraderHealth(): Promise<MetatraderAuthStatus> {
   return (await resp.json()) as MetatraderAuthStatus
 }
 
+/** Есть сохранённые учётные данные для автологина. */
+export function hasMetatraderCredentials(): boolean {
+  return Boolean(loadMetatraderLogin() && loadMetatraderPassword())
+}
+
+let ensureSessionInflight: Promise<boolean> | null = null
+
+/**
+ * Восстановить MT5-сессию: если hub уже loggedIn — ок;
+ * иначе логин по сохранённым broker/login/password (после рестарта Tauri).
+ */
+export async function ensureMetatraderSession(): Promise<boolean> {
+  if (!isTauriShell()) {
+    return false
+  }
+  if (ensureSessionInflight) {
+    return ensureSessionInflight
+  }
+  ensureSessionInflight = (async () => {
+    const login = loadMetatraderLogin()
+    const password = loadMetatraderPassword()
+    if (!login || !password) {
+      setLoggedInFlag(false)
+      return false
+    }
+
+    // hub поднимается асинхронно при старте Tauri
+    for (let attempt = 0; attempt < 40; attempt++) {
+      try {
+        await resolveMetatraderApiBase()
+        break
+      } catch {
+        await new Promise((r) => setTimeout(r, 250))
+        if (attempt === 39) {
+          setLoggedInFlag(false)
+          return false
+        }
+      }
+    }
+
+    try {
+      const health = await fetchMetatraderHealth()
+      if (health.loggedIn) {
+        setLoggedInFlag(true)
+        return true
+      }
+    } catch {
+      // дальше — login
+    }
+
+    try {
+      await loginMetatrader(loadMetatraderBroker(), login, password)
+      return true
+    } catch (error) {
+      console.warn('MetaTrader auto-login:', error)
+      setLoggedInFlag(false)
+      notifyMetatraderSettingsChanged()
+      return false
+    }
+  })().finally(() => {
+    ensureSessionInflight = null
+  })
+  return ensureSessionInflight
+}
+
 /** Login → hub connect (хост из фронтового пресета). */
 export async function loginMetatrader(
   broker: MetatraderBroker,
@@ -178,6 +243,7 @@ export async function loginMetatrader(
   if (!Number.isFinite(loginNum) || loginNum <= 0) {
     throw new Error('Логин должен быть номером счёта MT5')
   }
+  resetMetatraderWs()
   const resp = await fetch(`${base}/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -205,6 +271,7 @@ export async function logoutMetatrader(): Promise<void> {
     const base = await resolveMetatraderApiBase()
     await fetch(`${base}/logout`, { method: 'POST' })
   } finally {
+    resetMetatraderWs()
     setLoggedInFlag(false)
     localStorage.removeItem(MT5_PASSWORD_KEY)
     notifyMetatraderSettingsChanged()
@@ -250,9 +317,14 @@ export interface MetatraderBar {
  */
 export async function fetchMetatraderQuotes(
   symbols: string[],
+  retried = false,
 ): Promise<Map<string, MetatraderQuote>> {
   const out = new Map<string, MetatraderQuote>()
-  if (!isTauriShell() || symbols.length === 0 || !hasMetatraderSession()) {
+  if (!isTauriShell() || symbols.length === 0) {
+    return out
+  }
+  const ready = hasMetatraderSession() || (await ensureMetatraderSession())
+  if (!ready) {
     return out
   }
   const base = await resolveMetatraderApiBase()
@@ -261,6 +333,13 @@ export async function fetchMetatraderQuotes(
   const qs = encodeURIComponent(bareList.join(','))
   const resp = await fetch(`${base}/quotes?symbols=${qs}`)
   if (!resp.ok) {
+    if (resp.status === 401 && !retried) {
+      setLoggedInFlag(false)
+      const recovered = await ensureMetatraderSession()
+      if (recovered) {
+        return fetchMetatraderQuotes(symbols, true)
+      }
+    }
     throw new Error(`MetaTrader quotes HTTP ${resp.status}`)
   }
   const rows = (await resp.json()) as Array<{
@@ -306,7 +385,11 @@ export async function fetchMetatraderCandles(opts: {
   fromSec: number
   toSec: number
 }): Promise<MetatraderBar[]> {
-  if (!isTauriShell() || !hasMetatraderSession()) {
+  if (!isTauriShell()) {
+    return []
+  }
+  const ready = hasMetatraderSession() || (await ensureMetatraderSession())
+  if (!ready) {
     return []
   }
   const base = await resolveMetatraderApiBase()
@@ -359,9 +442,25 @@ const sharedMt: SharedMtWs = {
   bareToUi: new Map(),
 }
 
+/** Сброс WS после login/logout (старый сокет к мёртвой сессии). */
+function resetMetatraderWs(): void {
+  try {
+    sharedMt.ws?.close()
+  } catch {
+    // ignore
+  }
+  sharedMt.ws = null
+}
+
 async function ensureMetatraderWs(): Promise<WebSocket | null> {
-  if (!isTauriShell() || !hasMetatraderSession()) {
+  if (!isTauriShell()) {
     return null
+  }
+  if (!hasMetatraderSession()) {
+    const ok = await ensureMetatraderSession()
+    if (!ok) {
+      return null
+    }
   }
   const base = await resolveMetatraderApiBase()
   if (sharedMt.ws && (sharedMt.ws.readyState === WebSocket.OPEN || sharedMt.ws.readyState === WebSocket.CONNECTING)) {

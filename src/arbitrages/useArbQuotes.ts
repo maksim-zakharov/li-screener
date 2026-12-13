@@ -29,6 +29,7 @@ import {
 import {
   fetchMetatraderQuotes,
   isMetatraderChartTicker,
+  MT5_SETTINGS_CHANGED_EVENT,
   normalizeMetatraderTicker,
   subscribeMetatraderQuotes,
 } from '@/api/metatrader.api'
@@ -86,6 +87,14 @@ function isAlorLegCode(code: string): boolean {
 export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
   const tickersKey = useMemo(() => pairs.map((p) => p.ticker).join('|'), [pairs])
   const [byTicker, setByTicker] = useState<Record<string, ArbQuoteRow>>({})
+  /** После login/logout MT5 — переподписка, даже если список пар не менялся. */
+  const [mtSessionEpoch, setMtSessionEpoch] = useState(0)
+
+  useEffect(() => {
+    const onMt = () => setMtSessionEpoch((n) => n + 1)
+    window.addEventListener(MT5_SETTINGS_CHANGED_EVENT, onMt)
+    return () => window.removeEventListener(MT5_SETTINGS_CHANGED_EVENT, onMt)
+  }, [])
 
   useEffect(() => {
     if (pairs.length === 0) {
@@ -413,7 +422,7 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tickersKey])
+  }, [tickersKey, mtSessionEpoch])
 
   return byTicker
 }
