@@ -4,6 +4,7 @@ import {
   getCtraderAuthStatus,
   isCtraderAuthAvailable,
   startCtraderOauthLogin,
+  startCtraderOauthLogout,
   type CtraderAuthStatus,
 } from '@/api/ctrader-auth'
 import { getOiServiceToken, setOiServiceToken } from '@/api/oi-service'
@@ -46,7 +47,6 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
     try {
       const status = await getCtraderAuthStatus()
       setCtraderStatus(status)
-      setCtraderMessage(null)
     } catch (error) {
       setCtraderStatus(null)
       setCtraderMessage(error instanceof Error ? error.message : String(error))
@@ -60,6 +60,17 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
       void refreshCtraderStatus()
     }
   }, [open, refreshCtraderStatus])
+
+  // Пока настройки открыты — статус cTrader обновляется сам.
+  useEffect(() => {
+    if (!open || !showCtrader) {
+      return
+    }
+    const timer = window.setInterval(() => {
+      void refreshCtraderStatus()
+    }, 2500)
+    return () => window.clearInterval(timer)
+  }, [open, showCtrader, refreshCtraderStatus])
 
   const hasToken = tokenDraft.trim().length > 0
 
@@ -95,12 +106,33 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
     }
   }
 
+  const handleCtraderLogout = async () => {
+    setCtraderBusy(true)
+    setCtraderMessage(null)
+    try {
+      const status = await startCtraderOauthLogout()
+      setCtraderStatus(status)
+      setCtraderMessage('Выход выполнен')
+    } catch (error) {
+      setCtraderMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setCtraderBusy(false)
+    }
+  }
+
+  const ctraderLoggedIn = Boolean(ctraderStatus?.loggedIn || ctraderStatus?.ready)
+
   const ctraderLabel = (() => {
     if (!ctraderStatus) {
       return 'статус неизвестен'
     }
     if (ctraderStatus.ready) {
       return `подключено · account ${ctraderStatus.accountId ?? '—'}`
+    }
+    if (ctraderStatus.loggedIn) {
+      return ctraderStatus.error
+        ? `сессия есть · ${ctraderStatus.error}`
+        : 'сессия есть · подключение…'
     }
     if (ctraderStatus.error) {
       return ctraderStatus.error
@@ -179,22 +211,27 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
                 <p className="text-xs text-muted-foreground">{ctraderMessage}</p>
               ) : null}
               <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="secondary"
-                  disabled={ctraderBusy}
-                  onClick={() => void refreshCtraderStatus()}
-                >
-                  Обновить статус
-                </Button>
-                <Button type="button" disabled={ctraderBusy} onClick={() => void handleCtraderLogin()}>
-                  {ctraderBusy ? 'Жду браузер…' : 'Войти через cTrader'}
-                </Button>
+                {ctraderLoggedIn ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={ctraderBusy}
+                    onClick={() => void handleCtraderLogout()}
+                  >
+                    {ctraderBusy ? 'Выхожу…' : 'Выйти'}
+                  </Button>
+                ) : (
+                  <Button type="button" disabled={ctraderBusy} onClick={() => void handleCtraderLogin()}>
+                    {ctraderBusy ? 'Жду браузер…' : 'Войти через cTrader'}
+                  </Button>
+                )}
               </div>
-              <p className="text-xs text-muted-foreground">
-                Откроется системный браузер. В Open API portal должен быть redirect{' '}
-                <code className="text-[11px]">http://127.0.0.1:18765/callback</code>.
-              </p>
+              {!ctraderLoggedIn ? (
+                <p className="text-xs text-muted-foreground">
+                  Откроется системный браузер. В Open API portal должен быть redirect{' '}
+                  <code className="text-[11px]">http://127.0.0.1:18765/callback</code>.
+                </p>
+              ) : null}
             </div>
           ) : null}
         </DialogBody>

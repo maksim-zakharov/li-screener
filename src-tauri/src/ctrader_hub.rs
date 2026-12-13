@@ -12,7 +12,7 @@ use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
 use axum::response::IntoResponse;
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::Json;
 use axum::Router;
 use futures_util::{SinkExt, StreamExt};
@@ -48,6 +48,9 @@ pub fn ctrader_api_base() -> Option<String> {
 #[serde(rename_all = "camelCase")]
 pub struct AuthStatus {
     pub ready: bool,
+    /** Есть сохранённая OAuth-сессия (файл) — показывать «Выйти». */
+    #[serde(default)]
+    pub logged_in: bool,
     pub account_id: Option<i64>,
     pub session_path: String,
     pub error: Option<String>,
@@ -929,13 +932,34 @@ impl HubState {
     }
 
     async fn auth_status(&self) -> AuthStatus {
+        let ready = self.inner.client.read().await.is_some()
+            && self.inner.account_id.read().await.is_some();
+        let logged_in = ready || self.inner.session_path.is_file();
         AuthStatus {
-            ready: self.inner.client.read().await.is_some()
-                && self.inner.account_id.read().await.is_some(),
+            ready,
+            logged_in,
             account_id: *self.inner.account_id.read().await,
             session_path: self.inner.session_path.display().to_string(),
             error: self.inner.last_error.read().await.clone(),
         }
+    }
+
+    /// Выход: удалить session file и разорвать Open API.
+    async fn logout(&self) -> AuthStatus {
+        if let Some(client) = self.inner.client.write().await.take() {
+            client.close().await;
+        }
+        *self.inner.account_id.write().await = None;
+        self.inner.symbol_ids.write().await.clear();
+        self.inner.id_to_ui.write().await.clear();
+        self.inner.digits.write().await.clear();
+        self.inner.symbol_meta.write().await.clear();
+        self.inner.last_quotes.write().await.clear();
+        *self.inner.last_error.write().await = None;
+        if self.inner.session_path.is_file() {
+            let _ = std::fs::remove_file(&self.inner.session_path);
+        }
+        self.auth_status().await
     }
 
     /// Список символов Open API для TV Symbol Search (`FXPRO:NAME`).
@@ -999,11 +1023,17 @@ async fn symbol_swap(
 }
 
 async fn health(State(hub): State<HubState>) -> impl IntoResponse {
-    // После свежего OAuth пробуем поднять сессию, чтобы UI сразу видел ready.
-    if !hub.auth_status().await.ready {
+    // Поднимаем сессию только если есть session file (logged_in), иначе не спамим ошибками.
+    let status = hub.auth_status().await;
+    if !status.ready && status.logged_in {
         let _ = hub.ensure_ready().await;
+        return Json(hub.auth_status().await);
     }
-    Json(hub.auth_status().await)
+    Json(status)
+}
+
+async fn logout(State(hub): State<HubState>) -> impl IntoResponse {
+    Json(hub.logout().await)
 }
 
 async fn candles(
@@ -1257,6 +1287,7 @@ pub fn build_hub_router(session_path: PathBuf) -> Router {
     });
     Router::new()
         .route("/ctrader/health", get(health))
+        .route("/ctrader/logout", post(logout))
         .route("/ctrader/candles", get(candles))
         .route("/ctrader/quotes", get(quotes))
         .route("/ctrader/symbols", get(symbols))
@@ -1266,6 +1297,7 @@ pub fn build_hub_router(session_path: PathBuf) -> Router {
         .route("/forex/ctrader/candles", get(candles))
         .route("/forex/ctrader/quotes", get(quotes))
         .route("/forex/ctrader/health", get(health))
+        .route("/forex/ctrader/logout", post(logout))
         .route("/forex/ctrader/symbols", get(symbols))
         .route("/forex/ctrader/symbol", get(symbol_swap))
         .route("/ctrader-md/ws", get(ws_handler))
@@ -1326,6 +1358,34 @@ pub async fn oauth_login(session_path: PathBuf) -> Result<AuthStatus, String> {
     save_session(&session_path, &session).map_err(|e| e.to_string())?;
     Ok(AuthStatus {
         ready: false,
+        logged_in: session_path.is_file(),
+        account_id: None,
+        session_path: session_path.display().to_string(),
+        error: None,
+    })
+}
+
+/// Выход из cTrader: disconnect hub + удалить session file.
+pub async fn oauth_logout(session_path: PathBuf) -> Result<AuthStatus, String> {
+    if let Some(base) = ctrader_api_base() {
+        let url = format!("{base}/ctrader/logout");
+        match reqwest::Client::new().post(&url).send().await {
+            Ok(resp) => {
+                if let Ok(body) = resp.text().await {
+                    if let Ok(status) = serde_json::from_str::<AuthStatus>(&body) {
+                        return Ok(status);
+                    }
+                }
+            }
+            Err(e) => tracing::warn!("cTrader logout hub: {e}"),
+        }
+    }
+    if session_path.is_file() {
+        std::fs::remove_file(&session_path).map_err(|e| format!("удалить session: {e}"))?;
+    }
+    Ok(AuthStatus {
+        ready: false,
+        logged_in: false,
         account_id: None,
         session_path: session_path.display().to_string(),
         error: None,

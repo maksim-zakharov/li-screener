@@ -7,3 +7,8 @@ commands.allow = ["ctrader_auth_status"]
 identifier = "allow-ctrader-oauth-login"
 description = "Разрешает интерактивный OAuth login cTrader"
 commands.allow = ["ctrader_oauth_login"]
+
+[[permission]]
+identifier = "allow-ctrader-oauth-logout"
+description = "Разрешает выход из cTrader OAuth (удаление сессии)"
+commands.allow = ["ctrader_oauth_logout"]

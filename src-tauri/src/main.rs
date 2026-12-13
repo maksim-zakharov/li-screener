@@ -116,6 +116,7 @@ async fn ctrader_auth_status(
             Err(e) => {
                 return Ok(ctrader_hub::AuthStatus {
                     ready: false,
+                    logged_in: path.is_file(),
                     account_id: None,
                     session_path: path.display().to_string(),
                     error: Some(format!("hub unreachable: {e}")),
@@ -125,6 +126,7 @@ async fn ctrader_auth_status(
     }
     Ok(ctrader_hub::AuthStatus {
         ready: false,
+        logged_in: path.is_file(),
         account_id: None,
         session_path: path.display().to_string(),
         error: Some("hub не запущен".into()),
@@ -144,6 +146,21 @@ async fn ctrader_oauth_login(
         .map_err(|_| "session path lock".to_string())?
         .clone();
     ctrader_hub::oauth_login(path).await
+}
+
+/**
+ * Выход: удалить session file и отключить hub.
+ */
+#[tauri::command]
+async fn ctrader_oauth_logout(
+    state: tauri::State<'_, CtraderSessionPath>,
+) -> Result<ctrader_hub::AuthStatus, String> {
+    let path = state
+        .0
+        .lock()
+        .map_err(|_| "session path lock".to_string())?
+        .clone();
+    ctrader_hub::oauth_logout(path).await
 }
 
 fn main() {
@@ -180,7 +197,8 @@ fn main() {
             get_replay_api_base,
             get_ctrader_api_base,
             ctrader_auth_status,
-            ctrader_oauth_login
+            ctrader_oauth_login,
+            ctrader_oauth_logout
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

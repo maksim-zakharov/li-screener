@@ -1,5 +1,5 @@
 /**
- * cTrader OAuth в Tauri: статус сессии и интерактивный логин.
+ * cTrader OAuth в Tauri: статус сессии, логин и выход.
  */
 import { invoke } from '@tauri-apps/api/core'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
@@ -8,6 +8,8 @@ import { isTauriShell } from '@/tauri/is-tauri-shell'
 export interface CtraderAuthStatus {
   /** Подключены к Open API и account auth ок */
   ready: boolean
+  /** Есть сохранённая OAuth-сессия — показывать «Выйти» */
+  loggedIn: boolean
   /** Выбранный ctidTraderAccountId */
   accountId: number | null
   /** Путь к session file */
@@ -35,4 +37,11 @@ export async function getCtraderAuthStatus(): Promise<CtraderAuthStatus> {
  */
 export async function startCtraderOauthLogin(): Promise<CtraderAuthStatus> {
   return invoke<CtraderAuthStatus>('ctrader_oauth_login')
+}
+
+/**
+ * Выход: удаляет session и отключает hub.
+ */
+export async function startCtraderOauthLogout(): Promise<CtraderAuthStatus> {
+  return invoke<CtraderAuthStatus>('ctrader_oauth_logout')
 }
