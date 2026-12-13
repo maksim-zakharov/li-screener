@@ -51,6 +51,8 @@ const FILTER_CHIPS: { id: ArbFilterId; label: string }[] = [
   { id: 'moex', label: 'Moex' },
   { id: 'hl', label: 'Hyperliquid' },
   { id: 'fxpro', label: 'FXPRO' },
+  { id: 'alfafx', label: 'AlfaFX' },
+  { id: 'bcsfx', label: 'BCSFX' },
   { id: 'stocks', label: 'Акции' },
 ]
 
@@ -67,6 +69,10 @@ interface ArbitragesListProps {
   onFiltersChange: (filters: Set<ArbFilterId>) => void
   /** Показывать плашку FXPRO (Tauri) */
   showFxproFilter?: boolean
+  /** Показывать плашку AlfaForex (MT5 аккаунт) */
+  showAlfafxFilter?: boolean
+  /** Показывать плашку BCS Forex (MT5 аккаунт) */
+  showBcsfxFilter?: boolean
   /** Live-котировки (если не переданы — подписка внутри) */
   quotes?: Record<string, ArbQuoteRow>
   /** Показывать карточку деталей под списком (десктоп) */
@@ -85,6 +91,8 @@ export function ArbitragesList({
   filters,
   onFiltersChange,
   showFxproFilter = false,
+  showAlfafxFilter = false,
+  showBcsfxFilter = false,
   quotes: quotesProp,
   showDetails = true,
   className,
@@ -101,8 +109,14 @@ export function ArbitragesList({
   const alwaysOn = useMemo(() => new Set(ARB_ALWAYS_ON_FILTERS), [])
 
   const visibleChips = useMemo(
-    () => FILTER_CHIPS.filter((chip) => chip.id !== 'fxpro' || showFxproFilter),
-    [showFxproFilter],
+    () =>
+      FILTER_CHIPS.filter((chip) => {
+        if (chip.id === 'fxpro') return showFxproFilter
+        if (chip.id === 'alfafx') return showAlfafxFilter
+        if (chip.id === 'bcsfx') return showBcsfxFilter
+        return true
+      }),
+    [showFxproFilter, showAlfafxFilter, showBcsfxFilter],
   )
 
   const filteredPairs = useMemo(() => {

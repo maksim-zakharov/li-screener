@@ -26,6 +26,7 @@ import {
   normalizeFxproTicker,
   subscribeCtraderQuotes,
 } from '@/api/ctrader-fxpro'
+import { isMetatraderChartTicker } from '@/api/metatrader.api'
 import {
   fetchGateFuturesQuotes,
   gateSymbolFromChartTicker,
@@ -61,7 +62,7 @@ function cexQuoteAsAlorSymbol(
   } as AlorSymbol
 }
 
-/** Нога Alor/MOEX (не CEX / FXPRO). */
+/** Нога Alor/MOEX (не CEX / FXPRO / MT5). */
 function isAlorLegCode(code: string): boolean {
   return (
     !isHyperliquidChartTicker(code) &&
@@ -69,7 +70,8 @@ function isAlorLegCode(code: string): boolean {
     !isAsterChartTicker(code) &&
     !isBybitChartTicker(code) &&
     !isGateChartTicker(code) &&
-    !isFxproChartTicker(code)
+    !isFxproChartTicker(code) &&
+    !isMetatraderChartTicker(code)
   )
 }
 

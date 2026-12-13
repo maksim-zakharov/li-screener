@@ -194,10 +194,13 @@ const FXPRO_LEG_PRICE_SCALE: Readonly<
   /** было factor 100 → ~0.1; divisor 10 = ×1000 */
   USDCNH: { divisor: 10 },
   EURCNH: { divisor: 10 },
+  /** Alfa / BCS: те же CNY-пары, что USDCNH/EURCNH у FXPRO */
+  USDCNY: { divisor: 10 },
+  EURCNY: { divisor: 10 },
 }
 
 /**
- * Bare FXPRO-символ: `FXPRO:XAUUSD` / `XAUUSD` → `XAUUSD`.
+ * Bare forex-символ: `FXPRO:XAUUSD` / `ALFAFX:…` / `BCSFX:…` / bare → `XAUUSD`.
  */
 function fxproBareSymbol(code: string): string | null {
   const trimmed = code.trim()
@@ -205,8 +208,10 @@ function fxproBareSymbol(code: string): string | null {
     return null
   }
   const u = trimmed.toUpperCase()
-  if (u.startsWith('FXPRO:')) {
-    return u.slice('FXPRO:'.length)
+  for (const prefix of ['FXPRO:', 'ALFAFX:', 'BCSFX:'] as const) {
+    if (u.startsWith(prefix)) {
+      return u.slice(prefix.length)
+    }
   }
   if (u in FXPRO_LEG_PRICE_SCALE) {
     return u

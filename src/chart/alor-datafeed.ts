@@ -58,6 +58,7 @@ import {
   subscribeCtraderCandle,
   subscribeCtraderQuotes,
 } from '@/api/ctrader-fxpro'
+import { isMetatraderChartTicker } from '@/api/metatrader.api'
 import {
   fetchGateCandles,
   fetchGateFuturesQuotes,
@@ -92,7 +93,7 @@ import {
 } from '@/chart/alor-spread'
 import { processChartBarForAlerts } from '@/chart/chart-price-alerts'
 
-/** Нога Alor/MOEX (не CEX / FXPRO). */
+/** Нога Alor/MOEX (не CEX / FXPRO / MT5). */
 function isAlorLegCode(code: string): boolean {
   return (
     !isHyperliquidChartTicker(code) &&
@@ -100,7 +101,8 @@ function isAlorLegCode(code: string): boolean {
     !isAsterChartTicker(code) &&
     !isBybitChartTicker(code) &&
     !isGateChartTicker(code) &&
-    !isFxproChartTicker(code)
+    !isFxproChartTicker(code) &&
+    !isMetatraderChartTicker(code)
   )
 }
 

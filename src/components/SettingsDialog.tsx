@@ -44,6 +44,13 @@ import {
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
 
 interface SettingsDialogProps {
   /** Открыта ли модалка */
@@ -435,16 +442,19 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
               <div className="text-sm font-medium text-foreground">MetaTrader 5</div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="settings-mt-broker">Брокер</Label>
-                <select
-                  id="settings-mt-broker"
-                  className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                <Select
                   value={mtBroker}
                   disabled={mtBusy || mtLoggedIn}
-                  onChange={(event) => setMtBroker(event.target.value as MetatraderBroker)}
+                  onValueChange={(value) => setMtBroker(value as MetatraderBroker)}
                 >
-                  <option value="alfaforex">AlfaForex</option>
-                  <option value="bcsforex">BCS Forex</option>
-                </select>
+                  <SelectTrigger id="settings-mt-broker" className="w-full">
+                    <SelectValue placeholder="Выберите брокера" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="alfaforex">AlfaForex</SelectItem>
+                    <SelectItem value="bcsforex">BCS Forex</SelectItem>
+                  </SelectContent>
+                </Select>
               </div>
               <div className="flex flex-col gap-2">
                 <Label htmlFor="settings-mt-login">Логин (номер счёта)</Label>

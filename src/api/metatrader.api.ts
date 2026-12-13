@@ -40,8 +40,46 @@ export const MT5_LOGIN_KEY = 'metatraderLogin'
 export const MT5_PASSWORD_KEY = 'metatraderPassword'
 /** Флаг успешного входа в этой сессии UI */
 export const MT5_LOGGED_IN_KEY = 'metatraderLoggedIn'
+/** Событие смены MT5-настроек (логин/логаут) — для списка арбитражей. */
+export const MT5_SETTINGS_CHANGED_EVENT = 'metatrader-settings-changed'
+
+const ALFAFX_PREFIX = /^ALFAFX:/i
+const BCSFX_PREFIX = /^BCSFX:/i
 
 let cachedApiBase: string | null = null
+
+/** Уведомить подписчиков (арбитражи) о смене MT5-сессии. */
+export function notifyMetatraderSettingsChanged(): void {
+  if (typeof window === 'undefined') return
+  window.dispatchEvent(new Event(MT5_SETTINGS_CHANGED_EVENT))
+}
+
+/** Нога `ALFAFX:XAUUSD`. */
+export function isAlfafxChartTicker(code: string): boolean {
+  return ALFAFX_PREFIX.test(code.trim())
+}
+
+/** Нога `BCSFX:XAUUSD`. */
+export function isBcsfxChartTicker(code: string): boolean {
+  return BCSFX_PREFIX.test(code.trim())
+}
+
+/** Любая MT5-нога (Alfa / BCS). */
+export function isMetatraderChartTicker(code: string): boolean {
+  return isAlfafxChartTicker(code) || isBcsfxChartTicker(code)
+}
+
+/** Bare-символ без префикса брокера. */
+export function metatraderBareSymbol(code: string): string {
+  const raw = code.trim()
+  if (ALFAFX_PREFIX.test(raw)) {
+    return raw.replace(ALFAFX_PREFIX, '')
+  }
+  if (BCSFX_PREFIX.test(raw)) {
+    return raw.replace(BCSFX_PREFIX, '')
+  }
+  return raw
+}
 
 /** Статус hub */
 export interface MetatraderAuthStatus {
@@ -157,6 +195,7 @@ export async function loginMetatrader(
     throw new Error(body.message || `MetaTrader login HTTP ${resp.status}`)
   }
   setLoggedInFlag(Boolean(body.loggedIn))
+  notifyMetatraderSettingsChanged()
   return body
 }
 
@@ -168,5 +207,6 @@ export async function logoutMetatrader(): Promise<void> {
   } finally {
     setLoggedInFlag(false)
     localStorage.removeItem(MT5_PASSWORD_KEY)
+    notifyMetatraderSettingsChanged()
   }
 }

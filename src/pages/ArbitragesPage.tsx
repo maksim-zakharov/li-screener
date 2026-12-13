@@ -9,10 +9,16 @@ import {
   getArbPairsByFilters,
   resolveArbFilterId,
   type ArbFilterId,
+  type ArbForexAvailability,
   type ArbPair,
 } from '@/arbitrages/arb-pairs'
 import { loadArbPositions } from '@/arbitrages/arb-positions'
 import { useArbQuotes } from '@/arbitrages/useArbQuotes'
+import {
+  hasMetatraderSession,
+  loadMetatraderBroker,
+  MT5_SETTINGS_CHANGED_EVENT,
+} from '@/api/metatrader.api'
 import { AlorChart } from '@/components/AlorChart'
 import { ArbitragesList } from '@/components/ArbitragesList'
 import { ArbPositionsPanel } from '@/components/ArbPositionsPanel'
@@ -27,15 +33,26 @@ const TICKER_QUERY = 'ticker'
 /** Вкладки мобильного меню арбитражей. */
 type ArbMobileTab = 'chart' | 'table' | 'positions' | 'calculator'
 
+/** Доступность forex-плашек: FXPRO в Tauri; Alfa/BCS — при активной MT5-сессии. */
+function resolveForexAvailability(): ArbForexAvailability {
+  const mtLoggedIn = hasMetatraderSession()
+  const mtBroker = loadMetatraderBroker()
+  return {
+    fxpro: isTauriShell(),
+    alfafx: mtLoggedIn && mtBroker === 'alfaforex',
+    bcsfx: mtLoggedIn && mtBroker === 'bcsforex',
+  }
+}
+
 /**
  * Пара по ticker/id из query; неизвестный → default.
  */
-function resolvePairFromQuery(raw: string | null, includeFxpro: boolean): ArbPair {
+function resolvePairFromQuery(raw: string | null, availability: ArbForexAvailability): ArbPair {
   const value = raw?.trim()
   if (!value) {
     return DEFAULT_ARB_PAIR
   }
-  const all = getArbPairs(includeFxpro)
+  const all = getArbPairs(availability)
   return all.find((pair) => pair.ticker === value || pair.id === value) ?? DEFAULT_ARB_PAIR
 }
 
@@ -45,20 +62,22 @@ function resolvePairFromQuery(raw: string | null, includeFxpro: boolean): ArbPai
  */
 export function ArbitragesPage() {
   const isMobile = useIsMobile()
-  const includeFxpro = isTauriShell()
-  const allPairs = useMemo(() => getArbPairs(includeFxpro), [includeFxpro])
+  const [forexAvailability, setForexAvailability] = useState<ArbForexAvailability>(
+    () => resolveForexAvailability(),
+  )
+  const allPairs = useMemo(() => getArbPairs(forexAvailability), [forexAvailability])
   const [mobileTab, setMobileTab] = useState<ArbMobileTab>('chart')
   const [filters, setFilters] = useState<Set<ArbFilterId>>(
     () => new Set(DEFAULT_ARB_FILTERS),
   )
   const [searchParams, setSearchParams] = useSearchParams()
   const selected = useMemo(
-    () => resolvePairFromQuery(searchParams.get(TICKER_QUERY), includeFxpro),
-    [searchParams, includeFxpro],
+    () => resolvePairFromQuery(searchParams.get(TICKER_QUERY), forexAvailability),
+    [searchParams, forexAvailability],
   )
   const visiblePairs = useMemo(
-    () => getArbPairsByFilters(filters, includeFxpro),
-    [filters, includeFxpro],
+    () => getArbPairsByFilters(filters, forexAvailability),
+    [filters, forexAvailability],
   )
   /**
    * Quotes только для открытого списка (+ выбранный спред и тикеры позиций).
@@ -82,6 +101,13 @@ export function ArbitragesPage() {
     return [...byTicker.values()]
   }, [visiblePairs, selected, allPairs])
   const quotes = useArbQuotes(quotePairs)
+
+  /** Обновить плашки Alfa/BCS после логина/логаута MT5. */
+  useEffect(() => {
+    const refresh = () => setForexAvailability(resolveForexAvailability())
+    window.addEventListener(MT5_SETTINGS_CHANGED_EVENT, refresh)
+    return () => window.removeEventListener(MT5_SETTINGS_CHANGED_EVENT, refresh)
+  }, [])
 
   /** Нет/битый ticker в query → пишем актуальный (replace). */
   useEffect(() => {
@@ -135,13 +161,13 @@ export function ArbitragesPage() {
         nextFilters.add(locked)
       }
       setFilters(new Set(nextFilters))
-      const pairs = getArbPairsByFilters(nextFilters, includeFxpro)
+      const pairs = getArbPairsByFilters(nextFilters, forexAvailability)
       const stillVisible = pairs.some((pair) => pair.ticker === selected.ticker)
       if (!stillVisible && pairs[0]) {
         onSelect(pairs[0])
       }
     },
-    [onSelect, selected.ticker, includeFxpro],
+    [onSelect, selected.ticker, forexAvailability],
   )
 
   const onSelectFromTable = useCallback(
@@ -170,7 +196,9 @@ export function ArbitragesPage() {
               onSelect={onSelectFromTable}
               filters={filters}
               onFiltersChange={onFiltersChange}
-              showFxproFilter={includeFxpro}
+              showFxproFilter={forexAvailability.fxpro}
+              showAlfafxFilter={forexAvailability.alfafx}
+              showBcsfxFilter={forexAvailability.bcsfx}
               quotes={quotes}
               showDetails={false}
               className="w-full flex-1"
@@ -254,7 +282,9 @@ export function ArbitragesPage() {
         onSelect={onSelect}
         filters={filters}
         onFiltersChange={onFiltersChange}
-        showFxproFilter={includeFxpro}
+        showFxproFilter={forexAvailability.fxpro}
+        showAlfafxFilter={forexAvailability.alfafx}
+        showBcsfxFilter={forexAvailability.bcsfx}
         quotes={quotes}
       />
     </div>
