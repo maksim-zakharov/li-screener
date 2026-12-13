@@ -81,6 +81,40 @@ export interface CtraderBar {
   volume: number
 }
 
+/** Сводка счёта FXPRO (баланс). */
+export interface CtraderSummary {
+  /** ctidTraderAccountId */
+  accountId: number
+  /** Баланс в валюте депозита */
+  balance: number
+  /** moneyDigits */
+  moneyDigits: number
+}
+
+/**
+ * GET /ctrader/summary — баланс FXPRO.
+ */
+export async function fetchCtraderSummary(): Promise<CtraderSummary | null> {
+  const base = await getCtraderApiBase()
+  if (!base || !isTauriShell()) {
+    return null
+  }
+  const resp = await fetch(`${base}/ctrader/summary`)
+  if (!resp.ok) {
+    throw new Error(`ctrader summary HTTP ${resp.status}`)
+  }
+  const row = (await resp.json()) as {
+    accountId?: number
+    balance?: number
+    moneyDigits?: number
+  }
+  return {
+    accountId: Number(row.accountId) || 0,
+    balance: Number(row.balance) || 0,
+    moneyDigits: Number(row.moneyDigits) || 0,
+  }
+}
+
 /**
  * REST snapshot quotes.
  */

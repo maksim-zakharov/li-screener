@@ -300,6 +300,39 @@ function fxproMoexPair(moex: string, fxSymbol: string, description: string): Arb
 }
 
 /**
+ * (GOLD/XAU)/(SILV/XAG)×100 — отношение базисов FXPRO.
+ * Лотности: 1 GOLD : 0.01 XAU + 5 SILV : 0.01 XAG.
+ */
+function fxproGoldSilverBasisPair(expiry: string): ArbPair {
+  return ratioPair(
+    `GOLD-${expiry}/FXPRO:XAUUSD/SILV-${expiry}/FXPRO:XAGUSD`,
+    [1, 0.01, 5, 0.01],
+    1,
+    'GOLD/XAU ÷ SILV/XAG · FXPRO',
+  )
+}
+
+/**
+ * (GOLD/CEX)/(SILV/CEX)×100 — отношение базисов TradeFi CEX/HL.
+ * Лотности GOLD+SILV из HyperliquidCalculator: 1:10 + 1:10.
+ */
+function cexGoldSilverBasisPair(
+  expiry: string,
+  goldCex: string,
+  silverCex: string,
+  venueLabel: string,
+): ArbPair {
+  const gold = tradefiCexLots(`GOLD-${expiry}`)
+  const silv = tradefiCexLots(`SILV-${expiry}`)
+  return ratioPair(
+    `GOLD-${expiry}/${goldCex}/SILV-${expiry}/${silverCex}`,
+    [...gold.lotRatios, ...silv.lotRatios],
+    gold.defaultBaseLots,
+    `GOLD/XAU ÷ SILV/XAG · ${venueLabel}`,
+  )
+}
+
+/**
  * Лотности SI/CNY: на 1 SI лотов CNY = LAST(SI) / LAST(CNY) / 1000.
  * SI в Alor/ISS часто ~83000 — тогда /1000; если уже ~83 — не делим повторно.
  */
@@ -628,6 +661,8 @@ export const ARB_HL_PAIRS: ArbPair[] = [
   hlMoexPair('GOLD-3.27', 'xyz:GOLD', 'GOLD · FORTS / HL'),
   hlMoexPair('SILV-12.26', 'xyz:SILVER', 'SILV · FORTS / HL'),
   hlMoexPair('SILV-3.27', 'xyz:SILVER', 'SILV · FORTS / HL'),
+  cexGoldSilverBasisPair('12.26', 'HYPERLIQUID:xyz:GOLD', 'HYPERLIQUID:xyz:SILVER', 'HL'),
+  cexGoldSilverBasisPair('3.27', 'HYPERLIQUID:xyz:GOLD', 'HYPERLIQUID:xyz:SILVER', 'HL'),
   hlMoexPair('PLT-12.26', 'xyz:PLATINUM', 'PLT · FORTS / HL'),
   hlMoexPair('PLT-3.27', 'xyz:PLATINUM', 'PLT · FORTS / HL'),
   hlMoexPair('PLD-12.26', 'xyz:PALLADIUM', 'PLD · FORTS / HL'),
@@ -652,6 +687,8 @@ export const ARB_BN_PAIRS: ArbPair[] = [
   bnMoexPair('GOLD-3.27', 'XAUUSDT', 'GOLD · FORTS / BN'),
   bnMoexPair('SILV-12.26', 'XAGUSDT', 'SILV · FORTS / BN'),
   bnMoexPair('SILV-3.27', 'XAGUSDT', 'SILV · FORTS / BN'),
+  cexGoldSilverBasisPair('12.26', 'BINANCE:XAUUSDT', 'BINANCE:XAGUSDT', 'BN'),
+  cexGoldSilverBasisPair('3.27', 'BINANCE:XAUUSDT', 'BINANCE:XAGUSDT', 'BN'),
   bnMoexPair('PLT-12.26', 'XPTUSDT', 'PLT · FORTS / BN'),
   bnMoexPair('PLT-3.27', 'XPTUSDT', 'PLT · FORTS / BN'),
   bnMoexPair('PLD-12.26', 'XPDUSDT', 'PLD · FORTS / BN'),
@@ -670,6 +707,8 @@ export const ARB_ASTER_PAIRS: ArbPair[] = [
   asterMoexPair('GOLD-3.27', 'XAUUSDT', 'GOLD · FORTS / Aster'),
   asterMoexPair('SILV-12.26', 'XAGUSDT', 'SILV · FORTS / Aster'),
   asterMoexPair('SILV-3.27', 'XAGUSDT', 'SILV · FORTS / Aster'),
+  cexGoldSilverBasisPair('12.26', 'ASTER:XAUUSDT', 'ASTER:XAGUSDT', 'Aster'),
+  cexGoldSilverBasisPair('3.27', 'ASTER:XAUUSDT', 'ASTER:XAGUSDT', 'Aster'),
   asterMoexPair('PLT-12.26', 'XPTUSDT', 'PLT · FORTS / Aster'),
   asterMoexPair('PLT-3.27', 'XPTUSDT', 'PLT · FORTS / Aster'),
   asterMoexPair('PLD-12.26', 'XPDUSDT', 'PLD · FORTS / Aster'),
@@ -688,6 +727,8 @@ export const ARB_BYBIT_PAIRS: ArbPair[] = [
   bybitMoexPair('GOLD-3.27', 'XAUUSDT', 'GOLD · FORTS / Bybit'),
   bybitMoexPair('SILV-12.26', 'XAGUSDT', 'SILV · FORTS / Bybit'),
   bybitMoexPair('SILV-3.27', 'XAGUSDT', 'SILV · FORTS / Bybit'),
+  cexGoldSilverBasisPair('12.26', 'BYBIT:XAUUSDT', 'BYBIT:XAGUSDT', 'Bybit'),
+  cexGoldSilverBasisPair('3.27', 'BYBIT:XAUUSDT', 'BYBIT:XAGUSDT', 'Bybit'),
   bybitMoexPair('PLT-12.26', 'XPTUSDT', 'PLT · FORTS / Bybit'),
   bybitMoexPair('PLT-3.27', 'XPTUSDT', 'PLT · FORTS / Bybit'),
   bybitMoexPair('PLD-12.26', 'XPDUSDT', 'PLD · FORTS / Bybit'),
@@ -706,6 +747,8 @@ export const ARB_GATE_PAIRS: ArbPair[] = [
   gateMoexPair('GOLD-3.27', 'XAU_USDT', 'GOLD · FORTS / Gate'),
   gateMoexPair('SILV-12.26', 'XAG_USDT', 'SILV · FORTS / Gate'),
   gateMoexPair('SILV-3.27', 'XAG_USDT', 'SILV · FORTS / Gate'),
+  cexGoldSilverBasisPair('12.26', 'GATEIO:XAU_USDT', 'GATEIO:XAG_USDT', 'Gate'),
+  cexGoldSilverBasisPair('3.27', 'GATEIO:XAU_USDT', 'GATEIO:XAG_USDT', 'Gate'),
   gateMoexPair('PLT-12.26', 'XPT_USDT', 'PLT · FORTS / Gate'),
   gateMoexPair('PLT-3.27', 'XPT_USDT', 'PLT · FORTS / Gate'),
   gateMoexPair('PLD-12.26', 'XPD_USDT', 'PLD · FORTS / Gate'),
@@ -725,6 +768,8 @@ export const ARB_FXPRO_PAIRS: ArbPair[] = [
   fxproMoexPair('GOLD-3.27', 'XAUUSD', 'GOLD · FORTS / FXPRO'),
   fxproMoexPair('SILV-12.26', 'XAGUSD', 'SILV · FORTS / FXPRO'),
   fxproMoexPair('SILV-3.27', 'XAGUSD', 'SILV · FORTS / FXPRO'),
+  fxproGoldSilverBasisPair('12.26'),
+  fxproGoldSilverBasisPair('3.27'),
   fxproMoexPair('PLT-12.26', 'XPTUSD', 'PLT · FORTS / FXPRO'),
   fxproMoexPair('PLT-3.27', 'XPTUSD', 'PLT · FORTS / FXPRO'),
   fxproMoexPair('PLD-12.26', 'XPDUSD', 'PLD · FORTS / FXPRO'),

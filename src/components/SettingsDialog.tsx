@@ -1,6 +1,16 @@
 import { useCallback, useEffect, useState } from 'react'
 import { getAlorRefreshToken, setAlorRefreshToken } from '@/api/alor-client'
 import {
+  clearCassandraSession,
+  fetchCassandraAccount,
+  hasCassandraSession,
+  loadCassandraEmail,
+  loadCassandraPassword,
+  loadCassandraTradeAccountNumber,
+  loginCassandra,
+  saveCassandraTradeAccountNumber,
+} from '@/api/cassandra.api'
+import {
   getCtraderAuthStatus,
   isCtraderAuthAvailable,
   startCtraderOauthLogin,
@@ -8,6 +18,8 @@ import {
   type CtraderAuthStatus,
 } from '@/api/ctrader-auth'
 import { getOiServiceToken, setOiServiceToken } from '@/api/oi-service'
+import { isTauriShell } from '@/tauri/is-tauri-shell'
+import { notifyCassandraSettingsChanged } from '@/trade/cassandra-trade/useCassandraPositionsSync'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
 import { Button } from '@/components/ui/button'
 import {
@@ -30,7 +42,7 @@ interface SettingsDialogProps {
 }
 
 /**
- * Настройки приложения: Alor refresh token + cTrader OAuth (Tauri).
+ * Настройки: Alor, AlgoPack, Cassandra login, cTrader OAuth (Tauri).
  */
 export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const [tokenDraft, setTokenDraft] = useState(() => getAlorRefreshToken() ?? '')
@@ -39,6 +51,16 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const [ctraderStatus, setCtraderStatus] = useState<CtraderAuthStatus | null>(null)
   const [ctraderBusy, setCtraderBusy] = useState(false)
   const [ctraderMessage, setCtraderMessage] = useState<string | null>(null)
+  const showCassandra = isTauriShell()
+  const [cassandraEmail, setCassandraEmail] = useState(() => loadCassandraEmail())
+  const [cassandraPassword, setCassandraPassword] = useState(() => loadCassandraPassword())
+  const [cassandraBusy, setCassandraBusy] = useState(false)
+  const [cassandraMessage, setCassandraMessage] = useState<string | null>(null)
+  const [cassandraLoggedIn, setCassandraLoggedIn] = useState(() => hasCassandraSession())
+  const [cassandraTradeAccount, setCassandraTradeAccount] = useState(
+    () => loadCassandraTradeAccountNumber(),
+  )
+  const [cassandraAccounts, setCassandraAccounts] = useState<string[]>([])
 
   const refreshCtraderStatus = useCallback(async () => {
     if (!showCtrader) {
@@ -57,6 +79,30 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
     if (open) {
       setTokenDraft(getAlorRefreshToken() ?? '')
       setOiTokenDraft(getOiServiceToken() ?? '')
+      setCassandraEmail(loadCassandraEmail())
+      setCassandraPassword(loadCassandraPassword())
+      setCassandraLoggedIn(hasCassandraSession())
+      setCassandraTradeAccount(loadCassandraTradeAccountNumber())
+      setCassandraMessage(null)
+      if (hasCassandraSession()) {
+        void fetchCassandraAccount()
+          .then((account) => {
+            const numbers = [
+              ...new Set(
+                (account.tradeAccountAndBoardPairs ?? [])
+                  .map((p) => String(p.tradeAccountNumber ?? '').trim())
+                  .filter(Boolean),
+              ),
+            ]
+            setCassandraAccounts(numbers)
+            setCassandraMessage(
+              `${account.fullName || account.email} · capex ${account.capexAccountNumber}`,
+            )
+          })
+          .catch((error) => {
+            setCassandraMessage(error instanceof Error ? error.message : String(error))
+          })
+      }
       void refreshCtraderStatus()
     }
   }, [open, refreshCtraderStatus])
@@ -120,6 +166,42 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
     }
   }
 
+  const handleCassandraLogin = async () => {
+    setCassandraBusy(true)
+    setCassandraMessage(null)
+    try {
+      await loginCassandra(cassandraEmail, cassandraPassword)
+      const account = await fetchCassandraAccount()
+      const numbers = [
+        ...new Set(
+          (account.tradeAccountAndBoardPairs ?? [])
+            .map((p) => String(p.tradeAccountNumber ?? '').trim())
+            .filter(Boolean),
+        ),
+      ]
+      setCassandraAccounts(numbers)
+      setCassandraTradeAccount(loadCassandraTradeAccountNumber())
+      setCassandraLoggedIn(true)
+      setCassandraMessage(`Вход: ${account.fullName || account.email}`)
+      notifyCassandraSettingsChanged()
+    } catch (error) {
+      setCassandraLoggedIn(false)
+      setCassandraMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setCassandraBusy(false)
+    }
+  }
+
+  const handleCassandraLogout = () => {
+    clearCassandraSession()
+    setCassandraPassword('')
+    setCassandraLoggedIn(false)
+    setCassandraAccounts([])
+    setCassandraTradeAccount('')
+    setCassandraMessage('Выход выполнен')
+    notifyCassandraSettingsChanged()
+  }
+
   const ctraderLoggedIn = Boolean(ctraderStatus?.loggedIn || ctraderStatus?.ready)
 
   const ctraderLabel = (() => {
@@ -142,7 +224,7 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Настройки</DialogTitle>
           <DialogDescription>Токен Alor для загрузки свечей на графике.</DialogDescription>
@@ -203,6 +285,78 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
               </a>
             </p>
           </div>
+          {showCassandra ? (
+            <div className="flex flex-col gap-2 rounded-md border border-[rgba(166,189,213,0.2)] bg-[rgba(255,255,255,0.02)] px-3 py-3">
+              <div className="text-sm font-medium text-foreground">Cassandra (Prop)</div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="settings-cassandra-email">Email</Label>
+                <Input
+                  id="settings-cassandra-email"
+                  type="email"
+                  autoComplete="username"
+                  value={cassandraEmail}
+                  onChange={(event) => setCassandraEmail(event.target.value)}
+                  disabled={cassandraBusy}
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="settings-cassandra-password">Пароль</Label>
+                <Input
+                  id="settings-cassandra-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={cassandraPassword}
+                  onChange={(event) => setCassandraPassword(event.target.value)}
+                  disabled={cassandraBusy}
+                />
+              </div>
+              {cassandraLoggedIn && cassandraAccounts.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  <Label htmlFor="settings-cassandra-account">Торговый счёт</Label>
+                  <select
+                    id="settings-cassandra-account"
+                    className="h-9 rounded-md border border-input bg-background px-2 text-sm"
+                    value={cassandraTradeAccount}
+                    onChange={(event) => {
+                      const value = event.target.value
+                      setCassandraTradeAccount(value)
+                      saveCassandraTradeAccountNumber(value)
+                      notifyCassandraSettingsChanged()
+                    }}
+                  >
+                    {cassandraAccounts.map((account) => (
+                      <option key={account} value={account}>
+                        {account}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : null}
+              {cassandraMessage ? (
+                <p className="text-xs text-muted-foreground">{cassandraMessage}</p>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {cassandraLoggedIn ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={cassandraBusy}
+                    onClick={handleCassandraLogout}
+                  >
+                    Выйти
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    disabled={cassandraBusy || !cassandraEmail.trim() || !cassandraPassword}
+                    onClick={() => void handleCassandraLogin()}
+                  >
+                    {cassandraBusy ? 'Вхожу…' : 'Войти'}
+                  </Button>
+                )}
+              </div>
+            </div>
+          ) : null}
           {showCtrader ? (
             <div className="flex flex-col gap-2 rounded-md border border-[rgba(166,189,213,0.2)] bg-[rgba(255,255,255,0.02)] px-3 py-3">
               <div className="text-sm font-medium text-foreground">cTrader / FXPRO</div>

@@ -10,9 +10,11 @@ import { Toaster } from '@/components/ui/sonner'
 import { isOiPageEnabled } from '@/oi-page-access'
 import { isReplayPageEnabled } from '@/replay-page-access'
 import { ArbitragesPage } from '@/pages/ArbitragesPage'
+import { BalancesPage } from '@/pages/BalancesPage'
 import { ClustersPage } from '@/pages/ClustersPage'
 import { HomePage } from '@/pages/HomePage'
 import { OpenInterestPage } from '@/pages/OpenInterestPage'
+import { isTauriShell } from '@/tauri/is-tauri-shell'
 import { useIsMobile } from '@/useIsMobile'
 
 const BacktestingReplayPage = lazy(() =>
@@ -42,6 +44,14 @@ function ReplayRoute() {
   )
 }
 
+/** Балансы: только Tauri. */
+function BalancesRoute() {
+  if (!isTauriShell()) {
+    return <Navigate to="/" replace />
+  }
+  return <BalancesPage />
+}
+
 /** Корневой роутер приложения (HashRouter для GitHub Pages). */
 function App() {
   return (
@@ -55,6 +65,7 @@ function App() {
             <Route path="arbitrages" element={<ArbitragesPage />} />
             <Route path="clusters" element={<ClustersPage />} />
             <Route path="oi" element={<OpenInterestRoute />} />
+            <Route path="balances" element={<BalancesRoute />} />
             <Route path="replay" element={<ReplayRoute />} />
             {/* Старый путь → объединённые «Кластера» */}
             <Route path="cluster-chart" element={<Navigate to="/clusters" replace />} />

@@ -1,4 +1,5 @@
-// @ts-nocheck
-export default {}
-export const __stub = true
-
+export const cassandraOrdersStore = {
+  hasOrdersSnapshot(): boolean {
+    return false
+  },
+}

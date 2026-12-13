@@ -13,6 +13,7 @@ import {
 import { cn } from '@/lib/utils'
 import { isOiPageEnabled } from '@/oi-page-access'
 import { isReplayPageEnabled } from '@/replay-page-access'
+import { isTauriShell } from '@/tauri/is-tauri-shell'
 import { useIsMobile } from '@/useIsMobile'
 
 export { APP_CHROME_OFFSET_VAR } from '@/components/ui/app-header'
@@ -32,6 +33,7 @@ const DEFAULT_NAV_ITEMS: AppHeaderNavItem[] = [
   { to: '/arbitrages', label: 'Арбитражи' },
   { to: '/clusters', label: 'Кластера' },
   { to: '/oi', label: 'ОИ' },
+  { to: '/balances', label: 'Балансы' },
   { to: '/replay', label: 'Replay' },
 ]
 
@@ -50,9 +52,11 @@ export function AppHeader({ items = DEFAULT_NAV_ITEMS }: AppHeaderProps) {
   const navItems = useMemo(() => {
     const showOi = isOiPageEnabled() && !isMobile
     const showReplay = isReplayPageEnabled()
+    const showBalances = isTauriShell()
     return items.filter((item) => {
       if (item.to === '/oi') return showOi
       if (item.to === '/replay') return showReplay
+      if (item.to === '/balances') return showBalances
       return true
     })
   }, [items, isMobile])

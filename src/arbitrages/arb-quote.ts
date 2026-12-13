@@ -1,10 +1,5 @@
 import type { Symbol as AlorSymbol } from 'alor-api'
-import {
-  compositeStepMultiples,
-  MOEX_SPREAD_MULTIPLE,
-  parseCompositeTicker,
-  type CompositeLeg,
-} from '@/chart/alor-spread'
+import { foldCompositeScaledPrices, parseCompositeTicker, type CompositeLeg } from '@/chart/alor-spread'
 
 /** Котировка строки списка арбитражей (как колонки TV Quotes List). */
 export interface ArbQuoteRow {
@@ -45,7 +40,8 @@ function scalePrice(value: number | null, leg: CompositeLeg): number | null {
 }
 
 /**
- * Композит: left-assoc (L/R)×step с factor/divisor на ногах.
+ * Композит: left-assoc (L/R)×step с factor/divisor на ногах
+ * (GOLD/XAU/SILV/XAG — парные базисы).
  */
 export function buildCompositeQuoteRow(
   ticker: string,
@@ -64,16 +60,16 @@ export function buildCompositeQuoteRow(
     }
   })
 
-  const steps = compositeStepMultiples(legs.length, ticker)
-  let last = priced[0]!.last
-  let prev = priced[0]!.prevClose
-  for (let i = 1; i < priced.length; i++) {
-    const rightLast = priced[i]!.last
-    const rightPrev = priced[i]!.prevClose
-    const step = steps[i - 1] ?? MOEX_SPREAD_MULTIPLE
-    last = last != null && rightLast != null && rightLast !== 0 ? (last / rightLast) * step : null
-    prev = prev != null && rightPrev != null && rightPrev !== 0 ? (prev / rightPrev) * step : null
-  }
+  const last = foldCompositeScaledPrices(
+    priced.map((p) => p.last),
+    legs,
+    ticker,
+  )
+  const prev = foldCompositeScaledPrices(
+    priced.map((p) => p.prevClose),
+    legs,
+    ticker,
+  )
 
   if (last == null) {
     return { ticker, last: null, change: null, changePercent: null }

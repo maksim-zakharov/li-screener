@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod cassandra_hub;
 mod ctrader_hub;
 mod replay;
 
@@ -86,6 +87,22 @@ fn get_replay_api_base() -> Result<String, String> {
 #[tauri::command]
 fn get_ctrader_api_base() -> Result<String, String> {
     ctrader_hub::ctrader_api_base().ok_or_else(|| "cTrader hub ещё не запущен".into())
+}
+
+/**
+ * Base URL локального Cassandra API hub.
+ */
+#[tauri::command]
+fn get_cassandra_api_base() -> Result<String, String> {
+    cassandra_hub::cassandra_api_base().ok_or_else(|| "Cassandra hub ещё не запущен".into())
+}
+
+/**
+ * Base URL локального Cassandra auth hub.
+ */
+#[tauri::command]
+fn get_cassandra_auth_base() -> Result<String, String> {
+    cassandra_hub::cassandra_auth_base().ok_or_else(|| "Cassandra hub ещё не запущен".into())
 }
 
 /**
@@ -190,12 +207,21 @@ fn main() {
                     Err(err) => eprintln!("Не удалось стартовать cTrader hub: {err}"),
                 }
             });
+
+            tauri::async_runtime::spawn(async move {
+                match cassandra_hub::start_cassandra_hub().await {
+                    Ok(base) => eprintln!("Cassandra hub: {base}"),
+                    Err(err) => eprintln!("Не удалось стартовать Cassandra hub: {err}"),
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             fetch_moex_oi,
             get_replay_api_base,
             get_ctrader_api_base,
+            get_cassandra_api_base,
+            get_cassandra_auth_base,
             ctrader_auth_status,
             ctrader_oauth_login,
             ctrader_oauth_logout

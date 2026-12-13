@@ -1,6 +1,5 @@
 import {
-  compositeStepMultiples,
-  MOEX_SPREAD_MULTIPLE,
+  foldCompositeScaledPrices,
   parseCompositeTicker,
 } from '@/chart/alor-spread'
 import { calcSpreadMovePnlRub, calcSpreadPointValueRub } from '@/arbitrages/moex-iss-margin'
@@ -44,7 +43,8 @@ export interface ArbPosition {
 
 /**
  * Цена композита из сырых цен ног (как buildCompositeQuoteRow / график):
- * (L×f/d / R×f/d) × step; FORTS divisor; CNY-кросс ×1000.
+ * (L×f/d / R×f/d) × step; FORTS divisor; CNY-кросс ×1000;
+ * GOLD/XAU/SILV/XAG — парные базисы.
  */
 export function computeCompositePriceFromLegPrices(
   ticker: string,
@@ -62,20 +62,7 @@ export function computeCompositePriceFromLegPrices(
     const divisor = leg.divisor > 0 ? leg.divisor : 1
     return (raw * leg.factor) / divisor
   })
-  const steps = compositeStepMultiples(legs.length, ticker)
-  let value = scaled[0]!
-  if (value == null) {
-    return null
-  }
-  for (let i = 1; i < scaled.length; i++) {
-    const right = scaled[i]
-    const step = steps[i - 1] ?? MOEX_SPREAD_MULTIPLE
-    if (right == null || right === 0) {
-      return null
-    }
-    value = (value / right) * step
-  }
-  return Number.isFinite(value) ? value : null
+  return foldCompositeScaledPrices(scaled, legs, ticker)
 }
 
 /**

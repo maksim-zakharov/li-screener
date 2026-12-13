@@ -77,6 +77,18 @@ pub struct BarDto {
     pub volume: f64,
 }
 
+/// Сводка счёта FXPRO / cTrader (баланс).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SummaryDto {
+    /// ctidTraderAccountId.
+    pub account_id: i64,
+    /// Баланс в валюте депозита.
+    pub balance: f64,
+    /// Экспонента moneyDigits (для отладки).
+    pub money_digits: u32,
+}
+
 /// Элемент Symbol Search (TradingView).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -962,6 +974,41 @@ impl HubState {
         self.auth_status().await
     }
 
+    /// Баланс аккаунта (ProtoOATraderReq).
+    async fn summary(&self) -> Result<SummaryDto, String> {
+        self.ensure_ready().await?;
+        let client = self
+            .inner
+            .client
+            .read()
+            .await
+            .clone()
+            .ok_or_else(|| "нет клиента".to_string())?;
+        let account_id = self
+            .inner
+            .account_id
+            .read()
+            .await
+            .ok_or_else(|| "нет account_id".to_string())?;
+        let res = client
+            .trader(account_id)
+            .await
+            .map_err(|e| e.to_string())?;
+        let trader = res.trader;
+        let digits = trader.money_digits.unwrap_or(0);
+        let scale = 10f64.powi(digits as i32);
+        let balance = if scale > 0.0 {
+            trader.balance as f64 / scale
+        } else {
+            trader.balance as f64
+        };
+        Ok(SummaryDto {
+            account_id,
+            balance,
+            money_digits: digits,
+        })
+    }
+
     /// Список символов Open API для TV Symbol Search (`FXPRO:NAME`).
     async fn list_symbols(&self, query: &str) -> Result<Vec<SymbolSearchDto>, String> {
         self.ensure_ready().await?;
@@ -1017,6 +1064,15 @@ async fn symbol_swap(
     Query(q): Query<SymbolQuery>,
 ) -> Result<Json<SymbolSwapDto>, (StatusCode, String)> {
     hub.get_symbol_swap(&q.symbol)
+        .await
+        .map(Json)
+        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+}
+
+async fn summary(
+    State(hub): State<HubState>,
+) -> Result<Json<SummaryDto>, (StatusCode, String)> {
+    hub.summary()
         .await
         .map(Json)
         .map_err(|e| (StatusCode::BAD_REQUEST, e))
@@ -1287,6 +1343,7 @@ pub fn build_hub_router(session_path: PathBuf) -> Router {
     });
     Router::new()
         .route("/ctrader/health", get(health))
+        .route("/ctrader/summary", get(summary))
         .route("/ctrader/logout", post(logout))
         .route("/ctrader/candles", get(candles))
         .route("/ctrader/quotes", get(quotes))
@@ -1297,6 +1354,7 @@ pub fn build_hub_router(session_path: PathBuf) -> Router {
         .route("/forex/ctrader/candles", get(candles))
         .route("/forex/ctrader/quotes", get(quotes))
         .route("/forex/ctrader/health", get(health))
+        .route("/forex/ctrader/summary", get(summary))
         .route("/forex/ctrader/logout", post(logout))
         .route("/forex/ctrader/symbols", get(symbols))
         .route("/forex/ctrader/symbol", get(symbol_swap))

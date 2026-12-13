@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-get-cassandra-auth-base"
+description = "Разрешает получить base URL локального Cassandra auth hub"
+commands.allow = ["get_cassandra_auth_base"]

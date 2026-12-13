@@ -311,18 +311,129 @@ export function parseCompositeTicker(
   return legs
 }
 
+/** Нога золота в $/oz (FXPRO / CEX / HL). */
+function isGoldUsdOzLeg(code: string): boolean {
+  const u = code.trim().toUpperCase()
+  if (fxproBareSymbol(u) === 'XAUUSD') {
+    return true
+  }
+  if (/^(BINANCE|ASTER|BYBIT):XAUUSDT$/.test(u)) {
+    return true
+  }
+  if (u === 'GATEIO:XAU_USDT') {
+    return true
+  }
+  return u === 'HYPERLIQUID:XYZ:GOLD'
+}
+
+/** Нога серебра в $/oz (FXPRO / CEX / HL). */
+function isSilverUsdOzLeg(code: string): boolean {
+  const u = code.trim().toUpperCase()
+  if (fxproBareSymbol(u) === 'XAGUSD') {
+    return true
+  }
+  if (/^(BINANCE|ASTER|BYBIT):XAGUSDT$/.test(u)) {
+    return true
+  }
+  if (u === 'GATEIO:XAG_USDT') {
+    return true
+  }
+  return u === 'HYPERLIQUID:XYZ:SILVER'
+}
+
+/**
+ * GOLD-…/goldOz/SILV-…/silverOz — отношение базисов
+ * (GOLD/XAU)/(SILV/XAG)×100, не left-assoc из 4 делений.
+ * FXPRO, Binance, Aster, Bybit, Gate, Hyperliquid.
+ */
+export function isGoldSilverBasisFourLeg(
+  legsOrCodes: readonly CompositeLeg[] | readonly string[],
+): boolean {
+  const codes = legsOrCodes.map((item) =>
+    (typeof item === 'string' ? item : item.code).trim().toUpperCase(),
+  )
+  if (codes.length !== 4) {
+    return false
+  }
+  if (!/^GOLD-/.test(codes[0]!)) {
+    return false
+  }
+  if (!/^SILV-/.test(codes[2]!)) {
+    return false
+  }
+  return isGoldUsdOzLeg(codes[1]!) && isSilverUsdOzLeg(codes[3]!)
+}
+
+/** @deprecated используйте {@link isGoldSilverBasisFourLeg} */
+export const isGoldSilverFxBasisFourLeg = isGoldSilverBasisFourLeg
+
 /**
  * Шаги слияния (длина = legs-1): промежуточные ×1, последний ×100
- * (USDRUBF|EURRUBF/CNYRUBF → ×1000).
+ * (USDRUBF|EURRUBF/CNYRUBF → ×1000; GOLD/XAU/SILV/XAG → 1/1/100 для парных базисов).
  */
 export function compositeStepMultiples(legCount: number, ticker?: string): number[] {
   if (legCount < 2) {
     return []
   }
+  if (ticker && legCount === 4) {
+    const legs = parseCompositeTicker(ticker)
+    if (legs && isGoldSilverBasisFourLeg(legs)) {
+      return [1, 1, MOEX_SPREAD_MULTIPLE]
+    }
+  }
   const steps = new Array(legCount - 1).fill(1) as number[]
   steps[steps.length - 1] =
     ticker && isCnyRubfCrossTicker(ticker) ? MOEX_CNY_RUBF_SPREAD_MULTIPLE : MOEX_SPREAD_MULTIPLE
   return steps
+}
+
+/**
+ * Склейка масштабированных цен ног: left-assoc или парные базисы GOLD/SILV.
+ */
+export function foldCompositeScaledPrices(
+  scaled: ReadonlyArray<number | null | undefined>,
+  legs: readonly CompositeLeg[],
+  ticker?: string,
+): number | null {
+  if (scaled.length !== legs.length || scaled.length < 2) {
+    return null
+  }
+  if (isGoldSilverBasisFourLeg(legs) && scaled.length === 4) {
+    const gold = scaled[0]
+    const xau = scaled[1]
+    const silv = scaled[2]
+    const xag = scaled[3]
+    if (gold == null || xau == null || silv == null || xag == null) {
+      return null
+    }
+    if (!(xau > 0) || !(xag > 0)) {
+      return null
+    }
+    const goldBasis = gold / xau
+    const silverBasis = silv / xag
+    if (silverBasis === 0 || !Number.isFinite(goldBasis) || !Number.isFinite(silverBasis)) {
+      return null
+    }
+    const value = (goldBasis / silverBasis) * MOEX_SPREAD_MULTIPLE
+    return Number.isFinite(value) ? value : null
+  }
+  const steps = compositeStepMultiples(legs.length, ticker)
+  let value = scaled[0]
+  if (value == null || !Number.isFinite(value)) {
+    return null
+  }
+  for (let i = 1; i < scaled.length; i++) {
+    const right = scaled[i]
+    const step = steps[i - 1] ?? MOEX_SPREAD_MULTIPLE
+    if (right == null || right === 0 || !Number.isFinite(right)) {
+      return null
+    }
+    value = (value / right) * step
+    if (!Number.isFinite(value)) {
+      return null
+    }
+  }
+  return value
 }
 
 /** Масштаб OHLC ноги: ×factor / divisor. */
@@ -388,7 +499,8 @@ export function mergeSpreadHistory(
 }
 
 /**
- * N-ногие истории: scale ног → left-assoc (L/R)×step.
+ * N-ногие истории: scale ног → left-assoc (L/R)×step
+ * (GOLD/XAU/SILV/XAG — парные базисы).
  */
 export function mergeCompositeHistory(
   histories: Bar[][],
@@ -402,6 +514,11 @@ export function mergeCompositeHistory(
     const leg = legs[idx]!
     return bars.map((bar) => scaleLegBar(bar, leg.factor, leg.divisor))
   })
+  if (isGoldSilverBasisFourLeg(legs) && scaled.length === 4) {
+    const goldBasis = mergeSpreadHistory(scaled[0]!, scaled[1]!, 1)
+    const silverBasis = mergeSpreadHistory(scaled[2]!, scaled[3]!, 1)
+    return mergeSpreadHistory(goldBasis, silverBasis, MOEX_SPREAD_MULTIPLE)
+  }
   const steps = compositeStepMultiples(legs.length, ticker)
   let merged = scaled[0]!
   for (let i = 1; i < scaled.length; i++) {
@@ -441,6 +558,14 @@ export function mergeCompositeLiveBars(
     return null
   }
   const scaled = legBars.map((bar, idx) => scaleLegBar(bar, legs[idx]!.factor, legs[idx]!.divisor))
+  if (isGoldSilverBasisFourLeg(legs) && scaled.length === 4) {
+    const goldBasis = ratioSpreadBar(scaled[0]!, scaled[1]!, 1)
+    const silverBasis = ratioSpreadBar(scaled[2]!, scaled[3]!, 1)
+    if (!goldBasis || !silverBasis) {
+      return null
+    }
+    return ratioSpreadBar(goldBasis, silverBasis, MOEX_SPREAD_MULTIPLE)
+  }
   const steps = compositeStepMultiples(legs.length, ticker)
   let merged: Bar | null = scaled[0]!
   for (let i = 1; i < scaled.length; i++) {
