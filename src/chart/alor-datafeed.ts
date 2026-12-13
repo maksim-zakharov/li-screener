@@ -66,6 +66,14 @@ import {
   subscribeMetatraderQuotes,
 } from '@/api/metatrader.api'
 import {
+  fetchVantageCandles,
+  fetchVantageQuotesMap,
+  isVantageChartTicker,
+  normalizeVantageTicker,
+  subscribeVantageQuotes,
+  vantageBareSymbol,
+} from '@/api/vantage.api'
+import {
   fetchGateCandles,
   fetchGateFuturesQuotes,
   gateSymbolFromChartTicker,
@@ -99,7 +107,7 @@ import {
 } from '@/chart/alor-spread'
 import { processChartBarForAlerts } from '@/chart/chart-price-alerts'
 
-/** Нога Alor/MOEX (не CEX / FXPRO / MT5). */
+/** Нога Alor/MOEX (не CEX / FXPRO / MT5 / Vantage). */
 function isAlorLegCode(code: string): boolean {
   return (
     !isHyperliquidChartTicker(code) &&
@@ -108,7 +116,8 @@ function isAlorLegCode(code: string): boolean {
     !isBybitChartTicker(code) &&
     !isGateChartTicker(code) &&
     !isFxproChartTicker(code) &&
-    !isMetatraderChartTicker(code)
+    !isMetatraderChartTicker(code) &&
+    !isVantageChartTicker(code)
   )
 }
 
@@ -155,21 +164,21 @@ const configurationData: DatafeedConfiguration = {
 /** Биржи CEX в Symbol Search. */
 const CEX_SEARCH_EXCHANGES = new Set(['BINANCE', 'ASTER', 'BYBIT', 'GATEIO', 'GATE'])
 
-/** Конфиг datafeed: в Tauri добавляем FXPRO в фильтр бирж. */
+/** Конфиг datafeed: в Tauri добавляем FXPRO / VANTAGE в фильтр бирж. */
 function resolveConfigurationData(): DatafeedConfiguration {
   if (!isTauriShell()) {
     return configurationData
   }
-  const exchanges = configurationData.exchanges ?? []
-  if (exchanges.some((ex) => ex.value === 'FXPRO')) {
-    return configurationData
+  const exchanges = [...(configurationData.exchanges ?? [])]
+  if (!exchanges.some((ex) => ex.value === 'FXPRO')) {
+    exchanges.push({ value: 'FXPRO', name: 'FXPRO', desc: 'cTrader / FXPRO' })
+  }
+  if (!exchanges.some((ex) => ex.value === 'VANTAGE')) {
+    exchanges.push({ value: 'VANTAGE', name: 'Vantage', desc: 'Vantage Web Trading' })
   }
   return {
     ...configurationData,
-    exchanges: [
-      ...exchanges,
-      { value: 'FXPRO', name: 'FXPRO', desc: 'cTrader / FXPRO' },
-    ],
+    exchanges,
   }
 }
 
@@ -673,6 +682,31 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           console.warn('MetaTrader quotes snapshot:', error)
         }
       }
+      const vantCodesSnap = allLegCodes.filter((code) => isVantageChartTicker(code))
+      if (vantCodesSnap.length > 0) {
+        try {
+          const quotes = await fetchVantageQuotesMap(
+            vantCodesSnap.map((c) => normalizeVantageTicker(c)),
+          )
+          for (const code of vantCodesSnap) {
+            const key = normalizeVantageTicker(code)
+            const q = quotes.get(key)
+            if (!q || q.last == null) {
+              continue
+            }
+            byCode.set(code, {
+              symbol: code,
+              last_price: q.last,
+            } as AlorSymbol)
+            byCode.set(key, {
+              symbol: key,
+              last_price: q.last,
+            } as AlorSymbol)
+          }
+        } catch (error) {
+          console.warn('Vantage quotes snapshot:', error)
+        }
+      }
       const out: QuoteData[] = []
       for (const { chartName, code, wire } of simple) {
         out.push(mapAlorSymbolToQuote(chartName, byCode.get(wire) ?? byCode.get(code)))
@@ -729,6 +763,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const gateLegCodes = new Set<string>()
       const fxLegCodes = new Set<string>()
       const mtLegCodes = new Set<string>()
+      const vantLegCodes = new Set<string>()
       for (const chartName of unique) {
         const legs = parseComposite(chartName)
         if (legs && legs.length >= 2) {
@@ -764,6 +799,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             }
             if (isMetatraderChartTicker(code)) {
               mtLegCodes.add(code)
+              continue
+            }
+            if (isVantageChartTicker(code)) {
+              vantLegCodes.add(code)
               continue
             }
             unsubs.push(
@@ -808,6 +847,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         }
         if (isMetatraderChartTicker(code)) {
           mtLegCodes.add(code)
+          continue
+        }
+        if (isVantageChartTicker(code)) {
+          vantLegCodes.add(code)
           continue
         }
         if (isHyperliquidChartTicker(code)) {
@@ -1114,6 +1157,68 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         }
       }
 
+      if (vantLegCodes.size > 0) {
+        const vantCodesList = [...vantLegCodes]
+        void (async () => {
+          try {
+            const quotes = await fetchVantageQuotesMap(
+              vantCodesList.map((c) => normalizeVantageTicker(c)),
+            )
+            if (subState.cancelled) {
+              return
+            }
+            for (const code of vantCodesList) {
+              const key = normalizeVantageTicker(code)
+              const q = quotes.get(key)
+              if (!q || q.last == null) {
+                continue
+              }
+              compositeLegs.set(code, {
+                symbol: code,
+                last_price: q.last,
+              } as AlorSymbol)
+              if (!code.includes('/')) {
+                onRealtimeCallback([
+                  mapAlorSymbolToQuote(code, {
+                    symbol: code,
+                    last_price: q.last,
+                  } as AlorSymbol),
+                ])
+              }
+            }
+            emitComposites()
+          } catch (error) {
+            console.warn('Vantage quotes snapshot:', error)
+          }
+        })()
+        unsubs.push(
+          subscribeVantageQuotes(vantCodesList, (quote) => {
+            if (subState.cancelled || quote.last == null) {
+              return
+            }
+            const bare = vantageBareSymbol(quote.symbol).toUpperCase()
+            for (const code of vantCodesList) {
+              if (vantageBareSymbol(code).toUpperCase() !== bare) {
+                continue
+              }
+              compositeLegs.set(code, {
+                symbol: code,
+                last_price: quote.last,
+              } as AlorSymbol)
+              if (!code.includes('/')) {
+                onRealtimeCallback([
+                  mapAlorSymbolToQuote(code, {
+                    symbol: code,
+                    last_price: quote.last,
+                  } as AlorSymbol),
+                ])
+              }
+            }
+            emitComposites()
+          }),
+        )
+      }
+
       if (subState.cancelled) {
         for (const unsub of unsubs) {
           void unsub()
@@ -1214,6 +1319,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const exchangeFilter = parseExchangeFilter(exchange).filter(
         (ex) =>
           ex !== 'FXPRO' &&
+          ex !== 'VANTAGE' &&
           ex !== 'FOREX' &&
           ex !== 'CTRADER' &&
           !CEX_SEARCH_EXCHANGES.has(ex),
@@ -1389,6 +1495,37 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   }
 
   /**
+   * Синтетический LibrarySymbolInfo для Vantage Web.
+   */
+  private buildVantageSymbolInfo(symbolName: string): LibrarySymbolInfo {
+    const symbol = normalizeVantageTicker(symbolName)
+    const bare = vantageBareSymbol(symbol)
+    const precision = 5
+    const pricescale = 10 ** precision
+    return {
+      ticker: symbol,
+      name: symbol,
+      description: bare,
+      type: 'forex',
+      session: '24x7',
+      timezone: MOEX_TIMEZONE,
+      exchange: 'VANTAGE',
+      listed_exchange: 'VANTAGE',
+      currency_code: 'USD',
+      format: 'price',
+      pricescale,
+      minmov: 1,
+      has_intraday: true,
+      has_daily: true,
+      has_seconds: false,
+      has_weekly_and_monthly: true,
+      supported_resolutions: SUPPORTED_RESOLUTIONS,
+      volume_precision: 0,
+      data_status: 'streaming',
+    }
+  }
+
+  /**
    * Синтетический LibrarySymbolInfo для CEX futures (`ASTER:` / `BYBIT:` / …).
    */
   private buildCexFuturesSymbolInfo(
@@ -1455,6 +1592,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         } else if (
           isFxproChartTicker(left) ||
           isMetatraderChartTicker(left) ||
+          isVantageChartTicker(left) ||
           isBinanceChartTicker(left) ||
           isAsterChartTicker(left) ||
           isBybitChartTicker(left) ||
@@ -1477,6 +1615,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
 
     if (isMetatraderChartTicker(symbol)) {
       onResolve(this.buildFxproSymbolInfo(symbol))
+      return
+    }
+
+    if (isVantageChartTicker(symbol)) {
+      onResolve(this.buildVantageSymbolInfo(symbol))
       return
     }
 
@@ -1711,6 +1854,27 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     if (isMetatraderChartTicker(opts.code)) {
       // Live-свечей в hub пока нет — обновляем last бара по quote mid.
       return subscribeMetatraderQuotes(opts.code, (quote) => {
+        if (opts.subState.cancelled || quote.last == null) {
+          return
+        }
+        const tfSec = Number.parseInt(opts.tf, 10)
+        const period = Number.isFinite(tfSec) && tfSec > 0 ? tfSec : 60
+        const nowSec = Math.floor(Date.now() / 1000)
+        const time = nowSec - (nowSec % period)
+        const px = quote.last
+        opts.onData({
+          time,
+          open: px,
+          high: px,
+          low: px,
+          close: px,
+          volume: 0,
+        })
+      })
+    }
+
+    if (isVantageChartTicker(opts.code)) {
+      return subscribeVantageQuotes([opts.code], (quote) => {
         if (opts.subState.cancelled || quote.last == null) {
           return
         }
@@ -2041,6 +2205,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           toSec,
         }),
       )
+    }
+
+    if (isVantageChartTicker(symbol)) {
+      return mapCexBars(await fetchVantageCandles(symbol, fromSec, toSec, tf))
     }
 
     const params = { symbol, exchange, tf, from: fromSec, to: toSec }

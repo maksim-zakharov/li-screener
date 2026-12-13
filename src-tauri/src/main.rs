@@ -4,6 +4,8 @@ mod cassandra_hub;
 mod ctrader_hub;
 mod metatrader_hub;
 mod replay;
+mod vantage_hub;
+mod vantage_portal_login;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -112,6 +114,14 @@ fn get_cassandra_auth_base() -> Result<String, String> {
 #[tauri::command]
 fn get_metatrader_api_base() -> Result<String, String> {
     metatrader_hub::metatrader_api_base().ok_or_else(|| "MetaTrader hub ещё не запущен".into())
+}
+
+/**
+ * Base URL локального Vantage hub.
+ */
+#[tauri::command]
+fn get_vantage_api_base() -> Result<String, String> {
+    vantage_hub::vantage_api_base().ok_or_else(|| "Vantage hub ещё не запущен".into())
 }
 
 /**
@@ -234,6 +244,13 @@ fn main() {
                     Err(err) => eprintln!("Не удалось стартовать MetaTrader hub: {err}"),
                 }
             });
+
+            tauri::async_runtime::spawn(async move {
+                match vantage_hub::start_vantage_hub().await {
+                    Ok(base) => eprintln!("Vantage hub: {base}"),
+                    Err(err) => eprintln!("Не удалось стартовать Vantage hub: {err}"),
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -243,6 +260,8 @@ fn main() {
             get_cassandra_api_base,
             get_cassandra_auth_base,
             get_metatrader_api_base,
+            get_vantage_api_base,
+            vantage_portal_login::vantage_portal_browser_login,
             ctrader_auth_status,
             ctrader_oauth_login,
             ctrader_oauth_logout

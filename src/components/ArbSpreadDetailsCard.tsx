@@ -12,8 +12,10 @@ import {
 } from '@/arbitrages/moex-rubf-funding'
 import { useFxproLegSwaps } from '@/arbitrages/useFxproLegSwaps'
 import { useMetatraderLegSwaps } from '@/arbitrages/useMetatraderLegSwaps'
+import { useVantageLegSwaps } from '@/arbitrages/useVantageLegSwaps'
 import { normalizeFxproTicker } from '@/api/ctrader-fxpro'
 import { normalizeMetatraderTicker } from '@/api/metatrader.api'
+import { normalizeVantageTicker } from '@/api/vantage.api'
 import {
   calcSpreadMovePnlRub,
   calcSpreadPointValueRub,
@@ -94,6 +96,12 @@ export function ArbSpreadDetailsCard({
     loading: mtSwapLoading,
     error: mtSwapError,
   } = useMetatraderLegSwaps(codes)
+  const {
+    swapByCode: vantSwapByCode,
+    hasVantage,
+    loading: vantSwapLoading,
+    error: vantSwapError,
+  } = useVantageLegSwaps(codes)
   const {
     legs: cexLegs,
     hasCex,
@@ -563,6 +571,74 @@ export function ArbSpreadDetailsCard({
           ) : (
             <div className="text-[10px] text-muted-foreground">
               Знак брокера: «−» — списание, «+» — начисление · из cmd 18 (points→деньги)
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      {hasVantage ? (
+        <div className="mt-3 space-y-1.5">
+          <div className="text-[11px] font-medium text-foreground">
+            Свопы Vantage
+            <span className="ml-1 font-normal text-muted-foreground">
+              (USD / лот / сутки · на объём)
+            </span>
+          </div>
+          <Table className="rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Нога</TableHead>
+                <TableHead className="text-right">Покупка $/лот</TableHead>
+                <TableHead className="text-right">Продажа $/лот</TableHead>
+                <TableHead className="text-right">Покупка</TableHead>
+                <TableHead className="text-right">Продажа</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows
+                .filter((row) => vantSwapByCode[normalizeVantageTicker(row.code)] !== undefined)
+                .map((row) => {
+                  const key = normalizeVantageTicker(row.code)
+                  const swap = vantSwapByCode[key]
+                  const longPerLot = swap?.swapLongUsdPerLot ?? null
+                  const shortPerLot = swap?.swapShortUsdPerLot ?? null
+                  const longPay =
+                    longPerLot != null && row.qty > 0 ? longPerLot * row.qty : null
+                  const shortPay =
+                    shortPerLot != null && row.qty > 0 ? shortPerLot * row.qty : null
+                  return (
+                    <TableRow key={`vant-swap-${row.code}`}>
+                      <TableCell className="max-w-[120px] truncate font-medium" title={row.code}>
+                        {row.code}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                        {vantSwapLoading && longPerLot == null ? '…' : formatUsd(longPerLot)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                        {vantSwapLoading && shortPerLot == null ? '…' : formatUsd(shortPerLot)}
+                      </TableCell>
+                      <TableCell
+                        className={cn('text-right tabular-nums', fundingToneClass(longPay))}
+                      >
+                        {vantSwapLoading && longPay == null ? '…' : formatSignedUsd(longPay)}
+                      </TableCell>
+                      <TableCell
+                        className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
+                      >
+                        {vantSwapLoading && shortPay == null ? '…' : formatSignedUsd(shortPay)}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+            </TableBody>
+          </Table>
+          {vantSwapError ? (
+            <div className="text-[11px] text-destructive">
+              Не удалось загрузить свопы Vantage: {vantSwapError}
+            </div>
+          ) : (
+            <div className="text-[10px] text-muted-foreground">
+              Знак брокера: «−» — списание, «+» — начисление · из symbol getDetail
             </div>
           )}
         </div>

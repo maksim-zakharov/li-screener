@@ -23,9 +23,16 @@ import { getAlorRefreshToken } from '@/api/alor-client'
 import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
 import {
   fetchCtraderQuotes,
+  isFxproChartTicker,
   normalizeFxproTicker,
   subscribeCtraderQuotes,
 } from '@/api/ctrader-fxpro'
+import {
+  fetchVantageQuotesMap,
+  isVantageChartTicker,
+  normalizeVantageTicker,
+  subscribeVantageQuotes,
+} from '@/api/vantage.api'
 
 /** Обновление LAST металла / ED / UCNY. */
 const POLL_MS = 30_000
@@ -85,7 +92,9 @@ export function useMetalTripleLots(
         : ucnyCode != null
           ? 'UCNY'
           : fxproCnhCode != null
-            ? 'FXPRO CNH'
+            ? isVantageChartTicker(fxproCnhCode)
+              ? 'Vantage CNH'
+              : 'FXPRO CNH'
             : siCnyPair
               ? 'SI/CNY'
               : fxCnyrubfPair
@@ -163,14 +172,51 @@ export function useMetalTripleLots(
     }
   }, [leftCode, rightCode, twoLegAlorPair])
 
-  /** FXPRO CNH: quotes hub. */
+  /** Forex CNH (FXPRO / Vantage): quotes hub. */
   useEffect(() => {
     if (!fxproCnhTriple || !fxproCnhCode) {
       return
     }
     let cancelled = false
-    const key = normalizeFxproTicker(fxproCnhCode)
     setLoading(true)
+
+    if (isVantageChartTicker(fxproCnhCode)) {
+      const key = normalizeVantageTicker(fxproCnhCode)
+      void fetchVantageQuotesMap([key])
+        .then((quotes) => {
+          if (cancelled) {
+            return
+          }
+          const q = quotes.get(key)
+          if (q?.last != null) {
+            setQuotePrice(q.last)
+          }
+          setLoading(false)
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            console.warn('Vantage CNH quotes:', err)
+            setLoading(false)
+          }
+        })
+      const unsub = subscribeVantageQuotes([key], (quote) => {
+        if (cancelled || quote.last == null) {
+          return
+        }
+        setQuotePrice(quote.last)
+      })
+      return () => {
+        cancelled = true
+        unsub()
+      }
+    }
+
+    if (!isFxproChartTicker(fxproCnhCode)) {
+      setLoading(false)
+      return
+    }
+
+    const key = normalizeFxproTicker(fxproCnhCode)
     void fetchCtraderQuotes([key])
       .then((quotes) => {
         if (cancelled) {

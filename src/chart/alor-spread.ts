@@ -210,7 +210,7 @@ const ALFAFX_LEG_PRICE_SCALE: ForexLegPriceScale = {
 /** BCS — тот же rfd-канон, что Alfa. */
 const BCSFX_LEG_PRICE_SCALE: ForexLegPriceScale = ALFAFX_LEG_PRICE_SCALE
 
-type ForexBrokerScalePrefix = 'FXPRO' | 'ALFAFX' | 'BCSFX'
+type ForexBrokerScalePrefix = 'FXPRO' | 'ALFAFX' | 'BCSFX' | 'VANTAGE'
 
 /**
  * Префикс брокера и bare: `ALFAFX:XAUUSD` → `{ broker: ALFAFX, bare: XAUUSD }`.
@@ -224,7 +224,7 @@ function forexBrokerBareSymbol(
     return null
   }
   const u = trimmed.toUpperCase()
-  for (const prefix of ['FXPRO', 'ALFAFX', 'BCSFX'] as const) {
+  for (const prefix of ['FXPRO', 'ALFAFX', 'BCSFX', 'VANTAGE'] as const) {
     const head = `${prefix}:`
     if (u.startsWith(head)) {
       return { broker: prefix, bare: u.slice(head.length) }
@@ -246,6 +246,7 @@ function forexLegPriceScaleFor(
   if (broker === 'BCSFX') {
     return BCSFX_LEG_PRICE_SCALE
   }
+  // Vantage CFD металлы/CNH — как FXPRO display-масштаб.
   return FXPRO_LEG_PRICE_SCALE
 }
 

@@ -29,6 +29,18 @@ import {
   logoutMetatrader,
   type MetatraderBroker,
 } from '@/api/metatrader.api'
+import {
+  ensureVantageSession,
+  hasVantageCredentials,
+  hasVantageSession,
+  isVantageAvailable,
+  loadVantageBroker,
+  loadVantageEmail,
+  loadVantagePassword,
+  loginVantage,
+  logoutVantage,
+  type VantageBroker,
+} from '@/api/vantage.api'
 import { getOiServiceToken, setOiServiceToken } from '@/api/oi-service'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 import { notifyCassandraSettingsChanged } from '@/trade/cassandra-trade/useCassandraPositionsSync'
@@ -61,7 +73,7 @@ interface SettingsDialogProps {
 }
 
 /**
- * Настройки: Alor, AlgoPack, Cassandra, MetaTrader, cTrader OAuth (Tauri).
+ * Настройки: Alor, AlgoPack, Cassandra, MetaTrader, Vantage, cTrader OAuth (Tauri).
  */
 export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const [tokenDraft, setTokenDraft] = useState(() => getAlorRefreshToken() ?? '')
@@ -87,6 +99,13 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   const [mtBusy, setMtBusy] = useState(false)
   const [mtMessage, setMtMessage] = useState<string | null>(null)
   const [mtLoggedIn, setMtLoggedIn] = useState(() => hasMetatraderSession())
+  const showVantage = isVantageAvailable()
+  const [vantageBroker, setVantageBroker] = useState<VantageBroker>(() => loadVantageBroker())
+  const [vantageEmail, setVantageEmail] = useState(() => loadVantageEmail())
+  const [vantagePassword, setVantagePassword] = useState(() => loadVantagePassword())
+  const [vantageBusy, setVantageBusy] = useState(false)
+  const [vantageMessage, setVantageMessage] = useState<string | null>(null)
+  const [vantageLoggedIn, setVantageLoggedIn] = useState(() => hasVantageSession())
 
   const refreshCtraderStatus = useCallback(async () => {
     if (!showCtrader) {
@@ -115,6 +134,11 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
       setMtPassword(loadMetatraderPassword())
       setMtLoggedIn(hasMetatraderSession())
       setMtMessage(null)
+      setVantageBroker(loadVantageBroker())
+      setVantageEmail(loadVantageEmail())
+      setVantagePassword(loadVantagePassword())
+      setVantageLoggedIn(hasVantageSession())
+      setVantageMessage(null)
       if (showMetatrader && hasMetatraderCredentials()) {
         const brokerHint = loadMetatraderBroker()
         const loginHint = loadMetatraderLogin()
@@ -130,6 +154,20 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
           .catch((error) => {
             setMtLoggedIn(false)
             setMtMessage(error instanceof Error ? error.message : String(error))
+          })
+      }
+      if (showVantage && hasVantageCredentials()) {
+        const emailHint = loadVantageEmail()
+        void ensureVantageSession()
+          .then((ok) => {
+            setVantageLoggedIn(ok)
+            setVantageMessage(
+              ok ? `${emailHint} · сессия восстановлена` : 'Не удалось войти в Vantage',
+            )
+          })
+          .catch((error) => {
+            setVantageLoggedIn(false)
+            setVantageMessage(error instanceof Error ? error.message : String(error))
           })
       }
       if (hasCassandraSession()) {
@@ -153,7 +191,40 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
       }
       void refreshCtraderStatus()
     }
-  }, [open, refreshCtraderStatus, showMetatrader])
+  }, [open, refreshCtraderStatus, showMetatrader, showVantage])
+
+  const handleVantageLogin = async () => {
+    setVantageBusy(true)
+    setVantageMessage('Открывается окно Client Portal…')
+    try {
+      const status = await loginVantage(vantageBroker, vantageEmail, vantagePassword)
+      setVantageLoggedIn(Boolean(status.loggedIn))
+      setVantageMessage(
+        status.loggedIn
+          ? `Вход: ${status.broker ?? vantageBroker} · ${status.symbols ?? 0} символов`
+          : status.error ?? 'Ошибка входа',
+      )
+    } catch (error) {
+      setVantageLoggedIn(false)
+      setVantageMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setVantageBusy(false)
+    }
+  }
+
+  const handleVantageLogout = async () => {
+    setVantageBusy(true)
+    try {
+      await logoutVantage()
+      setVantageLoggedIn(false)
+      setVantagePassword('')
+      setVantageMessage('Вышли из Vantage')
+    } catch (error) {
+      setVantageMessage(error instanceof Error ? error.message : String(error))
+    } finally {
+      setVantageBusy(false)
+    }
+  }
 
   const handleMetatraderLogin = async () => {
     setMtBusy(true)
@@ -503,6 +574,74 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
               </div>
               <p className="text-xs text-muted-foreground">
                 Достаточно инвесторского пароля (только котировки). Хост задаётся пресетом брокера.
+              </p>
+            </div>
+          ) : null}
+          {showVantage ? (
+            <div className="flex flex-col gap-2 rounded-md border border-[rgba(166,189,213,0.2)] bg-[rgba(255,255,255,0.02)] px-3 py-3">
+              <div className="text-sm font-medium text-foreground">Vantage Web</div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="settings-vantage-broker">Брокер</Label>
+                <Select
+                  value={vantageBroker}
+                  disabled={vantageBusy || vantageLoggedIn}
+                  onValueChange={(value) => setVantageBroker(value as VantageBroker)}
+                >
+                  <SelectTrigger id="settings-vantage-broker" className="w-full">
+                    <SelectValue placeholder="Выберите брокера" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="apac">Vantage APAC</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="settings-vantage-email">Email</Label>
+                <Input
+                  id="settings-vantage-email"
+                  type="email"
+                  autoComplete="username"
+                  value={vantageEmail}
+                  onChange={(event) => setVantageEmail(event.target.value)}
+                  disabled={vantageBusy || vantageLoggedIn}
+                />
+              </div>
+              <div className="flex flex-col gap-2">
+                <Label htmlFor="settings-vantage-password">Пароль</Label>
+                <Input
+                  id="settings-vantage-password"
+                  type="password"
+                  autoComplete="current-password"
+                  value={vantagePassword}
+                  onChange={(event) => setVantagePassword(event.target.value)}
+                  disabled={vantageBusy || vantageLoggedIn}
+                />
+              </div>
+              {vantageMessage ? (
+                <p className="text-xs text-muted-foreground">{vantageMessage}</p>
+              ) : null}
+              <div className="flex flex-wrap gap-2">
+                {vantageLoggedIn ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    disabled={vantageBusy}
+                    onClick={() => void handleVantageLogout()}
+                  >
+                    {vantageBusy ? 'Выхожу…' : 'Выйти'}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    disabled={vantageBusy || !vantageEmail.trim() || !vantagePassword}
+                    onClick={() => void handleVantageLogin()}
+                  >
+                    {vantageBusy ? 'Вхожу…' : 'Войти'}
+                  </Button>
+                )}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Client Portal email/password. Хост Web Trade задаётся пресетом брокера.
               </p>
             </div>
           ) : null}

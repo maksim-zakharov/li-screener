@@ -19,6 +19,10 @@ import {
   loadMetatraderBroker,
   MT5_SETTINGS_CHANGED_EVENT,
 } from '@/api/metatrader.api'
+import {
+  hasVantageSession,
+  VANTAGE_SETTINGS_CHANGED_EVENT,
+} from '@/api/vantage.api'
 import { AlorChart } from '@/components/AlorChart'
 import { ArbitragesList } from '@/components/ArbitragesList'
 import { ArbPositionsPanel } from '@/components/ArbPositionsPanel'
@@ -33,7 +37,7 @@ const TICKER_QUERY = 'ticker'
 /** Вкладки мобильного меню арбитражей. */
 type ArbMobileTab = 'chart' | 'table' | 'positions' | 'calculator'
 
-/** Доступность forex-плашек: FXPRO в Tauri; Alfa/BCS — при активной MT5-сессии. */
+/** Доступность forex-плашек: FXPRO в Tauri; Alfa/BCS — MT5; Vantage — после login. */
 function resolveForexAvailability(): ArbForexAvailability {
   const mtLoggedIn = hasMetatraderSession()
   const mtBroker = loadMetatraderBroker()
@@ -41,6 +45,7 @@ function resolveForexAvailability(): ArbForexAvailability {
     fxpro: isTauriShell(),
     alfafx: mtLoggedIn && mtBroker === 'alfaforex',
     bcsfx: mtLoggedIn && mtBroker === 'bcsforex',
+    vantage: isTauriShell() && hasVantageSession(),
   }
 }
 
@@ -102,11 +107,15 @@ export function ArbitragesPage() {
   }, [visiblePairs, selected, allPairs])
   const quotes = useArbQuotes(quotePairs)
 
-  /** Обновить плашки Alfa/BCS после логина/логаута MT5. */
+  /** Обновить плашки после логина/логаута MT5 / Vantage. */
   useEffect(() => {
     const refresh = () => setForexAvailability(resolveForexAvailability())
     window.addEventListener(MT5_SETTINGS_CHANGED_EVENT, refresh)
-    return () => window.removeEventListener(MT5_SETTINGS_CHANGED_EVENT, refresh)
+    window.addEventListener(VANTAGE_SETTINGS_CHANGED_EVENT, refresh)
+    return () => {
+      window.removeEventListener(MT5_SETTINGS_CHANGED_EVENT, refresh)
+      window.removeEventListener(VANTAGE_SETTINGS_CHANGED_EVENT, refresh)
+    }
   }, [])
 
   /** Нет/битый ticker в query → пишем актуальный (replace). */
@@ -199,6 +208,7 @@ export function ArbitragesPage() {
               showFxproFilter={forexAvailability.fxpro}
               showAlfafxFilter={forexAvailability.alfafx}
               showBcsfxFilter={forexAvailability.bcsfx}
+              showVantageFilter={forexAvailability.vantage}
               quotes={quotes}
               showDetails={false}
               className="w-full flex-1"
@@ -285,6 +295,7 @@ export function ArbitragesPage() {
         showFxproFilter={forexAvailability.fxpro}
         showAlfafxFilter={forexAvailability.alfafx}
         showBcsfxFilter={forexAvailability.bcsfx}
+        showVantageFilter={forexAvailability.vantage}
         quotes={quotes}
       />
     </div>

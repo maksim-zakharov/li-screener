@@ -213,7 +213,7 @@ export function isSiCnyFxPair(codes: readonly string[]): boolean {
 }
 
 /** Префикс forex-брокера в тикере арбитража. */
-export type ArbForexBrokerPrefix = 'FXPRO' | 'ALFAFX' | 'BCSFX'
+export type ArbForexBrokerPrefix = 'FXPRO' | 'ALFAFX' | 'BCSFX' | 'VANTAGE'
 
 /**
  * Канонические символы брокера в UI-тикере (`ALFAFX:XAUUSD`).
@@ -280,6 +280,14 @@ export const FOREX_BROKER_SYMBOL_MASKS: Record<
     eurRub: 'EURRUB',
     cnyRub: 'CNYRUB',
   },
+  VANTAGE: {
+    xau: 'XAUUSD',
+    xag: 'XAGUSD',
+    xpt: 'XPTUSD',
+    xpd: 'XPDUSD',
+    usdCnh: 'USDCNH',
+    eurCnh: 'EURCNH',
+  },
 }
 
 /** Forex CNH-нога тройника (`FXPRO:USDCNH` / `ALFAFX:…` / bare). */
@@ -288,7 +296,7 @@ function isForexCnhLeg(code: string): boolean {
   if (u === 'USDCNH' || u === 'EURCNH' || u === 'USDCNY' || u === 'EURCNY') {
     return true
   }
-  return /^(FXPRO|ALFAFX|BCSFX):(USDCNH|EURCNH|USDCNY|EURCNY)$/.test(u)
+  return /^(FXPRO|ALFAFX|BCSFX|VANTAGE):(USDCNH|EURCNH|USDCNY|EURCNY)$/.test(u)
 }
 
 /**
@@ -939,6 +947,9 @@ export const ARB_ALFAFX_PAIRS: ArbPair[] = buildForexBrokerPairs('ALFAFX', 'Alfa
 /** MOEX ↔ BCS Forex (MetaTrader, если аккаунт в настройках). */
 export const ARB_BCSFX_PAIRS: ArbPair[] = buildForexBrokerPairs('BCSFX', 'BCS')
 
+/** MOEX ↔ Vantage Web (Tauri hub, после login). */
+export const ARB_VANTAGE_PAIRS: ArbPair[] = buildForexBrokerPairs('VANTAGE', 'Vantage')
+
 /**
  * Forex-список: базовые FORTS + FXPRO (если передан includeFxpro).
  * @deprecated для UI — {@link getArbPairsByFilters}
@@ -961,6 +972,7 @@ export type ArbFilterId =
   | 'fxpro'
   | 'alfafx'
   | 'bcsfx'
+  | 'vantage'
   | 'stocks'
   | 'aster'
   | 'bybit'
@@ -974,6 +986,8 @@ export interface ArbForexAvailability {
   alfafx: boolean
   /** BCS Forex MT5. */
   bcsfx: boolean
+  /** Vantage Web (Tauri, после login). */
+  vantage: boolean
 }
 
 /** Плашки, которые нельзя выключить. */
@@ -1008,7 +1022,7 @@ export const ARB_PAIRS: ArbPair[] = [
 export function getArbPairs(availability: boolean | ArbForexAvailability): ArbPair[] {
   const avail =
     typeof availability === 'boolean'
-      ? { fxpro: availability, alfafx: false, bcsfx: false }
+      ? { fxpro: availability, alfafx: false, bcsfx: false, vantage: false }
       : availability
   const out = [...ARB_PAIRS]
   if (avail.fxpro) {
@@ -1019,6 +1033,9 @@ export function getArbPairs(availability: boolean | ArbForexAvailability): ArbPa
   }
   if (avail.bcsfx) {
     out.push(...ARB_BCSFX_PAIRS)
+  }
+  if (avail.vantage) {
+    out.push(...ARB_VANTAGE_PAIRS)
   }
   return out
 }
@@ -1040,7 +1057,7 @@ export function getArbPairsByFilters(
 ): ArbPair[] {
   const avail =
     typeof availability === 'boolean'
-      ? { fxpro: availability, alfafx: false, bcsfx: false }
+      ? { fxpro: availability, alfafx: false, bcsfx: false, vantage: false }
       : availability
   const enabled = filters instanceof Set ? filters : new Set(filters)
   const out: ArbPair[] = []
@@ -1083,6 +1100,9 @@ export function getArbPairsByFilters(
   }
   if (enabled.has('bcsfx') && avail.bcsfx) {
     add(ARB_BCSFX_PAIRS)
+  }
+  if (enabled.has('vantage') && avail.vantage) {
+    add(ARB_VANTAGE_PAIRS)
   }
   return out
 }
@@ -1144,6 +1164,9 @@ export function resolveArbFilterId(pair: ArbPair): ArbFilterId {
   }
   if (ARB_BCSFX_PAIRS.some((item) => item.id === pair.id)) {
     return 'bcsfx'
+  }
+  if (ARB_VANTAGE_PAIRS.some((item) => item.id === pair.id)) {
+    return 'vantage'
   }
   return 'moex'
 }

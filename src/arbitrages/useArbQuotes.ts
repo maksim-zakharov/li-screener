@@ -34,6 +34,14 @@ import {
   subscribeMetatraderQuotes,
 } from '@/api/metatrader.api'
 import {
+  fetchVantageQuotesMap,
+  isVantageChartTicker,
+  normalizeVantageTicker,
+  subscribeVantageQuotes,
+  VANTAGE_SETTINGS_CHANGED_EVENT,
+  vantageBareSymbol,
+} from '@/api/vantage.api'
+import {
   fetchGateFuturesQuotes,
   gateSymbolFromChartTicker,
   isGateChartTicker,
@@ -68,7 +76,7 @@ function cexQuoteAsAlorSymbol(
   } as AlorSymbol
 }
 
-/** Нога Alor/MOEX (не CEX / FXPRO / MT5). */
+/** Нога Alor/MOEX (не CEX / FXPRO / MT5 / Vantage). */
 function isAlorLegCode(code: string): boolean {
   return (
     !isHyperliquidChartTicker(code) &&
@@ -77,7 +85,8 @@ function isAlorLegCode(code: string): boolean {
     !isBybitChartTicker(code) &&
     !isGateChartTicker(code) &&
     !isFxproChartTicker(code) &&
-    !isMetatraderChartTicker(code)
+    !isMetatraderChartTicker(code) &&
+    !isVantageChartTicker(code)
   )
 }
 
@@ -87,13 +96,17 @@ function isAlorLegCode(code: string): boolean {
 export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
   const tickersKey = useMemo(() => pairs.map((p) => p.ticker).join('|'), [pairs])
   const [byTicker, setByTicker] = useState<Record<string, ArbQuoteRow>>({})
-  /** После login/logout MT5 — переподписка, даже если список пар не менялся. */
+  /** После login/logout MT5 / Vantage — переподписка, даже если список пар не менялся. */
   const [mtSessionEpoch, setMtSessionEpoch] = useState(0)
 
   useEffect(() => {
-    const onMt = () => setMtSessionEpoch((n) => n + 1)
-    window.addEventListener(MT5_SETTINGS_CHANGED_EVENT, onMt)
-    return () => window.removeEventListener(MT5_SETTINGS_CHANGED_EVENT, onMt)
+    const onSession = () => setMtSessionEpoch((n) => n + 1)
+    window.addEventListener(MT5_SETTINGS_CHANGED_EVENT, onSession)
+    window.addEventListener(VANTAGE_SETTINGS_CHANGED_EVENT, onSession)
+    return () => {
+      window.removeEventListener(MT5_SETTINGS_CHANGED_EVENT, onSession)
+      window.removeEventListener(VANTAGE_SETTINGS_CHANGED_EVENT, onSession)
+    }
   }, [])
 
   useEffect(() => {
@@ -152,6 +165,8 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
     const fxSymbols = fxCodes.map((code) => normalizeFxproTicker(code))
     const mtCodes = codes.filter((code) => isMetatraderChartTicker(code))
     const mtSymbols = mtCodes.map((code) => normalizeMetatraderTicker(code))
+    const vantCodes = codes.filter((code) => isVantageChartTicker(code))
+    const vantSymbols = vantCodes.map((code) => normalizeVantageTicker(code))
 
     const startAlor = async () => {
       if (moexCodes.length === 0 || !getAlorRefreshToken()) {
@@ -374,6 +389,48 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
       }
     }
 
+    const startVantage = async () => {
+      if (vantSymbols.length === 0) {
+        return
+      }
+      try {
+        const quotes = await fetchVantageQuotesMap(vantSymbols)
+        if (cancelled) {
+          return
+        }
+        for (const code of vantCodes) {
+          const key = normalizeVantageTicker(code)
+          const q = quotes.get(key)
+          if (!q || q.last == null) {
+            continue
+          }
+          prevByCode.set(code, null)
+          legs.set(code, cexQuoteAsAlorSymbol(code, q.last, null))
+          legs.set(key, cexQuoteAsAlorSymbol(key, q.last, null))
+        }
+        emitAll()
+      } catch (error) {
+        console.warn('Arb Vantage quotes snapshot:', error)
+      }
+      unsubs.push(
+        subscribeVantageQuotes(vantSymbols, (quote) => {
+          if (cancelled || quote.last == null) {
+            return
+          }
+          const bare = vantageBareSymbol(quote.symbol).toUpperCase()
+          for (const code of vantCodes) {
+            if (vantageBareSymbol(code).toUpperCase() !== bare) {
+              continue
+            }
+            const key = normalizeVantageTicker(code)
+            legs.set(code, cexQuoteAsAlorSymbol(code, quote.last, prevByCode.get(code) ?? null))
+            legs.set(key, cexQuoteAsAlorSymbol(key, quote.last, prevByCode.get(code) ?? null))
+          }
+          emitAll()
+        }),
+      )
+    }
+
     void Promise.all([
       startAlor(),
       startHl(),
@@ -411,6 +468,7 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
       }),
       startFx(),
       startMt(),
+      startVantage(),
     ]).catch((error) => {
       console.warn('Arb quotes: ошибка подписки', error)
     })
