@@ -413,13 +413,42 @@ async fn symbol_detail(
             return (code, Json(serde_json::json!({ "message": msg }))).into_response();
         }
     };
-    let symbol = q.symbol.unwrap_or_default();
-    if symbol.trim().is_empty() {
+    let symbol = bare_symbol(&q.symbol.unwrap_or_default());
+    if symbol.is_empty() {
         return Json(serde_json::json!({})).into_response();
     }
-    match client.lookup_symbol(&bare_symbol(&symbol)) {
-        Some(info) => Json(info).into_response(),
-        None => Json(serde_json::json!({})).into_response(),
+    // Свопы как у cTrader hub: same camelCase поля для UI.
+    match client.get_symbol_swap(&symbol).await {
+        Ok(swap) => Json(serde_json::json!({
+            "symbol": swap.symbol,
+            "swapLongUsdPerLot": swap.swap_long_per_lot,
+            "swapShortUsdPerLot": swap.swap_short_per_lot,
+            "swapLongRaw": swap.swap_long_raw,
+            "swapShortRaw": swap.swap_short_raw,
+            "swapMode": swap.swap_mode,
+            "calculationType": format!("mode{}", swap.swap_mode),
+            "currency": swap.currency,
+            "point": swap.point,
+            "contractSize": swap.contract_size,
+            "digits": swap.digits,
+        }))
+        .into_response(),
+        Err(e) => {
+            // fallback: базовый каталог без свопов
+            if let Some(info) = client.lookup_symbol(&symbol) {
+                Json(serde_json::json!({
+                    "symbol": info.symbol,
+                    "message": e.to_string(),
+                }))
+                .into_response()
+            } else {
+                (
+                    StatusCode::BAD_GATEWAY,
+                    Json(serde_json::json!({ "message": e.to_string() })),
+                )
+                    .into_response()
+            }
+        }
     }
 }
 

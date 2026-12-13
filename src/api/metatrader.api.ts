@@ -376,6 +376,67 @@ export async function fetchMetatraderQuotes(
   return out
 }
 
+/** Свопы MT5-символа (как CtraderSymbolSwap для UI). */
+export interface MetatraderSymbolSwap {
+  symbol: string
+  /** Деньги / лот / сутки (валюта прибыли) — long */
+  swapLongUsdPerLot: number | null
+  /** Деньги / лот / сутки — short */
+  swapShortUsdPerLot: number | null
+  swapLongRaw: number | null
+  swapShortRaw: number | null
+  calculationType: string
+  currency: string
+}
+
+/**
+ * Свопы символа из hub (`GET /symbol` → cmd 18).
+ */
+export async function fetchMetatraderSymbolSwap(
+  symbol: string,
+): Promise<MetatraderSymbolSwap | null> {
+  if (!isTauriShell()) {
+    return null
+  }
+  const ready = hasMetatraderSession() || (await ensureMetatraderSession())
+  if (!ready) {
+    return null
+  }
+  const base = await resolveMetatraderApiBase()
+  const qs = encodeURIComponent(metatraderBareSymbol(symbol))
+  const resp = await fetch(`${base}/symbol?symbol=${qs}`)
+  if (!resp.ok) {
+    throw new Error(`MetaTrader symbol HTTP ${resp.status}`)
+  }
+  const row = (await resp.json()) as {
+    symbol?: string
+    swapLongUsdPerLot?: number | null
+    swapShortUsdPerLot?: number | null
+    swapLongRaw?: number | null
+    swapShortRaw?: number | null
+    calculationType?: string
+    currency?: string
+  }
+  if (row.swapLongUsdPerLot == null && row.swapShortUsdPerLot == null && row.swapLongRaw == null) {
+    return null
+  }
+  return {
+    symbol: normalizeMetatraderTicker(row.symbol ?? symbol),
+    swapLongUsdPerLot:
+      row.swapLongUsdPerLot != null && Number.isFinite(row.swapLongUsdPerLot)
+        ? row.swapLongUsdPerLot
+        : null,
+    swapShortUsdPerLot:
+      row.swapShortUsdPerLot != null && Number.isFinite(row.swapShortUsdPerLot)
+        ? row.swapShortUsdPerLot
+        : null,
+    swapLongRaw: row.swapLongRaw ?? null,
+    swapShortRaw: row.swapShortRaw ?? null,
+    calculationType: row.calculationType ?? '',
+    currency: row.currency ?? '',
+  }
+}
+
 /**
  * История свечей (time unix sec). `from`/`to` — секунды.
  */

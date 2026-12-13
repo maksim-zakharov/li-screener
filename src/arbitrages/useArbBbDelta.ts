@@ -17,6 +17,7 @@ import { isBybitChartTicker } from '@/api/bybit-futures'
 import { isFxproChartTicker } from '@/api/ctrader-fxpro'
 import { isGateChartTicker } from '@/api/gate-futures'
 import { isHyperliquidChartTicker } from '@/api/hyperliquid-info'
+import { isMetatraderChartTicker } from '@/api/metatrader.api'
 import { arbPairLegCodes } from '@/arbitrages/arb-pairs'
 
 /** Строка BB для списка арбитражей. */
@@ -52,7 +53,8 @@ export function useArbBbDelta(
           !isAsterChartTicker(code) &&
           !isBybitChartTicker(code) &&
           !isGateChartTicker(code) &&
-          !isFxproChartTicker(code),
+          !isFxproChartTicker(code) &&
+          !isMetatraderChartTicker(code),
       ),
     )
     if (needsAlor && !getAlorRefreshToken()) {

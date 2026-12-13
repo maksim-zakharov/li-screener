@@ -175,14 +175,16 @@ function isCnyRubfCrossTicker(symbol: string, bare: (s: string) => string = bare
   return left === 'USDRUBF' || left === 'EURRUBF'
 }
 
-/**
- * Масштаб FXPRO-ноги, чтобы спред MOEX/FXPRO ≈ 100 (как fair на TradeFi).
- * divisor ↑ на FX → спред ↑ (делим котировку FXPRO).
- * Калибровка: PLT/PLD уже ~100; GOLD/SILV/SI|EU были ~0.1 → ×1000 к отображению.
- */
-const FXPRO_LEG_PRICE_SCALE: Readonly<
+/** Display-масштаб forex-ноги: divisor ↑ → спред ↑ (делим котировку FX). */
+type ForexLegPriceScale = Readonly<
   Record<string, { readonly factor?: number; readonly divisor?: number }>
-> = {
+>
+
+/**
+ * Масштаб FXPRO-ноги, чтобы спред MOEX/FXPRO ≈ 100…1000 (как fair на TradeFi).
+ * Калибровка: PLT/PLD ~100; GOLD/SILV ~1000; CNH-тройники ~1000.
+ */
+const FXPRO_LEG_PRICE_SCALE: ForexLegPriceScale = {
   /** было factor 10 → ~0.1; divisor 100 = ×1000 к тому экрану */
   XAUUSD: { divisor: 100 },
   /** было factor 100 → ~0.1; divisor 10 = ×1000 */
@@ -194,40 +196,84 @@ const FXPRO_LEG_PRICE_SCALE: Readonly<
   /** было factor 100 → ~0.1; divisor 10 = ×1000 */
   USDCNH: { divisor: 10 },
   EURCNH: { divisor: 10 },
-  /** Alfa / BCS: те же CNY-пары, что USDCNH/EURCNH у FXPRO */
+}
+
+/**
+ * Alfa / BCS (MT5 rfd): котировки металлов в другом масштабе, чем cTrader FXPRO.
+ * По живому списку: GOLD был ~10 000 (нужен ~1000), PLT/PLD ~100 000 (нужен ~100);
+ * SILV/CNY-кросс/USDRUB|EURRUB уже ок.
+ */
+const ALFAFX_LEG_PRICE_SCALE: ForexLegPriceScale = {
+  /** FXPRO×10: 10 042 → ~1 004 */
+  XAUUSD: { divisor: 1000 },
+  /** как FXPRO — SILV уже ~1 005 */
+  XAGUSD: { divisor: 10 },
+  /** FXPRO×1000: ~100 659 → ~100.7 */
+  XPTUSD: { divisor: 1_000_000 },
+  /** FXPRO×1000: ~101 700 → ~101.7 */
+  XPDUSD: { divisor: 1_000_000 },
   USDCNY: { divisor: 10 },
   EURCNY: { divisor: 10 },
+}
+
+/** BCS — тот же rfd-канон, что Alfa. */
+const BCSFX_LEG_PRICE_SCALE: ForexLegPriceScale = ALFAFX_LEG_PRICE_SCALE
+
+type ForexBrokerScalePrefix = 'FXPRO' | 'ALFAFX' | 'BCSFX'
+
+/**
+ * Префикс брокера и bare: `ALFAFX:XAUUSD` → `{ broker: ALFAFX, bare: XAUUSD }`.
+ * Bare без префикса — как FXPRO (обратная совместимость тикеров).
+ */
+function forexBrokerBareSymbol(
+  code: string,
+): { broker: ForexBrokerScalePrefix; bare: string } | null {
+  const trimmed = code.trim()
+  if (!trimmed) {
+    return null
+  }
+  const u = trimmed.toUpperCase()
+  for (const prefix of ['FXPRO', 'ALFAFX', 'BCSFX'] as const) {
+    const head = `${prefix}:`
+    if (u.startsWith(head)) {
+      return { broker: prefix, bare: u.slice(head.length) }
+    }
+  }
+  if (u in FXPRO_LEG_PRICE_SCALE || u in ALFAFX_LEG_PRICE_SCALE) {
+    return { broker: 'FXPRO', bare: u }
+  }
+  return null
+}
+
+/** Таблица масштаба по брокеру. */
+function forexLegPriceScaleFor(
+  broker: ForexBrokerScalePrefix,
+): ForexLegPriceScale {
+  if (broker === 'ALFAFX') {
+    return ALFAFX_LEG_PRICE_SCALE
+  }
+  if (broker === 'BCSFX') {
+    return BCSFX_LEG_PRICE_SCALE
+  }
+  return FXPRO_LEG_PRICE_SCALE
 }
 
 /**
  * Bare forex-символ: `FXPRO:XAUUSD` / `ALFAFX:…` / `BCSFX:…` / bare → `XAUUSD`.
  */
 function fxproBareSymbol(code: string): string | null {
-  const trimmed = code.trim()
-  if (!trimmed) {
-    return null
-  }
-  const u = trimmed.toUpperCase()
-  for (const prefix of ['FXPRO:', 'ALFAFX:', 'BCSFX:'] as const) {
-    if (u.startsWith(prefix)) {
-      return u.slice(prefix.length)
-    }
-  }
-  if (u in FXPRO_LEG_PRICE_SCALE) {
-    return u
-  }
-  return null
+  return forexBrokerBareSymbol(code)?.bare ?? null
 }
 
 /**
- * Применяет display-масштаб к FXPRO-ноге композита.
+ * Применяет display-масштаб к forex-ноге композита (FXPRO / Alfa / BCS).
  */
 function applyFxproLegPriceScale(leg: CompositeLeg): void {
-  const bare = fxproBareSymbol(leg.code)
-  if (!bare) {
+  const parsed = forexBrokerBareSymbol(leg.code)
+  if (!parsed) {
     return
   }
-  const scale = FXPRO_LEG_PRICE_SCALE[bare]
+  const scale = forexLegPriceScaleFor(parsed.broker)[parsed.bare]
   if (!scale) {
     return
   }
@@ -243,7 +289,7 @@ function applyFxproLegPriceScale(leg: CompositeLeg): void {
  * Парсит композит: `A/B`, `GLDRUBF*31.1/USDRUBF/GOLD-12.26`.
  * SI/EU /1000; FORTS equity/MIX — divisor только на фьючерсной ноге
  * (HYDR/HYDR-12.26 → stock/1 ÷ fut/10000; SBER/SBRF-12.26 → SBRF/100).
- * FXPRO: display-масштаб к ~100 (см. {@link FXPRO_LEG_PRICE_SCALE}).
+ * FXPRO / Alfa / BCS: display-масштаб forex-ноги (см. FXPRO_LEG_PRICE_SCALE / ALFAFX_…).
  */
 export function parseCompositeTicker(
   symbol: string,

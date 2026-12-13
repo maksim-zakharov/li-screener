@@ -33,6 +33,10 @@ import {
   mapTfToHyperliquidInterval,
 } from '@/api/hyperliquid-info'
 import {
+  fetchMetatraderCandles,
+  isMetatraderChartTicker,
+} from '@/api/metatrader.api'
+import {
   ARB_BB_PERIOD,
   ARB_BB_STD_DEV,
   computeLatestBollingerBand,
@@ -44,7 +48,7 @@ import {
   parseCompositeTicker,
 } from '@/chart/alor-spread'
 
-/** Нога истории не через Alor (HL / CEX / FXPRO). */
+/** Нога истории не через Alor (HL / CEX / FXPRO / MT5). */
 function isNonAlorLeg(code: string): boolean {
   return (
     isHyperliquidChartTicker(code) ||
@@ -52,7 +56,8 @@ function isNonAlorLeg(code: string): boolean {
     isAsterChartTicker(code) ||
     isBybitChartTicker(code) ||
     isGateChartTicker(code) ||
-    isFxproChartTicker(code)
+    isFxproChartTicker(code) ||
+    isMetatraderChartTicker(code)
   )
 }
 
@@ -282,6 +287,20 @@ async function fetchLegHistories(
             code,
             mapCandlesToBars(
               await fetchCtraderCandles({
+                symbol: code,
+                tf: ARB_BB_TF,
+                fromSec: from,
+                toSec: to,
+              }),
+            ),
+          )
+          continue
+        }
+        if (isMetatraderChartTicker(code)) {
+          result.set(
+            code,
+            mapCandlesToBars(
+              await fetchMetatraderCandles({
                 symbol: code,
                 tf: ARB_BB_TF,
                 fromSec: from,
