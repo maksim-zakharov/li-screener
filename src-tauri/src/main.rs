@@ -181,6 +181,10 @@ async fn ctrader_oauth_logout(
 }
 
 fn main() {
+    // rustls 0.23: без process-level CryptoProvider падает ClientConfig::builder().
+    // cTrader ставит provider только при TCP; FinRez/WS через tungstenite+rustls может опередить → abort.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     purge_stale_service_workers_once();
     let _ = dotenvy::dotenv();
     tauri::Builder::default()

@@ -9,10 +9,8 @@ import {
 import { getCtraderAuthStatus, isCtraderAuthAvailable } from '@/api/ctrader-auth'
 import { fetchCtraderSummary, type CtraderSummary } from '@/api/ctrader-fxpro'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
-import {
-  groupCassandraFinRezForBalanceTable,
-  summarizeCassandraFinRez,
-} from '@/trade/cassandra-trade/cassandra-finrez.signalr'
+import { groupCassandraFinRezByAccount } from '@/trade/cassandra-trade/cassandra-finrez.signalr'
+import { normalizeCassandraAccountNumber } from '@/trade/cassandra-trade/cassandra-positions.signalr'
 import {
   useCassandraFinRez,
   useCassandraFinRezConnected,
@@ -42,19 +40,56 @@ export function BalancesPage() {
 
 function BalancesPageInner() {
   useCassandraFinRezSync()
-  const finRezRows = useCassandraFinRez(true)
+  /** Все счета FinRez — без фильтра по выбранному в настройках. */
+  const finRezRows = useCassandraFinRez(false)
   const finRezConnected = useCassandraFinRezConnected()
-  const cassandraSummary = useMemo(() => summarizeCassandraFinRez(finRezRows), [finRezRows])
-  const cassandraTable = useMemo(
-    () => groupCassandraFinRezForBalanceTable(finRezRows),
-    [finRezRows],
-  )
+  const finRezCards = useMemo(() => groupCassandraFinRezByAccount(finRezRows), [finRezRows])
 
   const [fxpro, setFxpro] = useState<CtraderSummary | null>(null)
   const [fxproError, setFxproError] = useState<string | null>(null)
   const [fxproLoading, setFxproLoading] = useState(false)
   const [cassandraAccount, setCassandraAccount] = useState<CassandraAccountData | null>(null)
   const [cassandraError, setCassandraError] = useState<string | null>(null)
+
+  const cassandraCards = useMemo(() => {
+    const byAccount = new Map(finRezCards.map((card) => [card.account, card]))
+    const order: string[] = []
+    const seen = new Set<string>()
+
+    for (const pair of cassandraAccount?.tradeAccountAndBoardPairs ?? []) {
+      const account = normalizeCassandraAccountNumber(pair.tradeAccountNumber)
+      if (!account || seen.has(account)) {
+        continue
+      }
+      seen.add(account)
+      order.push(account)
+    }
+    for (const card of finRezCards) {
+      if (seen.has(card.account)) {
+        continue
+      }
+      seen.add(card.account)
+      order.push(card.account)
+    }
+
+    return order.map((account) => {
+      const live = byAccount.get(account)
+      if (live) {
+        return live
+      }
+      const bare = account.replace(/^0+/, '') || account
+      return {
+        account,
+        label: bare,
+        available: 0,
+        total: 0,
+        finrez: 0,
+        drawdown: 0,
+        spot: null,
+        futures: null,
+      }
+    })
+  }, [cassandraAccount, finRezCards])
 
   const refreshFxpro = useCallback(async () => {
     if (!isCtraderAuthAvailable()) {
@@ -109,6 +144,9 @@ function BalancesPageInner() {
     return () => window.clearInterval(timer)
   }, [refreshFxpro, refreshCassandraAccount])
 
+  const cassandraOwner =
+    cassandraAccount?.fullName || cassandraAccount?.email || (hasCassandraSession() ? 'сессия есть' : null)
+
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">
       <div>
@@ -140,89 +178,88 @@ function BalancesPageInner() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">Cassandra</CardTitle>
-            <CardDescription>
-              {cassandraAccount
-                ? `${cassandraAccount.fullName || cassandraAccount.email} · FinRez ${
-                    finRezConnected ? 'live' : '…'
-                  }`
-                : hasCassandraSession()
-                  ? 'сессия есть'
-                  : 'нет сессии'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {cassandraError ? (
+        {cassandraError && !hasCassandraSession() ? (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Cassandra</CardTitle>
+              <CardDescription>нет сессии</CardDescription>
+            </CardHeader>
+            <CardContent>
               <p className="text-sm text-muted-foreground">{cassandraError}</p>
-            ) : null}
-            {hasCassandraSession() ? (
-              <>
-                <div className="grid grid-cols-2 gap-2 text-sm">
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {hasCassandraSession() && cassandraCards.length === 0 ? (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Cassandra</CardTitle>
+              <CardDescription>
+                {cassandraOwner
+                  ? `${cassandraOwner} · FinRez ${finRezConnected ? 'live' : '…'}`
+                  : 'сессия есть'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">
+                {finRezConnected ? 'Жду FinRez…' : 'Подключаю FinRez hub…'}
+              </p>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {cassandraCards.map((card) => (
+          <Card key={card.account}>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Cassandra · {card.label}</CardTitle>
+              <CardDescription>
+                {cassandraOwner
+                  ? `${cassandraOwner} · FinRez ${finRezConnected ? 'live' : '…'}`
+                  : `счёт ${card.label}`}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="grid grid-cols-2 gap-2 text-sm">
+                <div>
+                  <div className="text-muted-foreground">Всего</div>
+                  <div className="font-semibold tabular-nums">{formatMoney(card.total)}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Доступно</div>
+                  <div className="font-semibold tabular-nums">{formatMoney(card.available)}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Финрез</div>
+                  <div className="font-semibold tabular-nums">{formatMoney(card.finrez)}</div>
+                </div>
+                <div>
+                  <div className="text-muted-foreground">Просадка</div>
+                  <div className="font-semibold tabular-nums">{formatMoney(card.drawdown)}</div>
+                </div>
+              </div>
+              {(card.spot || card.futures) && (
+                <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
                   <div>
-                    <div className="text-muted-foreground">Всего</div>
-                    <div className="font-semibold tabular-nums">
-                      {formatMoney(cassandraSummary.total)}
-                    </div>
+                    Spot:{' '}
+                    <span className="tabular-nums text-foreground">
+                      {card.spot
+                        ? `${formatMoney(card.spot.available)} ${card.spot.unit}`
+                        : '—'}
+                    </span>
                   </div>
                   <div>
-                    <div className="text-muted-foreground">Доступно</div>
-                    <div className="font-semibold tabular-nums">
-                      {formatMoney(cassandraSummary.available)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground">Финрез</div>
-                    <div className="font-semibold tabular-nums">
-                      {formatMoney(cassandraSummary.finrez)}
-                    </div>
-                  </div>
-                  <div>
-                    <div className="text-muted-foreground">Просадка</div>
-                    <div className="font-semibold tabular-nums">
-                      {formatMoney(cassandraSummary.drawdown)}
-                    </div>
+                    Futures:{' '}
+                    <span className="tabular-nums text-foreground">
+                      {card.futures
+                        ? `${formatMoney(card.futures.available)} ${card.futures.unit}`
+                        : '—'}
+                    </span>
                   </div>
                 </div>
-                {cassandraTable.length > 0 ? (
-                  <div className="overflow-x-auto rounded-md border border-border/60">
-                    <table className="w-full text-left text-xs">
-                      <thead className="bg-muted/40 text-muted-foreground">
-                        <tr>
-                          <th className="px-2 py-1.5 font-medium">Счёт</th>
-                          <th className="px-2 py-1.5 text-right font-medium">Spot</th>
-                          <th className="px-2 py-1.5 text-right font-medium">Futures</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {cassandraTable.map((row) => (
-                          <tr key={row.account} className="border-t border-border/40">
-                            <td className="px-2 py-1.5">{row.label}</td>
-                            <td className="px-2 py-1.5 text-right tabular-nums">
-                              {row.spot
-                                ? `${formatMoney(row.spot.available)} ${row.spot.unit}`
-                                : '—'}
-                            </td>
-                            <td className="px-2 py-1.5 text-right tabular-nums">
-                              {row.futures
-                                ? `${formatMoney(row.futures.available)} ${row.futures.unit}`
-                                : '—'}
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                ) : (
-                  <p className="text-sm text-muted-foreground">
-                    {finRezConnected ? 'Жду FinRez…' : 'Подключаю FinRez hub…'}
-                  </p>
-                )}
-              </>
-            ) : null}
-          </CardContent>
-        </Card>
+              )}
+            </CardContent>
+          </Card>
+        ))}
 
         <Card className="md:col-span-2">
           <CardHeader className="pb-2">

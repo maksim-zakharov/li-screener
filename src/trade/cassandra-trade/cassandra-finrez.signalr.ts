@@ -67,6 +67,49 @@ export interface CassandraBalanceTableRow {
   futures: CassandraBalanceMarketPart | null;
 }
 
+/** Карточка баланса одного торгового счёта (без объединения с другими). */
+export interface CassandraAccountBalanceCard {
+  /** Нормализованный номер счёта */
+  account: string;
+  /** Короткая подпись (без ведущих нулей) */
+  label: string;
+  /** Доступно (сумма af по boards счёта) */
+  available: number;
+  /** Всего (сумма tf) */
+  total: number;
+  /** Финрез (сумма rz) */
+  finrez: number;
+  /** Просадка (макс dd) */
+  drawdown: number;
+  /** Спот (board ≠ 1) */
+  spot: CassandraBalanceMarketPart | null;
+  /** Фьючерс (board 1) */
+  futures: CassandraBalanceMarketPart | null;
+}
+
+/**
+ * FinRez → по одной карточке на торговый счёт (без склейки счетов).
+ */
+export function groupCassandraFinRezByAccount(
+  rows: readonly CassandraHubFinRez[],
+): CassandraAccountBalanceCard[] {
+  const table = groupCassandraFinRezForBalanceTable(rows);
+  return table.map((row) => {
+    const accountRows = filterCassandraFinRezByAccount(rows, row.account);
+    const summary = summarizeCassandraFinRez(accountRows);
+    return {
+      account: row.account,
+      label: row.label,
+      available: summary.available,
+      total: summary.total,
+      finrez: summary.finrez,
+      drawdown: summary.drawdown,
+      spot: row.spot,
+      futures: row.futures,
+    };
+  });
+}
+
 /**
  * FinRez → строки таблицы баланса: один счёт = одна строка, board → Spot/Futures.
  */

@@ -2020,6 +2020,7 @@ dependencies = [
  "reqwest 0.13.5",
  "rust-cassandra-connector",
  "rust-ctrader-connector",
+ "rustls",
  "serde",
  "serde_json",
  "tauri",
@@ -3122,9 +3123,11 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-rustls",
+ "hyper-tls",
  "hyper-util",
  "js-sys",
  "log",
+ "native-tls",
  "percent-encoding",
  "pin-project-lite",
  "quinn",
@@ -3135,6 +3138,7 @@ dependencies = [
  "serde_urlencoded",
  "sync_wrapper",
  "tokio",
+ "tokio-native-tls",
  "tokio-rustls",
  "tower",
  "tower-http",
@@ -3200,9 +3204,7 @@ dependencies = [
 
 [[package]]
 name = "rust-cassandra-connector"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2162a5818a1932cb45704767962fe7c23693de5f6f5fbf483c4cad1cf5afe39"
+version = "0.1.2"
 dependencies = [
  "futures-util",
  "parking_lot",
@@ -4307,9 +4309,11 @@ checksum = "7a9daff607c6d2bf6c16fd681ccb7eecc83e4e2cdc1ca067ffaadfca5de7f084"
 dependencies = [
  "futures-util",
  "log",
+ "native-tls",
  "rustls",
  "rustls-pki-types",
  "tokio",
+ "tokio-native-tls",
  "tokio-rustls",
  "tungstenite 0.26.2",
  "webpki-roots 0.26.11",
@@ -4536,6 +4540,7 @@ dependencies = [
  "http",
  "httparse",
  "log",
+ "native-tls",
  "rand 0.9.5",
  "rustls",
  "rustls-pki-types",

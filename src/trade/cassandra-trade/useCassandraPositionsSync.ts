@@ -84,17 +84,20 @@ export function useCassandraPositionsSync(): void {
 
 /**
  * Live FinRez rows.
+ * @param filterBySelectedAccount — если true, только выбранный торговый счёт из настроек.
  */
-export function useCassandraFinRez(enabled = true): readonly CassandraHubFinRez[] {
+export function useCassandraFinRez(
+  filterBySelectedAccount = true,
+): readonly CassandraHubFinRez[] {
   const rows = useSyncExternalStore(
     cassandraFinRezStore.subscribe,
     () => cassandraFinRezStore.getRows(),
     () => [],
   )
-  const account = loadCassandraTradeAccountNumber()
-  if (!enabled) {
-    return []
+  if (!filterBySelectedAccount) {
+    return rows
   }
+  const account = loadCassandraTradeAccountNumber()
   return filterCassandraFinRezByAccount(rows, account || null)
 }
 
