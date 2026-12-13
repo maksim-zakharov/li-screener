@@ -12,6 +12,7 @@ import {
 } from '@/arbitrages/bollinger'
 import { getAlorRefreshToken } from '@/api/alor-client'
 import { isBinanceChartTicker } from '@/api/binance-futures'
+import { isFxproChartTicker } from '@/api/ctrader-fxpro'
 import { isHyperliquidChartTicker } from '@/api/hyperliquid-info'
 import { arbPairLegCodes } from '@/arbitrages/arb-pairs'
 
@@ -42,7 +43,10 @@ export function useArbBbDelta(
     }
     const needsAlor = pairs.some((pair) =>
       arbPairLegCodes(pair).some(
-        (code) => !isHyperliquidChartTicker(code) && !isBinanceChartTicker(code),
+        (code) =>
+          !isHyperliquidChartTicker(code) &&
+          !isBinanceChartTicker(code) &&
+          !isFxproChartTicker(code),
       ),
     )
     if (needsAlor && !getAlorRefreshToken()) {

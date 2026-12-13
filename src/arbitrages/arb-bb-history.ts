@@ -7,6 +7,7 @@ import {
   isBinanceChartTicker,
   mapTfToBinanceInterval,
 } from '@/api/binance-futures'
+import { fetchCtraderCandles, isFxproChartTicker } from '@/api/ctrader-fxpro'
 import {
   fetchHyperliquidCandles,
   hyperliquidCoinFromChartTicker,
@@ -24,6 +25,15 @@ import {
   mergeCompositeHistory,
   parseCompositeTicker,
 } from '@/chart/alor-spread'
+
+/** Нога истории не через Alor (HL / Binance / FXPRO). */
+function isNonAlorLeg(code: string): boolean {
+  return (
+    isHyperliquidChartTicker(code) ||
+    isBinanceChartTicker(code) ||
+    isFxproChartTicker(code)
+  )
+}
 
 /** ТФ Alor для BB в списке арбитражей. */
 export const ARB_BB_TF = '900'
@@ -48,9 +58,7 @@ export async function fetchArbBbBands(
     return out
   }
   const needsAlor = pairs.some((pair) =>
-    arbPairLegCodes(pair).some(
-      (code) => !isHyperliquidChartTicker(code) && !isBinanceChartTicker(code),
-    ),
+    arbPairLegCodes(pair).some((code) => !isNonAlorLeg(code)),
   )
   if (needsAlor && !getAlorRefreshToken()) {
     return out
@@ -158,6 +166,26 @@ async function fetchLegHistories(
           const candles = await fetchBinanceCandles({
             symbol,
             interval,
+            fromSec: from,
+            toSec: to,
+          })
+          result.set(
+            code,
+            candles.map((bar) => ({
+              time: bar.time * 1000,
+              open: bar.open,
+              high: bar.high,
+              low: bar.low,
+              close: bar.close,
+              volume: bar.volume,
+            })),
+          )
+          continue
+        }
+        if (isFxproChartTicker(code)) {
+          const candles = await fetchCtraderCandles({
+            symbol: code,
+            tf: ARB_BB_TF,
             fromSec: from,
             toSec: to,
           })
