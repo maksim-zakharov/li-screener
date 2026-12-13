@@ -67,45 +67,73 @@ export interface CassandraBalanceTableRow {
   futures: CassandraBalanceMarketPart | null;
 }
 
-/** Карточка баланса одного торгового счёта (без объединения с другими). */
-export interface CassandraAccountBalanceCard {
+/** Карточка одной секции FinRez (счёт × board), без склейки с другими. */
+export interface CassandraFinRezBalanceCard {
+  /** Ключ строки (account:board:currency) */
+  key: string;
   /** Нормализованный номер счёта */
   account: string;
-  /** Короткая подпись (без ведущих нулей) */
-  label: string;
-  /** Доступно (сумма af по boards счёта) */
+  /** Короткая подпись счёта (без ведущих нулей) */
+  accountLabel: string;
+  /** Board: 0 TQBR, 1 FORTS, 2 CETS */
+  board: number;
+  /** Подпись секции из dn (Акции / FORTS / Валюта) */
+  title: string;
+  /** Валюта */
+  unit: string;
+  /** Доступно (af) */
   available: number;
-  /** Всего (сумма tf) */
+  /** Всего (tf) */
   total: number;
-  /** Финрез (сумма rz) */
+  /** Финрез (rz) */
   finrez: number;
-  /** Просадка (макс dd) */
+  /** Просадка (dd) */
   drawdown: number;
-  /** Спот (board ≠ 1) */
-  spot: CassandraBalanceMarketPart | null;
-  /** Фьючерс (board 1) */
-  futures: CassandraBalanceMarketPart | null;
+  /** Комиссия (cm) */
+  commission: number;
+  /** Маржа (mr) */
+  margin: number;
 }
 
 /**
- * FinRez → по одной карточке на торговый счёт (без склейки счетов).
+ * Подпись board для UI.
  */
-export function groupCassandraFinRezByAccount(
+export function cassandraFinRezBoardLabel(board: number): string {
+  if (board === 1) {
+    return 'FORTS';
+  }
+  if (board === 2) {
+    return 'CETS';
+  }
+  return 'TQBR';
+}
+
+/**
+ * FinRez → по одной карточке на секцию (без объединения boards/счетов).
+ */
+export function mapCassandraFinRezToBalanceCards(
   rows: readonly CassandraHubFinRez[],
-): CassandraAccountBalanceCard[] {
-  const table = groupCassandraFinRezForBalanceTable(rows);
-  return table.map((row) => {
-    const accountRows = filterCassandraFinRezByAccount(rows, row.account);
-    const summary = summarizeCassandraFinRez(accountRows);
+): CassandraFinRezBalanceCard[] {
+  return rows.map((row, index) => {
+    const account = normalizeCassandraAccountNumber(row.ta) || String(row.ta ?? '').trim();
+    const accountLabel = account.replace(/^0+/, '') || account || '—';
+    const board = Number(row.br) || 0;
+    const unit = String(row.cu || 'RUB').trim() || 'RUB';
+    const dn = String(row.dn || '').trim();
+    const title = dn || `${accountLabel} · ${cassandraFinRezBoardLabel(board)}`;
     return {
-      account: row.account,
-      label: row.label,
-      available: summary.available,
-      total: summary.total,
-      finrez: summary.finrez,
-      drawdown: summary.drawdown,
-      spot: row.spot,
-      futures: row.futures,
+      key: `${account}:${board}:${unit}:${index}`,
+      account,
+      accountLabel,
+      board,
+      title,
+      unit,
+      available: Number(row.af) || 0,
+      total: Number(row.tf) || 0,
+      finrez: Number(row.rz) || 0,
+      drawdown: Number(row.dd) || 0,
+      commission: Number(row.cm) || 0,
+      margin: Number(row.mr) || 0,
     };
   });
 }

@@ -9,8 +9,10 @@ import {
 import { getCtraderAuthStatus, isCtraderAuthAvailable } from '@/api/ctrader-auth'
 import { fetchCtraderSummary, type CtraderSummary } from '@/api/ctrader-fxpro'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
-import { groupCassandraFinRezByAccount } from '@/trade/cassandra-trade/cassandra-finrez.signalr'
-import { normalizeCassandraAccountNumber } from '@/trade/cassandra-trade/cassandra-positions.signalr'
+import {
+  cassandraFinRezBoardLabel,
+  mapCassandraFinRezToBalanceCards,
+} from '@/trade/cassandra-trade/cassandra-finrez.signalr'
 import {
   useCassandraFinRez,
   useCassandraFinRezConnected,
@@ -40,56 +42,19 @@ export function BalancesPage() {
 
 function BalancesPageInner() {
   useCassandraFinRezSync()
-  /** Все счета FinRez — без фильтра по выбранному в настройках. */
+  /** Все секции FinRez — без фильтра и без склейки. */
   const finRezRows = useCassandraFinRez(false)
   const finRezConnected = useCassandraFinRezConnected()
-  const finRezCards = useMemo(() => groupCassandraFinRezByAccount(finRezRows), [finRezRows])
+  const cassandraCards = useMemo(
+    () => mapCassandraFinRezToBalanceCards(finRezRows),
+    [finRezRows],
+  )
 
   const [fxpro, setFxpro] = useState<CtraderSummary | null>(null)
   const [fxproError, setFxproError] = useState<string | null>(null)
   const [fxproLoading, setFxproLoading] = useState(false)
   const [cassandraAccount, setCassandraAccount] = useState<CassandraAccountData | null>(null)
   const [cassandraError, setCassandraError] = useState<string | null>(null)
-
-  const cassandraCards = useMemo(() => {
-    const byAccount = new Map(finRezCards.map((card) => [card.account, card]))
-    const order: string[] = []
-    const seen = new Set<string>()
-
-    for (const pair of cassandraAccount?.tradeAccountAndBoardPairs ?? []) {
-      const account = normalizeCassandraAccountNumber(pair.tradeAccountNumber)
-      if (!account || seen.has(account)) {
-        continue
-      }
-      seen.add(account)
-      order.push(account)
-    }
-    for (const card of finRezCards) {
-      if (seen.has(card.account)) {
-        continue
-      }
-      seen.add(card.account)
-      order.push(card.account)
-    }
-
-    return order.map((account) => {
-      const live = byAccount.get(account)
-      if (live) {
-        return live
-      }
-      const bare = account.replace(/^0+/, '') || account
-      return {
-        account,
-        label: bare,
-        available: 0,
-        total: 0,
-        finrez: 0,
-        drawdown: 0,
-        spot: null,
-        futures: null,
-      }
-    })
-  }, [cassandraAccount, finRezCards])
 
   const refreshFxpro = useCallback(async () => {
     if (!isCtraderAuthAvailable()) {
@@ -209,24 +174,27 @@ function BalancesPageInner() {
         ) : null}
 
         {cassandraCards.map((card) => (
-          <Card key={card.account}>
+          <Card key={card.key}>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Cassandra · {card.label}</CardTitle>
+              <CardTitle className="text-base">{card.title}</CardTitle>
               <CardDescription>
-                {cassandraOwner
-                  ? `${cassandraOwner} · FinRez ${finRezConnected ? 'live' : '…'}`
-                  : `счёт ${card.label}`}
+                Cassandra · {card.accountLabel} · {cassandraFinRezBoardLabel(card.board)}
+                {finRezConnected ? ' · live' : ''}
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-3">
+            <CardContent>
               <div className="grid grid-cols-2 gap-2 text-sm">
                 <div>
                   <div className="text-muted-foreground">Всего</div>
-                  <div className="font-semibold tabular-nums">{formatMoney(card.total)}</div>
+                  <div className="font-semibold tabular-nums">
+                    {formatMoney(card.total)} {card.unit}
+                  </div>
                 </div>
                 <div>
                   <div className="text-muted-foreground">Доступно</div>
-                  <div className="font-semibold tabular-nums">{formatMoney(card.available)}</div>
+                  <div className="font-semibold tabular-nums">
+                    {formatMoney(card.available)} {card.unit}
+                  </div>
                 </div>
                 <div>
                   <div className="text-muted-foreground">Финрез</div>
@@ -237,26 +205,6 @@ function BalancesPageInner() {
                   <div className="font-semibold tabular-nums">{formatMoney(card.drawdown)}</div>
                 </div>
               </div>
-              {(card.spot || card.futures) && (
-                <div className="grid grid-cols-2 gap-2 text-xs text-muted-foreground">
-                  <div>
-                    Spot:{' '}
-                    <span className="tabular-nums text-foreground">
-                      {card.spot
-                        ? `${formatMoney(card.spot.available)} ${card.spot.unit}`
-                        : '—'}
-                    </span>
-                  </div>
-                  <div>
-                    Futures:{' '}
-                    <span className="tabular-nums text-foreground">
-                      {card.futures
-                        ? `${formatMoney(card.futures.available)} ${card.futures.unit}`
-                        : '—'}
-                    </span>
-                  </div>
-                </div>
-              )}
             </CardContent>
           </Card>
         ))}
