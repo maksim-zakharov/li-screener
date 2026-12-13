@@ -239,7 +239,8 @@ export function isFxproCnhTriple(codes: readonly string[]): boolean {
 }
 
 /**
- * Лотности SI|EU / CNY / FXPRO CNH: 1 left ↔ cnhPrice CNY ↔ 0.01 forex.
+ * Лотности SI|EU / CNY / FXPRO CNH — как XpbeeCalculator
+ * (`SI/CNY/USDCNH_xp`, `EU/CNY/EURCNH_xp`): 1 left ↔ cnhPrice CNY ↔ 0.01 forex.
  */
 export function resolveFxproCnhTripleLotRatios(
   cnhPrice: number | null | undefined,
@@ -260,9 +261,36 @@ function fxproCnhTriplePair(ticker: string, description = ''): ArbPair {
   }
 }
 
-/** MOEX FORTS / FXPRO металл (лотности как HL/BN TradeFi). */
+/**
+ * Лотности MOEX ↔ FXPRO из arbitrage-calculator `XpbeeCalculator`
+ * (GOLD/XAUUSD_xp, SILV/XAGUSD_xp, PLT/XPTUSD_xp, PLD/XPDUSD_xp).
+ */
+const FXPRO_XP_LOTS_BY_MOEX_ROOT: Readonly<
+  Record<string, { lotRatios: number[]; defaultBaseLots: number }>
+> = {
+  /** 1 GOLD ↔ 0.01 XAUUSD */
+  GOLD: { lotRatios: [1, 0.01], defaultBaseLots: 1 },
+  /** 5 SILV ↔ 0.01 XAGUSD (ratio 1 : 0.002) */
+  SILV: { lotRatios: [1, 0.002], defaultBaseLots: 5 },
+  /** 1 PLT ↔ 0.01 XPTUSD */
+  PLT: { lotRatios: [1, 0.01], defaultBaseLots: 1 },
+  /** 1 PLD ↔ 0.01 XPDUSD */
+  PLD: { lotRatios: [1, 0.01], defaultBaseLots: 1 },
+}
+
+/** Лотности FXPRO для MOEX-корня (fallback 1 : 0.01). */
+function fxproXpbeeLots(moex: string): { lotRatios: number[]; defaultBaseLots: number } {
+  return (
+    FXPRO_XP_LOTS_BY_MOEX_ROOT[moexRootFromContract(moex)] ?? {
+      lotRatios: [1, 0.01],
+      defaultBaseLots: 1,
+    }
+  )
+}
+
+/** MOEX FORTS / FXPRO металл (лотности Xpbee / `*_xp`). */
 function fxproMoexPair(moex: string, fxSymbol: string, description: string): ArbPair {
-  const lots = tradefiCexLots(moex)
+  const lots = fxproXpbeeLots(moex)
   return ratioPair(
     `${moex}/FXPRO:${fxSymbol}`,
     lots.lotRatios,
@@ -597,7 +625,7 @@ export const ARB_BN_PAIRS: ArbPair[] = [
 
 /**
  * MOEX ↔ FXPRO (только Tauri / локальный cTrader hub).
- * Металлы: лотности как HL; тройки SI|EU/CNY/CNH — CNY от LAST forex.
+ * Металлы / CNH-тройки: лотности из arbitrage-calculator XpbeeCalculator (`*_xp`).
  */
 export const ARB_FXPRO_PAIRS: ArbPair[] = [
   fxproMoexPair('GOLD-12.26', 'XAUUSD', 'GOLD · FORTS / FXPRO'),
@@ -680,6 +708,19 @@ export function resolveArbListId(pair: ArbPair): ArbListId {
 }
 
 /**
+ * Округление лота: целые фьючи → int; дробные forex (0.01) → до 4 знаков.
+ */
+export function roundLotQty(value: number): number {
+  if (!(value > 0) || !Number.isFinite(value)) {
+    return 0
+  }
+  if (Math.abs(value - Math.round(value)) < 1e-9) {
+    return Math.round(value)
+  }
+  return Math.round(value * 10_000) / 10_000
+}
+
+/**
  * Лоты ног от базового объёма (лоты 1-й ноги).
  * Первая нога = baseLots; остальные пропорционально lotRatios.
  */
@@ -694,9 +735,9 @@ export function resolveLegLots(pair: ArbPair, baseLots: number): number[] {
   }
   return ratios.map((ratio, idx) => {
     if (idx === 0) {
-      return Math.round(baseLots)
+      return roundLotQty(baseLots)
     }
-    return Math.round((baseLots * ratio) / baseRatio)
+    return roundLotQty((baseLots * ratio) / baseRatio)
   })
 }
 

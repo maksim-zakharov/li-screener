@@ -176,9 +176,69 @@ function isCnyRubfCrossTicker(symbol: string, bare: (s: string) => string = bare
 }
 
 /**
+ * Масштаб FXPRO-ноги, чтобы спред MOEX/FXPRO ≈ 100 (как fair на TradeFi).
+ * Цены Open API уже в реальных единицах — это display-калибровка vs FORTS.
+ * factor ↑ на FX → спред ↓; divisor ↑ на FX → спред ↑.
+ */
+const FXPRO_LEG_PRICE_SCALE: Readonly<
+  Record<string, { readonly factor?: number; readonly divisor?: number }>
+> = {
+  /** GOLD/XAU ~1000 → ×0.1 */
+  XAUUSD: { factor: 10 },
+  /** SILV/XAG ~10000 → ×0.01 */
+  XAGUSD: { factor: 100 },
+  /** PLT/XPT ~0.1 → ×1000 */
+  XPTUSD: { divisor: 1000 },
+  /** PLD/XPD ~0.1 → ×1000 */
+  XPDUSD: { divisor: 1000 },
+  /** SI|EU/CNY/CNH ~10000 → ×0.01 */
+  USDCNH: { factor: 100 },
+  EURCNH: { factor: 100 },
+}
+
+/**
+ * Bare FXPRO-символ: `FXPRO:XAUUSD` / `XAUUSD` → `XAUUSD`.
+ */
+function fxproBareSymbol(code: string): string | null {
+  const trimmed = code.trim()
+  if (!trimmed) {
+    return null
+  }
+  const u = trimmed.toUpperCase()
+  if (u.startsWith('FXPRO:')) {
+    return u.slice('FXPRO:'.length)
+  }
+  if (u in FXPRO_LEG_PRICE_SCALE) {
+    return u
+  }
+  return null
+}
+
+/**
+ * Применяет display-масштаб к FXPRO-ноге композита.
+ */
+function applyFxproLegPriceScale(leg: CompositeLeg): void {
+  const bare = fxproBareSymbol(leg.code)
+  if (!bare) {
+    return
+  }
+  const scale = FXPRO_LEG_PRICE_SCALE[bare]
+  if (!scale) {
+    return
+  }
+  if (scale.factor != null && scale.factor > 0) {
+    leg.factor *= scale.factor
+  }
+  if (scale.divisor != null && scale.divisor > 0) {
+    leg.divisor *= scale.divisor
+  }
+}
+
+/**
  * Парсит композит: `A/B`, `GLDRUBF*31.1/USDRUBF/GOLD-12.26`.
  * SI/EU /1000; FORTS equity/MIX — divisor только на фьючерсной ноге
  * (HYDR/HYDR-12.26 → stock/1 ÷ fut/10000; SBER/SBRF-12.26 → SBRF/100).
+ * FXPRO: display-масштаб к ~100 (см. {@link FXPRO_LEG_PRICE_SCALE}).
  */
 export function parseCompositeTicker(
   symbol: string,
@@ -242,6 +302,10 @@ export function parseCompositeTicker(
     if (fortDiv > 1) {
       leg.divisor = fortDiv
     }
+  }
+
+  for (const leg of legs) {
+    applyFxproLegPriceScale(leg)
   }
 
   return legs

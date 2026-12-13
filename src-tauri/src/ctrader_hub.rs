@@ -74,6 +74,14 @@ pub struct BarDto {
     pub volume: f64,
 }
 
+/// Элемент Symbol Search (TradingView).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SymbolSearchDto {
+    pub symbol: String,
+    pub description: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum WsOut {
@@ -744,6 +752,49 @@ impl HubState {
             error: self.inner.last_error.read().await.clone(),
         }
     }
+
+    /// Список символов Open API для TV Symbol Search (`FXPRO:NAME`).
+    async fn list_symbols(&self, query: &str) -> Result<Vec<SymbolSearchDto>, String> {
+        self.ensure_ready().await?;
+        let q = query.trim().to_uppercase();
+        let q = q.strip_prefix("FXPRO:").unwrap_or(&q).trim().to_string();
+        let map = self.inner.symbol_ids.read().await;
+        let mut out: Vec<SymbolSearchDto> = map
+            .keys()
+            .filter(|name| {
+                if q.is_empty() {
+                    return true;
+                }
+                name.to_uppercase().contains(&q)
+            })
+            .map(|name| SymbolSearchDto {
+                symbol: format!("FXPRO:{name}"),
+                description: name.clone(),
+            })
+            .collect();
+        out.sort_by(|a, b| a.symbol.cmp(&b.symbol));
+        if out.len() > 200 {
+            out.truncate(200);
+        }
+        Ok(out)
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct SymbolsQuery {
+    /// Подстрока поиска (опционально).
+    q: Option<String>,
+}
+
+async fn symbols(
+    State(hub): State<HubState>,
+    Query(q): Query<SymbolsQuery>,
+) -> Result<Json<Vec<SymbolSearchDto>>, (StatusCode, String)> {
+    let query = q.q.unwrap_or_default();
+    hub.list_symbols(&query)
+        .await
+        .map(Json)
+        .map_err(|e| (StatusCode::BAD_REQUEST, e))
 }
 
 async fn health(State(hub): State<HubState>) -> impl IntoResponse {
@@ -1007,11 +1058,13 @@ pub fn build_hub_router(session_path: PathBuf) -> Router {
         .route("/ctrader/health", get(health))
         .route("/ctrader/candles", get(candles))
         .route("/ctrader/quotes", get(quotes))
+        .route("/ctrader/symbols", get(symbols))
         .route("/ctrader/ws", get(ws_handler))
         // алиасы для same-origin gateway smartmoney
         .route("/forex/ctrader/candles", get(candles))
         .route("/forex/ctrader/quotes", get(quotes))
         .route("/forex/ctrader/health", get(health))
+        .route("/forex/ctrader/symbols", get(symbols))
         .route("/ctrader-md/ws", get(ws_handler))
         .with_state(hub)
 }

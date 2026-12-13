@@ -3,6 +3,7 @@ import { cn } from '@/lib/utils'
 import {
   arbPairLegCodes,
   resolveLegLots,
+  roundLotQty,
   type ArbPair,
 } from '@/arbitrages/arb-pairs'
 import {
@@ -247,13 +248,13 @@ export function ArbSpreadDetailsCard({
             </span>
             <Input
               type="number"
-              min={1}
-              step={1}
+              min={0}
+              step="any"
               value={lots[index] ?? 0}
               onChange={(e) => {
                 const n = Number(e.target.value)
                 if (!Number.isFinite(n) || n <= 0) {
-                  setBaseLots(1)
+                  setBaseLots(effectivePair.defaultBaseLots)
                   return
                 }
                 setBaseLots(baseLotsFromEditedLeg(effectivePair, index, n))
@@ -476,18 +477,20 @@ function LevelField({ label, value, onChange, pnl }: LevelFieldProps) {
 
 /**
  * Базовый объём 1-й ноги, чтобы resolveLegLots дал `legQty` на ноге `legIndex`.
+ * Учитывает дробные forex-лоты (0.01 из Xpbee).
  */
 function baseLotsFromEditedLeg(pair: ArbPair, legIndex: number, legQty: number): number {
   const ratios = pair.lotRatios
   const ratio = ratios[legIndex]
   const baseRatio = ratios[0]
   if (ratio == null || !(ratio > 0) || baseRatio == null || !(baseRatio > 0) || !(legQty > 0)) {
-    return 1
+    return pair.defaultBaseLots
   }
   if (legIndex === 0) {
-    return Math.round(legQty)
+    return roundLotQty(legQty)
   }
-  return Math.max(1, Math.round((legQty * baseRatio) / ratio))
+  const next = roundLotQty((legQty * baseRatio) / ratio)
+  return next > 0 ? next : pair.defaultBaseLots
 }
 
 function formatRatio(value: number): string {

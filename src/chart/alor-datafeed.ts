@@ -36,9 +36,11 @@ import {
   fetchCtraderQuotes,
   isFxproChartTicker,
   normalizeFxproTicker,
+  searchFxproSymbols,
   subscribeCtraderCandle,
   subscribeCtraderQuotes,
 } from '@/api/ctrader-fxpro'
+import { isTauriShell } from '@/tauri/is-tauri-shell'
 import {
   fetchHyperliquidCoinQuotes,
   fetchHyperliquidCandles,
@@ -101,10 +103,29 @@ const configurationData: DatafeedConfiguration = {
     { name: 'Фьючерсы', value: 'futures' },
     { name: 'Спот', value: 'spot' },
     { name: 'Акции', value: 'stock' },
+    { name: 'Forex', value: 'forex' },
   ],
   supports_marks: false,
   supports_timescale_marks: false,
   supports_time: true,
+}
+
+/** Конфиг datafeed: в Tauri добавляем FXPRO в фильтр бирж. */
+function resolveConfigurationData(): DatafeedConfiguration {
+  if (!isTauriShell()) {
+    return configurationData
+  }
+  const exchanges = configurationData.exchanges ?? []
+  if (exchanges.some((ex) => ex.value === 'FXPRO')) {
+    return configurationData
+  }
+  return {
+    ...configurationData,
+    exchanges: [
+      ...exchanges,
+      { value: 'FXPRO', name: 'FXPRO', desc: 'cTrader / FXPRO' },
+    ],
+  }
 }
 
 /**
@@ -143,7 +164,7 @@ function getPrecision(step: number): number {
 
 /**
  * Тикер без префикса MOEX/SPBX / скобок TV: `MOEX:SBER`, `[MOEX:SBER]`.
- * Композит (`A/B`) и `HYPERLIQUID:…` / `BINANCE:…` не режем по первому `:`.
+ * Композит (`A/B`) и `HYPERLIQUID:…` / `BINANCE:…` / `FXPRO:…` не режем по первому `:`.
  */
 function bareSymbol(symbolName: string): string {
   const trimmed = symbolName.trim().replace(/^\[/, '').replace(/\]$/, '')
@@ -158,6 +179,30 @@ function bareSymbol(symbolName: string): string {
     }
   }
   return trimmed
+}
+
+/** Фильтр Symbol Search включает FXPRO (пустой / FXPRO / FOREX). */
+function wantsFxproSearch(exchange: string): boolean {
+  if (!isTauriShell()) {
+    return false
+  }
+  const parts = String(exchange)
+    .split(',')
+    .map((part) => part.trim().toUpperCase())
+    .filter(Boolean)
+  if (parts.length === 0) {
+    return true
+  }
+  return parts.some((ex) => ex === 'FXPRO' || ex === 'FOREX' || ex === 'CTRADER')
+}
+
+/** Поиск только по FXPRO (без Alor). */
+function wantsFxproOnly(exchange: string): boolean {
+  const parts = String(exchange)
+    .split(',')
+    .map((part) => part.trim().toUpperCase())
+    .filter(Boolean)
+  return parts.length > 0 && parts.every((ex) => ex === 'FXPRO' || ex === 'FOREX' || ex === 'CTRADER')
 }
 
 /**
@@ -270,7 +315,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   private readonly lastBarTimeMs = new Map<string, number>()
 
   onReady(callback: OnReadyCallback): void {
-    setTimeout(() => callback(configurationData), 0)
+    setTimeout(() => callback(resolveConfigurationData()), 0)
   }
 
   searchSymbols(
@@ -777,7 +822,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   }
 
   /**
-   * Symbol Search через Alor getSecurities (как diary / smartmoney MOEX).
+   * Symbol Search: Alor getSecurities + FXPRO (Tauri hub) при необходимости.
    */
   private async runSearchSymbols(
     userInput: string,
@@ -787,10 +832,45 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   ): Promise<void> {
     try {
       const query = bareSymbol(userInput.split('/')[0] ?? userInput)
+      const fxOnly = wantsFxproOnly(exchange)
+      const includeFxpro =
+        wantsFxproSearch(exchange) &&
+        (symbolType === '' || symbolType === 'forex' || symbolType === 'spot')
+
+      const seen = new Set<string>()
+      const mapped: SearchSymbolResultItem[] = []
+
+      if (includeFxpro) {
+        try {
+          const fxRows = await searchFxproSymbols(query)
+          for (const row of fxRows) {
+            if (seen.has(row.symbol)) {
+              continue
+            }
+            seen.add(row.symbol)
+            mapped.push({
+              symbol: row.symbol,
+              exchange: 'FXPRO',
+              ticker: row.symbol,
+              description: row.description,
+              type: 'forex',
+            })
+          }
+        } catch (error) {
+          console.warn('FXPRO Symbol Search:', error)
+        }
+      }
+
+      if (fxOnly) {
+        onResult(mapped)
+        return
+      }
+
       const exchangeFilter = String(exchange)
         .split(',')
         .map((part) => part.trim().toUpperCase())
         .filter(Boolean)
+        .filter((ex) => ex !== 'FXPRO' && ex !== 'FOREX' && ex !== 'CTRADER')
       const exchanges: Array<'MOEX' | 'SPBX'> =
         exchangeFilter.length === 0
           ? ['MOEX']
@@ -844,8 +924,6 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         exchanges.flatMap((ex) => sectors.map((sector) => fetchSecurities(ex, sector))),
       )
 
-      const seen = new Set<string>()
-      const mapped: SearchSymbolResultItem[] = []
       for (const results of batches) {
         for (const row of results) {
           const symbol = String(row.symbol ?? '').trim()
@@ -932,7 +1010,39 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   }
 
   /**
-   * Resolve: одиночный — Alor security; композит — всегда синтетика.
+   * Синтетический LibrarySymbolInfo для FXPRO (cTrader).
+   */
+  private buildFxproSymbolInfo(symbolName: string): LibrarySymbolInfo {
+    const symbol = normalizeFxproTicker(symbolName)
+    const bare = symbol.replace(/^FXPRO:/i, '')
+    const precision = 5
+    const pricescale = 10 ** precision
+    return {
+      ticker: symbol,
+      name: symbol,
+      description: bare,
+      type: 'forex',
+      session: '24x7',
+      timezone: MOEX_TIMEZONE,
+      exchange: 'FXPRO',
+      listed_exchange: 'FXPRO',
+      currency_code: 'USD',
+      format: 'price',
+      pricescale,
+      minmov: 1,
+      has_intraday: true,
+      has_daily: true,
+      has_seconds: true,
+      seconds_multipliers: ['1', '5', '15'],
+      has_weekly_and_monthly: true,
+      supported_resolutions: SUPPORTED_RESOLUTIONS,
+      volume_precision: 0,
+      data_status: 'streaming',
+    }
+  }
+
+  /**
+   * Resolve: одиночный — Alor / FXPRO; композит — всегда синтетика.
    */
   private async resolveSymbolAsync(
     symbolName: string,
@@ -951,14 +1061,29 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     if (legs) {
       let currency = 'RUB'
       try {
-        const security = await this.fetchSecurity(legs[0]!.code, exchange)
-        if (security && typeof security === 'object' && 'currency' in security && security.currency) {
-          currency = String(security.currency)
+        const left = legs[0]!.code
+        if (isAlorLegCode(left)) {
+          const security = await this.fetchSecurity(left, exchange)
+          if (
+            security &&
+            typeof security === 'object' &&
+            'currency' in security &&
+            security.currency
+          ) {
+            currency = String(security.currency)
+          }
+        } else if (isFxproChartTicker(left)) {
+          currency = 'USD'
         }
       } catch (error) {
         console.warn(`Alor resolve spread ${symbol}:`, error)
       }
       onResolve(this.buildSpreadSymbolInfo(symbol, legs, exchange, currency))
+      return
+    }
+
+    if (isFxproChartTicker(symbol)) {
+      onResolve(this.buildFxproSymbolInfo(symbol))
       return
     }
 

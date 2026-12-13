@@ -115,6 +115,65 @@ export async function fetchCtraderQuotes(symbols: string[]): Promise<Map<string,
   return out
 }
 
+/** Строка Symbol Search для FXPRO. */
+export interface CtraderSymbolSearchItem {
+  /** Тикер `FXPRO:XAUUSD` */
+  symbol: string
+  /** Описание (имя символа Open API) */
+  description: string
+}
+
+/** Статический fallback, если hub ещё не готов. */
+const FXPRO_SEARCH_FALLBACK: readonly CtraderSymbolSearchItem[] = [
+  ...FXPRO_BARE,
+].map((bare) => ({
+  symbol: `FXPRO:${bare}`,
+  description: bare,
+}))
+
+/**
+ * Поиск символов FXPRO (hub `/ctrader/symbols` или fallback-каталог).
+ */
+export async function searchFxproSymbols(query: string): Promise<CtraderSymbolSearchItem[]> {
+  if (!isTauriShell()) {
+    return []
+  }
+  const q = query.trim()
+  const base = await getCtraderApiBase()
+  if (base) {
+    try {
+      const qs = encodeURIComponent(q)
+      const resp = await fetch(`${base}/ctrader/symbols?q=${qs}`)
+      if (resp.ok) {
+        const rows = (await resp.json()) as Array<{ symbol?: string; description?: string }>
+        return rows
+          .map((row) => {
+            const symbol = String(row.symbol ?? '').trim()
+            if (!symbol) {
+              return null
+            }
+            return {
+              symbol: normalizeFxproTicker(symbol),
+              description: String(row.description ?? symbol),
+            }
+          })
+          .filter((row): row is CtraderSymbolSearchItem => row != null)
+      }
+    } catch (error) {
+      console.warn('FXPRO symbols search:', error)
+    }
+  }
+  const needle = q.toUpperCase().replace(/^FXPRO:/, '').trim()
+  if (!needle) {
+    return [...FXPRO_SEARCH_FALLBACK]
+  }
+  return FXPRO_SEARCH_FALLBACK.filter(
+    (item) =>
+      item.symbol.toUpperCase().includes(needle) ||
+      item.description.toUpperCase().includes(needle),
+  )
+}
+
 /**
  * История свечей (time unix sec).
  */
