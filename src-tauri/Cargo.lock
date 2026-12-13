@@ -3283,13 +3283,14 @@ dependencies = [
 
 [[package]]
 name = "rust-metatrader-connector"
-version = "0.1.1"
+version = "0.1.2"
 dependencies = [
  "aes",
  "cipher",
  "futures-util",
  "parking_lot",
  "rand 0.8.8",
+ "rustls",
  "serde",
  "serde_json",
  "sha1",
