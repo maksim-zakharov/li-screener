@@ -15,8 +15,7 @@ import {
 import { loadArbPositions } from '@/arbitrages/arb-positions'
 import { useArbQuotes } from '@/arbitrages/useArbQuotes'
 import {
-  hasMetatraderSession,
-  loadMetatraderBroker,
+  hasMetatraderBrokerSession,
   MT5_SETTINGS_CHANGED_EVENT,
 } from '@/api/metatrader.api'
 import {
@@ -37,16 +36,14 @@ const TICKER_QUERY = 'ticker'
 /** Вкладки мобильного меню арбитражей. */
 type ArbMobileTab = 'chart' | 'table' | 'positions' | 'calculator'
 
-/** Доступность forex-плашек: FXPRO в Tauri; Alfa/BCS — MT5; Vantage — после login. */
+/** Доступность forex-плашек: FXPRO в Tauri; Alfa/BCS/Gerchik — независимо по MT5-сессиям. */
 function resolveForexAvailability(): ArbForexAvailability {
-  const mtLoggedIn = hasMetatraderSession()
-  const mtBroker = loadMetatraderBroker()
   return {
     fxpro: isTauriShell(),
-    alfafx: mtLoggedIn && mtBroker === 'alfaforex',
-    bcsfx: mtLoggedIn && mtBroker === 'bcsforex',
+    alfafx: hasMetatraderBrokerSession('alfaforex'),
+    bcsfx: hasMetatraderBrokerSession('bcsforex'),
     vantage: isTauriShell() && hasVantageSession(),
-    gerchik: mtLoggedIn && mtBroker === 'gerchik',
+    gerchik: hasMetatraderBrokerSession('gerchik'),
   }
 }
 

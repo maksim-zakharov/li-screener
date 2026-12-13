@@ -10,11 +10,13 @@ import { getCtraderAuthStatus, isCtraderAuthAvailable } from '@/api/ctrader-auth
 import { fetchCtraderSummary, type CtraderSummary } from '@/api/ctrader-fxpro'
 import {
   ensureMetatraderSession,
-  fetchMetatraderAccount,
+  fetchMetatraderAccounts,
   hasMetatraderCredentials,
   hasMetatraderSession,
-  loadMetatraderBroker,
+  METATRADER_BROKER_PRESETS,
+  normalizeMetatraderBroker,
   type MetatraderAccount,
+  type MetatraderBroker,
 } from '@/api/metatrader.api'
 import {
   ensureVantageSession,
@@ -46,11 +48,9 @@ function formatMoney(value: number, digits = 2): string {
 }
 
 function metatraderBrokerLabel(broker: string | undefined): string {
-  const key = (broker ?? loadMetatraderBroker()).toLowerCase()
-  if (key === 'bcsforex' || key === 'bcs') return 'BCS Forex'
-  if (key === 'gerchik' || key === 'gerchikco') return 'Gerchik'
-  if (key === 'alfaforex' || key === 'alfa') return 'AlfaForex'
-  return broker?.trim() || 'MetaTrader'
+  if (!broker) return 'MetaTrader'
+  const key = normalizeMetatraderBroker(broker) as MetatraderBroker
+  return METATRADER_BROKER_PRESETS[key]?.label ?? broker
 }
 
 /**
@@ -83,7 +83,7 @@ function BalancesPageInner() {
   const [vantageError, setVantageError] = useState<string | null>(null)
   const [vantageLoading, setVantageLoading] = useState(false)
 
-  const [mt5, setMt5] = useState<MetatraderAccount | null>(null)
+  const [mt5Accounts, setMt5Accounts] = useState<MetatraderAccount[]>([])
   const [mt5Error, setMt5Error] = useState<string | null>(null)
   const [mt5Loading, setMt5Loading] = useState(false)
 
@@ -162,7 +162,7 @@ function BalancesPageInner() {
 
   const refreshMt5 = useCallback(async () => {
     if (!hasMetatraderSession() && !hasMetatraderCredentials()) {
-      setMt5(null)
+      setMt5Accounts([])
       setMt5Error('Войдите в MetaTrader в Настройках')
       return
     }
@@ -171,17 +171,17 @@ function BalancesPageInner() {
     try {
       const ok = await ensureMetatraderSession()
       if (!ok) {
-        setMt5(null)
+        setMt5Accounts([])
         setMt5Error('Войдите в MetaTrader в Настройках')
         return
       }
-      const account = await fetchMetatraderAccount()
-      setMt5(account)
-      if (!account) {
+      const accounts = await fetchMetatraderAccounts()
+      setMt5Accounts(accounts)
+      if (accounts.length === 0) {
         setMt5Error('Нет данных счёта MetaTrader')
       }
     } catch (error) {
-      setMt5(null)
+      setMt5Accounts([])
       setMt5Error(error instanceof Error ? error.message : String(error))
     } finally {
       setMt5Loading(false)
@@ -205,7 +205,6 @@ function BalancesPageInner() {
     cassandraAccount?.fullName || cassandraAccount?.email || (hasCassandraSession() ? 'сессия есть' : null)
 
   const vantageBalance = vantage?.equity ?? vantage?.balance ?? null
-  const mt5Title = metatraderBrokerLabel(mt5?.broker)
 
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col gap-4 p-4 md:p-6">
@@ -270,20 +269,31 @@ function BalancesPageInner() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base">{mt5Title}</CardTitle>
-            <CardDescription>
-              {mt5Loading
-                ? 'Обновляю…'
-                : mt5?.login
-                  ? `login ${mt5.login}${mt5.currency ? ` · ${mt5.currency}` : ''}`
-                  : 'нет сессии'}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {mt5Error ? <p className="text-sm text-muted-foreground">{mt5Error}</p> : null}
-            {mt5 ? (
+        {mt5Error && mt5Accounts.length === 0 ? (
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">MetaTrader</CardTitle>
+              <CardDescription>{mt5Loading ? 'Обновляю…' : 'нет сессии'}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <p className="text-sm text-muted-foreground">{mt5Error}</p>
+            </CardContent>
+          </Card>
+        ) : null}
+
+        {mt5Accounts.map((mt5) => (
+          <Card key={`${mt5.broker}-${mt5.login}`}>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">{metatraderBrokerLabel(mt5.broker)}</CardTitle>
+              <CardDescription>
+                {mt5Loading
+                  ? 'Обновляю…'
+                  : mt5.login
+                    ? `login ${mt5.login}${mt5.currency ? ` · ${mt5.currency}` : ''}`
+                    : 'нет сессии'}
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-2">
               <div className="space-y-1">
                 <div className="text-2xl font-semibold tabular-nums text-foreground">
                   {formatMoney(mt5.equity || mt5.balance)}
@@ -295,11 +305,9 @@ function BalancesPageInner() {
                   </p>
                 ) : null}
               </div>
-            ) : !mt5Error ? (
-              <p className="text-sm text-muted-foreground">Нет данных</p>
-            ) : null}
-          </CardContent>
-        </Card>
+            </CardContent>
+          </Card>
+        ))}
 
         {cassandraError && !hasCassandraSession() ? (
           <Card>

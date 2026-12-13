@@ -20,14 +20,14 @@ import {
 import {
   ensureMetatraderSession,
   hasMetatraderCredentials,
-  hasMetatraderSession,
   isMetatraderAvailable,
-  loadMetatraderBroker,
-  loadMetatraderLogin,
-  loadMetatraderPassword,
+  listMetatraderStoredBrokers,
+  loadMetatraderAccounts,
   loginMetatrader,
   logoutMetatrader,
+  METATRADER_BROKER_PRESETS,
   type MetatraderBroker,
+  type MetatraderStoredAccount,
 } from '@/api/metatrader.api'
 import {
   ensureVantageSession,
@@ -93,12 +93,18 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
   )
   const [cassandraAccounts, setCassandraAccounts] = useState<string[]>([])
   const showMetatrader = isMetatraderAvailable()
-  const [mtBroker, setMtBroker] = useState<MetatraderBroker>(() => loadMetatraderBroker())
-  const [mtLogin, setMtLogin] = useState(() => loadMetatraderLogin())
-  const [mtPassword, setMtPassword] = useState(() => loadMetatraderPassword())
+  const [mtAccounts, setMtAccounts] = useState<MetatraderStoredAccount[]>(() =>
+    loadMetatraderAccounts(),
+  )
+  const [mtBroker, setMtBroker] = useState<MetatraderBroker>('alfaforex')
+  const [mtLogin, setMtLogin] = useState('')
+  const [mtPassword, setMtPassword] = useState('')
   const [mtBusy, setMtBusy] = useState(false)
   const [mtMessage, setMtMessage] = useState<string | null>(null)
-  const [mtLoggedIn, setMtLoggedIn] = useState(() => hasMetatraderSession())
+  const mtConnectedBrokers = mtAccounts.map((a) => a.broker)
+  const mtAvailableBrokers = (
+    Object.keys(METATRADER_BROKER_PRESETS) as MetatraderBroker[]
+  ).filter((b) => !mtConnectedBrokers.includes(b))
   const showVantage = isVantageAvailable()
   const [vantageBroker, setVantageBroker] = useState<VantageBroker>(() => loadVantageBroker())
   const [vantageEmail, setVantageEmail] = useState(() => loadVantageEmail())
@@ -129,10 +135,14 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
       setCassandraLoggedIn(hasCassandraSession())
       setCassandraTradeAccount(loadCassandraTradeAccountNumber())
       setCassandraMessage(null)
-      setMtBroker(loadMetatraderBroker())
-      setMtLogin(loadMetatraderLogin())
-      setMtPassword(loadMetatraderPassword())
-      setMtLoggedIn(hasMetatraderSession())
+      setMtAccounts(loadMetatraderAccounts())
+      setMtBroker(
+        (Object.keys(METATRADER_BROKER_PRESETS) as MetatraderBroker[]).find(
+          (b) => !listMetatraderStoredBrokers().includes(b),
+        ) ?? 'alfaforex',
+      )
+      setMtLogin('')
+      setMtPassword('')
       setMtMessage(null)
       setVantageBroker(loadVantageBroker())
       setVantageEmail(loadVantageEmail())
@@ -140,19 +150,17 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
       setVantageLoggedIn(hasVantageSession())
       setVantageMessage(null)
       if (showMetatrader && hasMetatraderCredentials()) {
-        const brokerHint = loadMetatraderBroker()
-        const loginHint = loadMetatraderLogin()
         void ensureMetatraderSession()
           .then((ok) => {
-            setMtLoggedIn(ok)
+            setMtAccounts(loadMetatraderAccounts())
+            const n = loadMetatraderAccounts().length
             setMtMessage(
               ok
-                ? `${brokerHint} · счёт ${loginHint} · сессия восстановлена`
+                ? `MT5: восстановлено сессий · ${n}`
                 : 'Не удалось войти в MetaTrader',
             )
           })
           .catch((error) => {
-            setMtLoggedIn(false)
             setMtMessage(error instanceof Error ? error.message : String(error))
           })
       }
@@ -226,32 +234,46 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
     }
   }
 
+  const mtFormBroker: MetatraderBroker =
+    mtAvailableBrokers.includes(mtBroker) && mtAvailableBrokers.length > 0
+      ? mtBroker
+      : (mtAvailableBrokers[0] ?? 'alfaforex')
+
   const handleMetatraderLogin = async () => {
     setMtBusy(true)
     setMtMessage(null)
     try {
-      const status = await loginMetatrader(mtBroker, mtLogin, mtPassword)
-      setMtLoggedIn(Boolean(status.loggedIn))
+      const status = await loginMetatrader(mtFormBroker, mtLogin, mtPassword)
+      setMtAccounts(loadMetatraderAccounts())
+      const sess = status.sessions.find((s) => s.broker === mtFormBroker)
       setMtMessage(
         status.loggedIn
-          ? `Вход: ${status.broker ?? mtBroker} · ${status.symbols ?? 0} символов`
+          ? `Вход: ${METATRADER_BROKER_PRESETS[mtFormBroker].label} · ${sess?.symbols ?? status.symbols ?? 0} символов`
           : status.error ?? 'Ошибка входа',
       )
+      setMtLogin('')
+      setMtPassword('')
+      const nextFree = (Object.keys(METATRADER_BROKER_PRESETS) as MetatraderBroker[]).find(
+        (b) => !listMetatraderStoredBrokers().includes(b),
+      )
+      if (nextFree) {
+        setMtBroker(nextFree)
+      }
     } catch (error) {
-      setMtLoggedIn(false)
       setMtMessage(error instanceof Error ? error.message : String(error))
     } finally {
       setMtBusy(false)
     }
   }
 
-  const handleMetatraderLogout = async () => {
+  const handleMetatraderLogout = async (broker: MetatraderBroker) => {
     setMtBusy(true)
     try {
-      await logoutMetatrader()
-      setMtPassword('')
-      setMtLoggedIn(false)
-      setMtMessage('Выход выполнен')
+      await logoutMetatrader(broker)
+      const left = loadMetatraderAccounts()
+      setMtAccounts(left)
+      setMtMessage(`Выход: ${METATRADER_BROKER_PRESETS[broker].label}`)
+      setMtBroker(broker)
     } catch (error) {
       setMtMessage(error instanceof Error ? error.message : String(error))
     } finally {
@@ -512,69 +534,93 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
           {showMetatrader ? (
             <div className="flex flex-col gap-2 rounded-md border border-[rgba(166,189,213,0.2)] bg-[rgba(255,255,255,0.02)] px-3 py-3">
               <div className="text-sm font-medium text-foreground">MetaTrader 5</div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="settings-mt-broker">Брокер</Label>
-                <Select
-                  value={mtBroker}
-                  disabled={mtBusy || mtLoggedIn}
-                  onValueChange={(value) => setMtBroker(value as MetatraderBroker)}
-                >
-                  <SelectTrigger id="settings-mt-broker" className="w-full">
-                    <SelectValue placeholder="Выберите брокера" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="alfaforex">AlfaForex</SelectItem>
-                    <SelectItem value="bcsforex">BCS Forex</SelectItem>
-                    <SelectItem value="gerchik">Gerchik</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="settings-mt-login">Логин (номер счёта)</Label>
-                <Input
-                  id="settings-mt-login"
-                  type="text"
-                  inputMode="numeric"
-                  autoComplete="username"
-                  value={mtLogin}
-                  onChange={(event) => setMtLogin(event.target.value)}
-                  disabled={mtBusy || mtLoggedIn}
-                />
-              </div>
-              <div className="flex flex-col gap-2">
-                <Label htmlFor="settings-mt-password">Пароль</Label>
-                <Input
-                  id="settings-mt-password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={mtPassword}
-                  onChange={(event) => setMtPassword(event.target.value)}
-                  disabled={mtBusy || mtLoggedIn}
-                />
-              </div>
+              {mtAccounts.length > 0 ? (
+                <div className="flex flex-col gap-2">
+                  {mtAccounts.map((account) => (
+                    <div
+                      key={account.broker}
+                      className="flex items-center justify-between gap-2 rounded border border-[rgba(166,189,213,0.15)] px-2 py-1.5"
+                    >
+                      <div className="min-w-0 text-xs">
+                        <div className="truncate font-medium text-foreground">
+                          {METATRADER_BROKER_PRESETS[account.broker].label}
+                        </div>
+                        <div className="text-muted-foreground">счёт {account.login}</div>
+                      </div>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="secondary"
+                        disabled={mtBusy}
+                        onClick={() => void handleMetatraderLogout(account.broker)}
+                      >
+                        Выйти
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {mtAvailableBrokers.length > 0 ? (
+                <>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="settings-mt-broker">Добавить брокера</Label>
+                    <Select
+                      value={mtFormBroker}
+                      disabled={mtBusy}
+                      onValueChange={(value) => setMtBroker(value as MetatraderBroker)}
+                    >
+                      <SelectTrigger id="settings-mt-broker" className="w-full">
+                        <SelectValue placeholder="Выберите брокера" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {mtAvailableBrokers.map((broker) => (
+                          <SelectItem key={broker} value={broker}>
+                            {METATRADER_BROKER_PRESETS[broker].label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="settings-mt-login">Логин (номер счёта)</Label>
+                    <Input
+                      id="settings-mt-login"
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="username"
+                      value={mtLogin}
+                      onChange={(event) => setMtLogin(event.target.value)}
+                      disabled={mtBusy}
+                    />
+                  </div>
+                  <div className="flex flex-col gap-2">
+                    <Label htmlFor="settings-mt-password">Пароль</Label>
+                    <Input
+                      id="settings-mt-password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={mtPassword}
+                      onChange={(event) => setMtPassword(event.target.value)}
+                      disabled={mtBusy}
+                    />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      disabled={mtBusy || !mtLogin.trim() || !mtPassword}
+                      onClick={() => void handleMetatraderLogin()}
+                    >
+                      {mtBusy ? 'Вхожу…' : 'Добавить'}
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <p className="text-xs text-muted-foreground">Все пресеты брокеров уже подключены.</p>
+              )}
               {mtMessage ? <p className="text-xs text-muted-foreground">{mtMessage}</p> : null}
-              <div className="flex flex-wrap gap-2">
-                {mtLoggedIn ? (
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    disabled={mtBusy}
-                    onClick={() => void handleMetatraderLogout()}
-                  >
-                    {mtBusy ? 'Выхожу…' : 'Выйти'}
-                  </Button>
-                ) : (
-                  <Button
-                    type="button"
-                    disabled={mtBusy || !mtLogin.trim() || !mtPassword}
-                    onClick={() => void handleMetatraderLogin()}
-                  >
-                    {mtBusy ? 'Вхожу…' : 'Войти'}
-                  </Button>
-                )}
-              </div>
               <p className="text-xs text-muted-foreground">
-                Достаточно инвесторского пароля (только котировки). Хост задаётся пресетом брокера.
+                Можно держать несколько брокеров сразу (Alfa / BCS / Gerchik). Достаточно
+                инвесторского пароля.
               </p>
             </div>
           ) : null}

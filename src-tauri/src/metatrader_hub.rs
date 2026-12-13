@@ -1,4 +1,5 @@
 //! Локальный MetaTrader hub через `rust-metatrader-connector`.
+//! Несколько брокеров одновременно: сессии keyed by broker id.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU16, Ordering};
@@ -26,14 +27,19 @@ static API_PORT: AtomicU16 = AtomicU16::new(0);
 #[derive(Clone)]
 pub struct MetatraderHub {
     inner: Arc<Mutex<HubInner>>,
-    bus: broadcast::Sender<Quote>,
+    /// Котировки с UI-символом `ALFAFX:XAUUSD`.
+    bus: broadcast::Sender<QuoteDto>,
+}
+
+struct BrokerSession {
+    client: Arc<Mt5Client>,
+    login: u64,
 }
 
 struct HubInner {
-    client: Option<Arc<Mt5Client>>,
-    broker: Option<String>,
-    login: Option<u64>,
-    /// Символы с активным forwarder → bus (чтобы не плодить подписки).
+    /// broker id → сессия.
+    sessions: HashMap<String, BrokerSession>,
+    /// Ключ forwarder: `broker:SYMBOL`.
     quote_forwarders: HashSet<String>,
 }
 
@@ -42,9 +48,7 @@ impl MetatraderHub {
         let (bus, _) = broadcast::channel(512);
         Self {
             inner: Arc::new(Mutex::new(HubInner {
-                client: None,
-                broker: None,
-                login: None,
+                sessions: HashMap::new(),
                 quote_forwarders: HashSet::new(),
             })),
             bus,
@@ -62,23 +66,29 @@ pub fn metatrader_api_base() -> Option<String> {
     }
 }
 
-/// Статус для UI.
+/// Одна активная сессия брокера.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionStatus {
+    /// Пресет брокера.
+    pub broker: String,
+    /// Логин счёта.
+    pub login: u64,
+    /// Число символов в каталоге.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub symbols: Option<usize>,
+}
+
+/// Статус для UI (несколько сессий).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct AuthStatus {
     /// Hub слушает.
     pub ready: bool,
-    /// Успешный login.
+    /// Хотя бы одна сессия.
     pub logged_in: bool,
-    /// Пресет брокера.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub broker: Option<String>,
-    /// Логин счёта.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub login: Option<u64>,
-    /// Число символов в каталоге.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub symbols: Option<usize>,
+    /// Активные сессии.
+    pub sessions: Vec<SessionStatus>,
     /// Ошибка.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
@@ -87,7 +97,7 @@ pub struct AuthStatus {
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct LoginBody {
-    /// Метка для UI (опционально), hub её не интерпретирует.
+    /// Id пресета (`alfaforex` / `bcsforex` / `gerchik`).
     #[serde(default)]
     broker: Option<String>,
     /// WSS URL терминала.
@@ -99,24 +109,45 @@ struct LoginBody {
 }
 
 #[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct LogoutBody {
+    /// Если задан — выйти только из этого брокера; иначе из всех.
+    #[serde(default)]
+    broker: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
 struct CandlesQuery {
     symbol: Option<String>,
     from: Option<i64>,
     to: Option<i64>,
     tf: Option<String>,
+    broker: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct SymbolQuery {
     symbol: Option<String>,
+    broker: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
 struct QuotesQuery {
     symbols: Option<String>,
+    broker: Option<String>,
 }
 
-/// DTO котировки для фронта (как у cTrader hub).
+#[derive(Debug, Deserialize)]
+struct AccountQuery {
+    broker: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct BrokerQuery {
+    broker: Option<String>,
+}
+
+/// DTO котировки для фронта (symbol = UI `ALFAFX:XAUUSD`).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct QuoteDto {
@@ -127,8 +158,8 @@ struct QuoteDto {
     ts_ms: i64,
 }
 
-impl From<&Quote> for QuoteDto {
-    fn from(q: &Quote) -> Self {
+impl QuoteDto {
+    fn from_quote(q: &Quote, ui_symbol: String) -> Self {
         let last = if q.price > 0.0 {
             q.price
         } else if q.last_price > 0.0 {
@@ -141,7 +172,7 @@ impl From<&Quote> for QuoteDto {
             q.ask
         };
         Self {
-            symbol: q.symbol.clone(),
+            symbol: ui_symbol,
             bid: (q.bid > 0.0).then_some(q.bid),
             ask: (q.ask > 0.0).then_some(q.ask),
             last: (last > 0.0).then_some(last),
@@ -158,9 +189,17 @@ impl From<&Quote> for QuoteDto {
 #[serde(tag = "op", rename_all = "camelCase")]
 enum WsIn {
     #[serde(rename = "subscribe_quotes")]
-    SubscribeQuotes { symbols: Vec<String> },
+    SubscribeQuotes {
+        symbols: Vec<String>,
+        #[serde(default)]
+        broker: Option<String>,
+    },
     #[serde(rename = "unsubscribe_quotes")]
-    UnsubscribeQuotes { symbols: Vec<String> },
+    UnsubscribeQuotes {
+        symbols: Vec<String>,
+        #[serde(default)]
+        broker: Option<String>,
+    },
 }
 
 #[derive(Debug, Serialize)]
@@ -179,6 +218,54 @@ fn now_ms() -> i64 {
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as i64)
         .unwrap_or(0)
+}
+
+fn normalize_broker(raw: &str) -> String {
+    let t = raw.trim().to_ascii_lowercase();
+    match t.as_str() {
+        "alfa" | "alfaforex" | "alfafx" => "alfaforex".into(),
+        "bcs" | "bcsforex" | "bcsfx" => "bcsforex".into(),
+        "gerchik" | "gerchikco" | "gch" => "gerchik".into(),
+        other => other.to_string(),
+    }
+}
+
+fn ticker_prefix(broker: &str) -> &'static str {
+    match normalize_broker(broker).as_str() {
+        "bcsforex" => "BCSFX",
+        "gerchik" => "GERCHIK",
+        _ => "ALFAFX",
+    }
+}
+
+fn ui_symbol(broker: &str, bare: &str) -> String {
+    format!("{}:{}", ticker_prefix(broker), bare.to_ascii_uppercase())
+}
+
+/// `(broker, bare)` из `ALFAFX:XAUUSD` или bare + fallback broker.
+fn resolve_symbol(raw: &str, fallback_broker: Option<&str>) -> Result<(String, String), String> {
+    let t = raw.trim();
+    if t.is_empty() {
+        return Err("пустой символ".into());
+    }
+    if let Some((prefix, rest)) = t.split_once(':') {
+        let bare = rest.trim().to_ascii_uppercase();
+        if bare.is_empty() {
+            return Err("пустой символ".into());
+        }
+        let broker = match prefix.trim().to_ascii_uppercase().as_str() {
+            "ALFAFX" | "ALFAFOREX" => "alfaforex".into(),
+            "BCSFX" | "BCSFOREX" => "bcsforex".into(),
+            "GERCHIK" => "gerchik".into(),
+            other => normalize_broker(other),
+        };
+        return Ok((broker, bare));
+    }
+    let broker = fallback_broker
+        .map(normalize_broker)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| "Нужен broker или префикс тикера (ALFAFX:…)".to_string())?;
+    Ok((broker, t.to_ascii_uppercase()))
 }
 
 fn bare_symbol(raw: &str) -> String {
@@ -231,31 +318,39 @@ pub async fn start_metatrader_hub() -> Result<String, String> {
     Ok(base)
 }
 
-async fn health(State(hub): State<MetatraderHub>) -> Json<AuthStatus> {
-    let (client, broker, login) = {
+async fn collect_sessions(hub: &MetatraderHub) -> Vec<SessionStatus> {
+    let pairs: Vec<(String, Arc<Mt5Client>, u64)> = {
         let st = hub.inner.lock();
-        (st.client.clone(), st.broker.clone(), st.login)
+        st.sessions
+            .iter()
+            .map(|(b, s)| (b.clone(), s.client.clone(), s.login))
+            .collect()
     };
-    if let Some(client) = client {
+    let mut out = Vec::with_capacity(pairs.len());
+    for (broker, client, login) in pairs {
         let symbols = client.symbols().await.ok().map(|s| s.len());
-        Json(AuthStatus {
-            ready: true,
-            logged_in: true,
+        out.push(SessionStatus {
             broker,
             login,
             symbols,
-            error: None,
-        })
-    } else {
-        Json(AuthStatus {
-            ready: true,
-            logged_in: false,
-            broker,
-            login,
-            symbols: None,
-            error: None,
-        })
+        });
     }
+    out.sort_by(|a, b| a.broker.cmp(&b.broker));
+    out
+}
+
+fn auth_from_sessions(sessions: Vec<SessionStatus>) -> AuthStatus {
+    let logged_in = !sessions.is_empty();
+    AuthStatus {
+        ready: true,
+        logged_in,
+        sessions,
+        error: None,
+    }
+}
+
+async fn health(State(hub): State<MetatraderHub>) -> Json<AuthStatus> {
+    Json(auth_from_sessions(collect_sessions(&hub).await))
 }
 
 async fn login(
@@ -276,22 +371,25 @@ async fn login(
         )
             .into_response();
     }
-
-    let prev = {
-        let mut st = hub.inner.lock();
-        st.quote_forwarders.clear();
-        st.client.take()
-    };
-    if let Some(prev) = prev {
-        prev.close().await;
-    }
-
-    let broker_label = body
+    let broker = body
         .broker
         .as_deref()
-        .map(str::trim)
+        .map(normalize_broker)
         .filter(|s| !s.is_empty())
-        .map(str::to_string);
+        .unwrap_or_else(|| "alfaforex".into());
+
+    // Заменить только эту сессию; остальные не трогаем.
+    let prev = {
+        let mut st = hub.inner.lock();
+        let prev = st.sessions.remove(&broker);
+        st.quote_forwarders
+            .retain(|k| !k.starts_with(&format!("{broker}:")));
+        prev
+    };
+    if let Some(prev) = prev {
+        prev.client.close().await;
+    }
+
     let cfg = Mt5Config::new(
         Endpoint::new(body.ws_url.trim(), body.origin.trim()),
         body.login,
@@ -308,60 +406,90 @@ async fn login(
     let symbols = client.symbols().await.map(|s| s.len()).ok();
     {
         let mut st = hub.inner.lock();
-        st.client = Some(client);
-        st.broker = broker_label.clone();
-        st.login = Some(body.login);
-        st.quote_forwarders.clear();
+        st.sessions.insert(
+            broker.clone(),
+            BrokerSession {
+                client,
+                login: body.login,
+            },
+        );
     }
-    Json(AuthStatus {
-        ready: true,
-        logged_in: true,
-        broker: broker_label,
-        login: Some(body.login),
-        symbols,
-        error: None,
-    })
-    .into_response()
+
+    let mut status = auth_from_sessions(collect_sessions(&hub).await);
+    // Подсветить только что вошедшую сессию в error=None; UI смотрит sessions.
+    if let Some(sess) = status.sessions.iter_mut().find(|s| s.broker == broker) {
+        sess.symbols = symbols.or(sess.symbols);
+    }
+    Json(status).into_response()
 }
 
-async fn logout(State(hub): State<MetatraderHub>) -> Json<AuthStatus> {
-    let prev = {
+async fn logout(
+    State(hub): State<MetatraderHub>,
+    body: Option<Json<LogoutBody>>,
+) -> impl IntoResponse {
+    let only = body
+        .and_then(|Json(b)| b.broker)
+        .map(|s| normalize_broker(&s))
+        .filter(|s| !s.is_empty());
+
+    let removed = {
         let mut st = hub.inner.lock();
-        let prev = st.client.take();
-        st.broker = None;
-        st.login = None;
-        st.quote_forwarders.clear();
-        prev
+        if let Some(broker) = only {
+            st.quote_forwarders
+                .retain(|k| !k.starts_with(&format!("{broker}:")));
+            st.sessions.remove(&broker).into_iter().collect::<Vec<_>>()
+        } else {
+            st.quote_forwarders.clear();
+            st.sessions.drain().map(|(_, s)| s).collect::<Vec<_>>()
+        }
     };
-    if let Some(prev) = prev {
-        prev.close().await;
+    for sess in removed {
+        sess.client.close().await;
     }
-    Json(AuthStatus {
-        ready: true,
-        logged_in: false,
-        broker: None,
-        login: None,
-        symbols: None,
-        error: None,
-    })
+    Json(auth_from_sessions(collect_sessions(&hub).await)).into_response()
 }
 
-fn client_or_err(hub: &MetatraderHub) -> Result<Arc<Mt5Client>, (StatusCode, String)> {
+fn client_for_broker(
+    hub: &MetatraderHub,
+    broker: &str,
+) -> Result<Arc<Mt5Client>, (StatusCode, String)> {
+    let key = normalize_broker(broker);
     hub.inner
         .lock()
-        .client
-        .clone()
-        .ok_or((StatusCode::UNAUTHORIZED, "Сначала войдите в MetaTrader".into()))
+        .sessions
+        .get(&key)
+        .map(|s| s.client.clone())
+        .ok_or((
+            StatusCode::UNAUTHORIZED,
+            format!("Сначала войдите в MetaTrader ({key})"),
+        ))
 }
 
-async fn account(State(hub): State<MetatraderHub>) -> impl IntoResponse {
-    let client = match client_or_err(&hub) {
+fn require_broker(q: Option<&str>) -> Result<String, (StatusCode, String)> {
+    q.map(normalize_broker)
+        .filter(|s| !s.is_empty())
+        .ok_or((
+            StatusCode::BAD_REQUEST,
+            "Нужен query broker=alfaforex|bcsforex|gerchik".into(),
+        ))
+}
+
+async fn account(
+    State(hub): State<MetatraderHub>,
+    Query(q): Query<AccountQuery>,
+) -> impl IntoResponse {
+    let broker = match require_broker(q.broker.as_deref()) {
+        Ok(b) => b,
+        Err((code, msg)) => {
+            return (code, Json(serde_json::json!({ "message": msg }))).into_response();
+        }
+    };
+    let client = match client_for_broker(&hub, &broker) {
         Ok(c) => c,
         Err((code, msg)) => {
             return (code, Json(serde_json::json!({ "message": msg }))).into_response();
         }
     };
-    let broker = hub.inner.lock().broker.clone();
     match client.account().await {
         Ok(acc) => Json(serde_json::json!({
             "login": acc.login,
@@ -381,41 +509,54 @@ async fn account(State(hub): State<MetatraderHub>) -> impl IntoResponse {
     }
 }
 
-/// Подписка на тики символа + forward в bus (один раз на символ).
+/// Подписка на тики + forward в bus с UI-символом.
 async fn ensure_quote_forward(
     hub: &MetatraderHub,
+    broker: &str,
     client: &Mt5Client,
-    symbol: &str,
+    bare: &str,
 ) -> Result<(), String> {
-    let key = bare_symbol(symbol);
-    if key.is_empty() {
+    let broker = normalize_broker(broker);
+    let bare = bare.to_ascii_uppercase();
+    if bare.is_empty() {
         return Err("пустой символ".into());
     }
+    let fwd_key = format!("{broker}:{bare}");
     {
         let st = hub.inner.lock();
-        if st.quote_forwarders.contains(&key) {
+        if st.quote_forwarders.contains(&fwd_key) {
             return Ok(());
         }
     }
     let mut rx = client
-        .subscribe_quotes(&key)
+        .subscribe_quotes(&bare)
         .await
         .map_err(|e| e.to_string())?;
     {
         let mut st = hub.inner.lock();
-        st.quote_forwarders.insert(key.clone());
+        st.quote_forwarders.insert(fwd_key);
     }
     let bus = hub.bus.clone();
+    let ui = ui_symbol(&broker, &bare);
     tokio::spawn(async move {
         while let Some(q) = rx.recv().await {
-            let _ = bus.send(q);
+            let _ = bus.send(QuoteDto::from_quote(&q, ui.clone()));
         }
     });
     Ok(())
 }
 
-async fn symbols(State(hub): State<MetatraderHub>) -> impl IntoResponse {
-    let client = match client_or_err(&hub) {
+async fn symbols(
+    State(hub): State<MetatraderHub>,
+    Query(q): Query<BrokerQuery>,
+) -> impl IntoResponse {
+    let broker = match require_broker(q.broker.as_deref()) {
+        Ok(b) => b,
+        Err((code, msg)) => {
+            return (code, Json(serde_json::json!({ "message": msg }))).into_response();
+        }
+    };
+    let client = match client_for_broker(&hub, &broker) {
         Ok(c) => c,
         Err((code, msg)) => {
             return (code, Json(serde_json::json!({ "message": msg }))).into_response();
@@ -435,20 +576,24 @@ async fn symbol_detail(
     State(hub): State<MetatraderHub>,
     Query(q): Query<SymbolQuery>,
 ) -> impl IntoResponse {
-    let client = match client_or_err(&hub) {
+    let (broker, symbol) = match resolve_broker_symbol(q.broker.as_deref(), q.symbol.as_deref()) {
+        Ok(v) => v,
+        Err((code, msg)) => {
+            return (code, Json(serde_json::json!({ "message": msg }))).into_response();
+        }
+    };
+    let client = match client_for_broker(&hub, &broker) {
         Ok(c) => c,
         Err((code, msg)) => {
             return (code, Json(serde_json::json!({ "message": msg }))).into_response();
         }
     };
-    let symbol = bare_symbol(&q.symbol.unwrap_or_default());
     if symbol.is_empty() {
         return Json(serde_json::json!({})).into_response();
     }
-    // Свопы как у cTrader hub: same camelCase поля для UI.
     match client.get_symbol_swap(&symbol).await {
         Ok(swap) => Json(serde_json::json!({
-            "symbol": swap.symbol,
+            "symbol": ui_symbol(&broker, &swap.symbol),
             "swapLongUsdPerLot": swap.swap_long_per_lot,
             "swapShortUsdPerLot": swap.swap_short_per_lot,
             "swapLongRaw": swap.swap_long_raw,
@@ -459,13 +604,14 @@ async fn symbol_detail(
             "point": swap.point,
             "contractSize": swap.contract_size,
             "digits": swap.digits,
+            "broker": broker,
         }))
         .into_response(),
         Err(e) => {
-            // fallback: базовый каталог без свопов
             if let Some(info) = client.lookup_symbol(&symbol) {
                 Json(serde_json::json!({
-                    "symbol": info.symbol,
+                    "symbol": ui_symbol(&broker, &info.symbol),
+                    "broker": broker,
                     "message": e.to_string(),
                 }))
                 .into_response()
@@ -480,8 +626,28 @@ async fn symbol_detail(
     }
 }
 
-async fn tickers(State(hub): State<MetatraderHub>) -> impl IntoResponse {
-    let client = match client_or_err(&hub) {
+fn resolve_broker_symbol(
+    broker: Option<&str>,
+    symbol: Option<&str>,
+) -> Result<(String, String), (StatusCode, String)> {
+    let raw = symbol.unwrap_or("").trim();
+    if raw.is_empty() {
+        return Err((StatusCode::BAD_REQUEST, "Нужен symbol".into()));
+    }
+    resolve_symbol(raw, broker).map_err(|msg| (StatusCode::BAD_REQUEST, msg))
+}
+
+async fn tickers(
+    State(hub): State<MetatraderHub>,
+    Query(q): Query<BrokerQuery>,
+) -> impl IntoResponse {
+    let broker = match require_broker(q.broker.as_deref()) {
+        Ok(b) => b,
+        Err((code, msg)) => {
+            return (code, Json(serde_json::json!({ "message": msg }))).into_response();
+        }
+    };
+    let client = match client_for_broker(&hub, &broker) {
         Ok(c) => c,
         Err((code, msg)) => {
             return (code, Json(serde_json::json!({ "message": msg }))).into_response();
@@ -501,7 +667,13 @@ async fn quotes(
     State(hub): State<MetatraderHub>,
     Query(q): Query<QuotesQuery>,
 ) -> impl IntoResponse {
-    let client = match client_or_err(&hub) {
+    let broker = match require_broker(q.broker.as_deref()) {
+        Ok(b) => b,
+        Err((code, msg)) => {
+            return (code, Json(serde_json::json!({ "message": msg }))).into_response();
+        }
+    };
+    let client = match client_for_broker(&hub, &broker) {
         Ok(c) => c,
         Err((code, msg)) => {
             return (code, Json(serde_json::json!({ "message": msg }))).into_response();
@@ -511,7 +683,7 @@ async fn quotes(
         .symbols
         .unwrap_or_default()
         .split(',')
-        .map(bare_symbol)
+        .map(|s| bare_symbol(s))
         .filter(|s| !s.is_empty())
         .collect::<HashSet<_>>()
         .into_iter()
@@ -520,7 +692,7 @@ async fn quotes(
         return Json(Vec::<QuoteDto>::new()).into_response();
     }
     for sym in &symbols {
-        if let Err(e) = ensure_quote_forward(&hub, client.as_ref(), sym).await {
+        if let Err(e) = ensure_quote_forward(&hub, &broker, client.as_ref(), sym).await {
             return (
                 StatusCode::BAD_GATEWAY,
                 Json(serde_json::json!({ "message": e })),
@@ -528,7 +700,6 @@ async fn quotes(
                 .into_response();
         }
     }
-    // ждём тики после subscribe (на выходных тиков может не быть)
     let mut snap: HashMap<String, Quote> = HashMap::new();
     for _ in 0..6 {
         tokio::time::sleep(Duration::from_millis(400)).await;
@@ -548,16 +719,16 @@ async fn quotes(
         .unwrap_or(0);
     let from = to.saturating_sub(10 * 24 * 3600);
     for sym in &symbols {
+        let ui = ui_symbol(&broker, sym);
         if let Some(q) = snap.get(sym) {
-            out.push(QuoteDto::from(q));
+            out.push(QuoteDto::from_quote(q, ui));
             continue;
         }
-        // fallback: last close из истории (когда тиков нет)
         match client.get_candles(sym, from, to, "15m").await {
             Ok(bars) => {
                 if let Some(bar) = bars.last() {
                     out.push(QuoteDto {
-                        symbol: sym.clone(),
+                        symbol: ui,
                         bid: None,
                         ask: None,
                         last: Some(bar.close),
@@ -577,13 +748,18 @@ async fn candles(
     State(hub): State<MetatraderHub>,
     Query(q): Query<CandlesQuery>,
 ) -> impl IntoResponse {
-    let client = match client_or_err(&hub) {
+    let (broker, symbol) = match resolve_broker_symbol(q.broker.as_deref(), q.symbol.as_deref()) {
+        Ok(v) => v,
+        Err((code, msg)) => {
+            return (code, Json(serde_json::json!({ "message": msg }))).into_response();
+        }
+    };
+    let client = match client_for_broker(&hub, &broker) {
         Ok(c) => c,
         Err((code, msg)) => {
             return (code, Json(serde_json::json!({ "message": msg }))).into_response();
         }
     };
-    let symbol = bare_symbol(&q.symbol.unwrap_or_default());
     if symbol.is_empty() {
         return Json(serde_json::json!([])).into_response();
     }
@@ -612,6 +788,7 @@ async fn ws_handler(ws: WebSocketUpgrade, State(hub): State<MetatraderHub>) -> i
 async fn client_ws(socket: WebSocket, hub: MetatraderHub) {
     let (mut sink, mut stream) = socket.split();
     let mut bus_rx = hub.bus.subscribe();
+    // UI-символы `ALFAFX:XAUUSD`.
     let mut quote_syms: HashSet<String> = HashSet::new();
 
     loop {
@@ -621,44 +798,56 @@ async fn client_ws(socket: WebSocket, hub: MetatraderHub) {
                     Some(Ok(Message::Text(text))) => {
                         let parsed: Result<WsIn, _> = serde_json::from_str(&text);
                         match parsed {
-                            Ok(WsIn::SubscribeQuotes { symbols }) => {
-                                let client = match client_or_err(&hub) {
-                                    Ok(c) => c,
-                                    Err((_, msg)) => {
-                                        let _ = sink.send(Message::Text(
-                                            serde_json::to_string(&WsOut::Error { message: msg })
-                                                .unwrap_or_default()
-                                                .into(),
-                                        )).await;
-                                        continue;
-                                    }
-                                };
+                            Ok(WsIn::SubscribeQuotes { symbols, broker }) => {
                                 for raw in symbols {
-                                    let sym = bare_symbol(&raw);
-                                    if sym.is_empty() {
-                                        continue;
-                                    }
-                                    match ensure_quote_forward(&hub, client.as_ref(), &sym).await {
+                                    let (br, bare) = match resolve_symbol(
+                                        &raw,
+                                        broker.as_deref(),
+                                    ) {
+                                        Ok(v) => v,
+                                        Err(e) => {
+                                            let _ = sink.send(Message::Text(
+                                                serde_json::to_string(&WsOut::Error { message: e })
+                                                    .unwrap_or_default()
+                                                    .into(),
+                                            )).await;
+                                            continue;
+                                        }
+                                    };
+                                    let client = match client_for_broker(&hub, &br) {
+                                        Ok(c) => c,
+                                        Err((_, msg)) => {
+                                            let _ = sink.send(Message::Text(
+                                                serde_json::to_string(&WsOut::Error { message: msg })
+                                                    .unwrap_or_default()
+                                                    .into(),
+                                            )).await;
+                                            continue;
+                                        }
+                                    };
+                                    let ui = ui_symbol(&br, &bare);
+                                    match ensure_quote_forward(&hub, &br, client.as_ref(), &bare).await {
                                         Ok(()) => {
-                                            quote_syms.insert(sym.clone());
+                                            quote_syms.insert(ui.clone());
                                             let _ = sink.send(Message::Text(
                                                 serde_json::to_string(&WsOut::Subscribed {
                                                     channel: "quotes".into(),
-                                                    symbol: sym.clone(),
+                                                    symbol: ui.clone(),
                                                 })
                                                 .unwrap_or_default()
                                                 .into(),
                                             )).await;
-                                            // сразу отдать snapshot, если уже есть
                                             if let Some(q) = client
                                                 .snapshot_quotes()
                                                 .into_iter()
-                                                .find(|q| q.symbol.eq_ignore_ascii_case(&sym))
+                                                .find(|q| q.symbol.eq_ignore_ascii_case(&bare))
                                             {
                                                 let _ = sink.send(Message::Text(
-                                                    serde_json::to_string(&WsOut::Quote(QuoteDto::from(&q)))
-                                                        .unwrap_or_default()
-                                                        .into(),
+                                                    serde_json::to_string(&WsOut::Quote(
+                                                        QuoteDto::from_quote(&q, ui),
+                                                    ))
+                                                    .unwrap_or_default()
+                                                    .into(),
                                                 )).await;
                                             }
                                         }
@@ -672,9 +861,15 @@ async fn client_ws(socket: WebSocket, hub: MetatraderHub) {
                                     }
                                 }
                             }
-                            Ok(WsIn::UnsubscribeQuotes { symbols }) => {
+                            Ok(WsIn::UnsubscribeQuotes { symbols, broker }) => {
                                 for raw in symbols {
-                                    quote_syms.remove(&bare_symbol(&raw));
+                                    if let Ok((br, bare)) =
+                                        resolve_symbol(&raw, broker.as_deref())
+                                    {
+                                        quote_syms.remove(&ui_symbol(&br, &bare));
+                                    } else {
+                                        quote_syms.remove(&raw.trim().to_ascii_uppercase());
+                                    }
                                 }
                             }
                             Err(e) => {
@@ -701,7 +896,7 @@ async fn client_ws(socket: WebSocket, hub: MetatraderHub) {
                         let key = q.symbol.to_ascii_uppercase();
                         if quote_syms.contains(&key) {
                             let _ = sink.send(Message::Text(
-                                serde_json::to_string(&WsOut::Quote(QuoteDto::from(&q)))
+                                serde_json::to_string(&WsOut::Quote(q))
                                     .unwrap_or_default()
                                     .into(),
                             )).await;

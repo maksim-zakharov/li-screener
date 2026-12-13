@@ -41,14 +41,16 @@ export const METATRADER_BROKER_PRESETS: Record<MetatraderBroker, MetatraderEndpo
   },
 }
 
-/** Ключ брокера */
+/** @deprecated один брокер — миграция в MT5_ACCOUNTS_KEY */
 export const MT5_BROKER_KEY = 'metatraderBroker'
-/** Ключ логина */
+/** @deprecated */
 export const MT5_LOGIN_KEY = 'metatraderLogin'
-/** Ключ пароля */
+/** @deprecated */
 export const MT5_PASSWORD_KEY = 'metatraderPassword'
-/** Флаг успешного входа в этой сессии UI */
+/** @deprecated общий флаг; смотри sessions / accounts */
 export const MT5_LOGGED_IN_KEY = 'metatraderLoggedIn'
+/** Список сохранённых MT5-аккаунтов (несколько брокеров). */
+export const MT5_ACCOUNTS_KEY = 'metatraderAccounts'
 /** Событие смены MT5-настроек (логин/логаут) — для списка арбитражей. */
 export const MT5_SETTINGS_CHANGED_EVENT = 'metatrader-settings-changed'
 
@@ -56,12 +58,43 @@ const ALFAFX_PREFIX = /^ALFAFX:/i
 const BCSFX_PREFIX = /^BCSFX:/i
 const GERCHIK_PREFIX = /^GERCHIK:/i
 
+/** Сохранённый MT5-аккаунт. */
+export interface MetatraderStoredAccount {
+  /** Пресет брокера */
+  broker: MetatraderBroker
+  /** Номер счёта */
+  login: string
+  /** Пароль (инвесторский ок) */
+  password: string
+}
+
 let cachedApiBase: string | null = null
 
 /** Уведомить подписчиков (арбитражи) о смене MT5-сессии. */
 export function notifyMetatraderSettingsChanged(): void {
   if (typeof window === 'undefined') return
   window.dispatchEvent(new Event(MT5_SETTINGS_CHANGED_EVENT))
+}
+
+/** Нормализация id брокера. */
+export function normalizeMetatraderBroker(raw: string): MetatraderBroker {
+  const key = raw.trim().toLowerCase()
+  if (key === 'bcsforex' || key === 'bcs' || key === 'bcsfx') {
+    return 'bcsforex'
+  }
+  if (key === 'gerchik' || key === 'gerchikco' || key === 'gch') {
+    return 'gerchik'
+  }
+  return 'alfaforex'
+}
+
+/** Брокер по UI-тикеру (`ALFAFX:XAUUSD` → alfaforex). */
+export function metatraderBrokerFromTicker(code: string): MetatraderBroker | null {
+  const raw = code.trim()
+  if (isBcsfxChartTicker(raw)) return 'bcsforex'
+  if (isGerchikChartTicker(raw)) return 'gerchik'
+  if (isAlfafxChartTicker(raw)) return 'alfaforex'
+  return null
 }
 
 /** Нога `ALFAFX:XAUUSD`. */
@@ -110,12 +143,23 @@ export function metatraderBareSymbol(code: string): string {
   return raw
 }
 
-/** Статус hub */
+/** Сессия одного брокера в hub. */
+export interface MetatraderSessionStatus {
+  broker: string
+  login: number
+  symbols?: number
+}
+
+/** Статус hub (несколько сессий). */
 export interface MetatraderAuthStatus {
   ready: boolean
   loggedIn: boolean
+  sessions: MetatraderSessionStatus[]
+  /** @deprecated первый брокер — для старого UI */
   broker?: string
+  /** @deprecated */
   login?: number
+  /** @deprecated */
   symbols?: number
   error?: string
 }
@@ -141,51 +185,179 @@ export async function resolveMetatraderApiBase(): Promise<string> {
   return cachedApiBase
 }
 
-export function loadMetatraderBroker(): MetatraderBroker {
-  if (typeof window === 'undefined') return 'alfaforex'
-  const raw = localStorage.getItem(MT5_BROKER_KEY)?.trim().toLowerCase() ?? ''
-  if (raw === 'bcsforex' || raw === 'bcs') {
-    return 'bcsforex'
-  }
-  if (raw === 'gerchik' || raw === 'gerchikco' || raw === 'gch') {
-    return 'gerchik'
-  }
-  return 'alfaforex'
+function migrateLegacyAccountIfNeeded(): void {
+  if (typeof window === 'undefined') return
+  if (localStorage.getItem(MT5_ACCOUNTS_KEY)) return
+  const login = localStorage.getItem(MT5_LOGIN_KEY)?.trim() ?? ''
+  const password = localStorage.getItem(MT5_PASSWORD_KEY) ?? ''
+  if (!login || !password) return
+  const broker = normalizeMetatraderBroker(localStorage.getItem(MT5_BROKER_KEY) ?? 'alfaforex')
+  saveMetatraderAccounts([{ broker, login, password }])
 }
 
+/** Список сохранённых аккаунтов. */
+export function loadMetatraderAccounts(): MetatraderStoredAccount[] {
+  if (typeof window === 'undefined') return []
+  migrateLegacyAccountIfNeeded()
+  const raw = localStorage.getItem(MT5_ACCOUNTS_KEY)
+  if (!raw) return []
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return []
+    const out: MetatraderStoredAccount[] = []
+    const seen = new Set<MetatraderBroker>()
+    for (const row of parsed) {
+      if (!row || typeof row !== 'object') continue
+      const r = row as Record<string, unknown>
+      const broker = normalizeMetatraderBroker(String(r.broker ?? ''))
+      const login = String(r.login ?? '').trim()
+      const password = String(r.password ?? '')
+      if (!login || !password || seen.has(broker)) continue
+      seen.add(broker)
+      out.push({ broker, login, password })
+    }
+    return out
+  } catch {
+    return []
+  }
+}
+
+export function saveMetatraderAccounts(accounts: MetatraderStoredAccount[]): void {
+  if (typeof window === 'undefined') return
+  localStorage.setItem(MT5_ACCOUNTS_KEY, JSON.stringify(accounts))
+  // зеркало «последнего» для старых ключей
+  const last = accounts[accounts.length - 1]
+  if (last) {
+    localStorage.setItem(MT5_BROKER_KEY, last.broker)
+    localStorage.setItem(MT5_LOGIN_KEY, last.login)
+    localStorage.setItem(MT5_PASSWORD_KEY, last.password)
+  } else {
+    localStorage.removeItem(MT5_BROKER_KEY)
+    localStorage.removeItem(MT5_LOGIN_KEY)
+    localStorage.removeItem(MT5_PASSWORD_KEY)
+  }
+}
+
+/** Upsert аккаунта по брокеру. */
+export function upsertMetatraderAccount(account: MetatraderStoredAccount): void {
+  const next = loadMetatraderAccounts().filter((a) => a.broker !== account.broker)
+  next.push(account)
+  saveMetatraderAccounts(next)
+}
+
+/** Удалить аккаунт брокера из localStorage. */
+export function removeMetatraderAccount(broker: MetatraderBroker): void {
+  saveMetatraderAccounts(loadMetatraderAccounts().filter((a) => a.broker !== broker))
+}
+
+/** @deprecated первый / последний сохранённый брокер */
+export function loadMetatraderBroker(): MetatraderBroker {
+  const accounts = loadMetatraderAccounts()
+  if (accounts.length > 0) {
+    return accounts[accounts.length - 1]!.broker
+  }
+  if (typeof window === 'undefined') return 'alfaforex'
+  return normalizeMetatraderBroker(localStorage.getItem(MT5_BROKER_KEY) ?? 'alfaforex')
+}
+
+/** @deprecated */
 export function saveMetatraderBroker(broker: MetatraderBroker): void {
+  if (typeof window === 'undefined') return
   localStorage.setItem(MT5_BROKER_KEY, broker)
 }
 
+/** @deprecated */
 export function loadMetatraderLogin(): string {
+  const accounts = loadMetatraderAccounts()
+  const broker = loadMetatraderBroker()
+  const hit = accounts.find((a) => a.broker === broker)
+  if (hit) return hit.login
   if (typeof window === 'undefined') return ''
   return localStorage.getItem(MT5_LOGIN_KEY)?.trim() ?? ''
 }
 
+/** @deprecated */
 export function saveMetatraderLogin(login: string): void {
+  if (typeof window === 'undefined') return
   localStorage.setItem(MT5_LOGIN_KEY, login.trim())
 }
 
+/** @deprecated */
 export function loadMetatraderPassword(): string {
+  const accounts = loadMetatraderAccounts()
+  const broker = loadMetatraderBroker()
+  const hit = accounts.find((a) => a.broker === broker)
+  if (hit) return hit.password
   if (typeof window === 'undefined') return ''
   return localStorage.getItem(MT5_PASSWORD_KEY) ?? ''
 }
 
+/** @deprecated */
 export function saveMetatraderPassword(password: string): void {
+  if (typeof window === 'undefined') return
   localStorage.setItem(MT5_PASSWORD_KEY, password)
 }
 
-export function hasMetatraderSession(): boolean {
-  if (typeof window === 'undefined') return false
-  return localStorage.getItem(MT5_LOGGED_IN_KEY) === 'true'
-}
-
-function setLoggedInFlag(value: boolean): void {
-  if (value) {
+function syncLoggedInFlag(sessions: MetatraderSessionStatus[]): void {
+  if (typeof window === 'undefined') return
+  if (sessions.length > 0) {
     localStorage.setItem(MT5_LOGGED_IN_KEY, 'true')
   } else {
     localStorage.removeItem(MT5_LOGGED_IN_KEY)
   }
+}
+
+function normalizeAuthStatus(raw: MetatraderAuthStatus & { message?: string }): MetatraderAuthStatus {
+  const sessions = Array.isArray(raw.sessions)
+    ? raw.sessions.map((s) => ({
+        broker: normalizeMetatraderBroker(String(s.broker ?? '')),
+        login: Number(s.login) || 0,
+        symbols: s.symbols,
+      }))
+    : raw.broker
+      ? [
+          {
+            broker: normalizeMetatraderBroker(String(raw.broker)),
+            login: Number(raw.login) || 0,
+            symbols: raw.symbols,
+          },
+        ]
+      : []
+  const first = sessions[0]
+  return {
+    ready: Boolean(raw.ready),
+    loggedIn: Boolean(raw.loggedIn) || sessions.length > 0,
+    sessions,
+    broker: first?.broker,
+    login: first?.login,
+    symbols: first?.symbols,
+    error: raw.error,
+  }
+}
+
+/** Есть хотя бы одна MT5-сессия (флаг или сохранённые аккаунты). */
+export function hasMetatraderSession(): boolean {
+  if (typeof window === 'undefined') return false
+  if (localStorage.getItem(MT5_LOGGED_IN_KEY) === 'true') return true
+  return loadMetatraderAccounts().length > 0
+}
+
+/** Сессия конкретного брокера активна в UI (флаг + аккаунт в store). */
+export function hasMetatraderBrokerSession(broker: MetatraderBroker): boolean {
+  return (
+    hasMetatraderSession() &&
+    loadMetatraderAccounts().some((a) => a.broker === broker)
+  )
+}
+
+/** Брокеры с сохранёнными credentials. */
+export function listMetatraderStoredBrokers(): MetatraderBroker[] {
+  return loadMetatraderAccounts().map((a) => a.broker)
+}
+
+/** Есть сохранённые учётные данные для автологина. */
+export function hasMetatraderCredentials(): boolean {
+  return loadMetatraderAccounts().length > 0
 }
 
 /** Health hub. */
@@ -195,19 +367,16 @@ export async function fetchMetatraderHealth(): Promise<MetatraderAuthStatus> {
   if (!resp.ok) {
     throw new Error(`MetaTrader health HTTP ${resp.status}`)
   }
-  return (await resp.json()) as MetatraderAuthStatus
-}
-
-/** Есть сохранённые учётные данные для автологина. */
-export function hasMetatraderCredentials(): boolean {
-  return Boolean(loadMetatraderLogin() && loadMetatraderPassword())
+  const raw = (await resp.json()) as MetatraderAuthStatus
+  const status = normalizeAuthStatus(raw)
+  syncLoggedInFlag(status.sessions)
+  return status
 }
 
 let ensureSessionInflight: Promise<boolean> | null = null
 
 /**
- * Восстановить MT5-сессию: если hub уже loggedIn — ок;
- * иначе логин по сохранённым broker/login/password (после рестарта Tauri).
+ * Восстановить все сохранённые MT5-сессии (после рестарта Tauri).
  */
 export async function ensureMetatraderSession(): Promise<boolean> {
   if (!isTauriShell()) {
@@ -217,14 +386,12 @@ export async function ensureMetatraderSession(): Promise<boolean> {
     return ensureSessionInflight
   }
   ensureSessionInflight = (async () => {
-    const login = loadMetatraderLogin()
-    const password = loadMetatraderPassword()
-    if (!login || !password) {
-      setLoggedInFlag(false)
+    const accounts = loadMetatraderAccounts()
+    if (accounts.length === 0) {
+      syncLoggedInFlag([])
       return false
     }
 
-    // hub поднимается асинхронно при старте Tauri
     for (let attempt = 0; attempt < 40; attempt++) {
       try {
         await resolveMetatraderApiBase()
@@ -232,53 +399,63 @@ export async function ensureMetatraderSession(): Promise<boolean> {
       } catch {
         await new Promise((r) => setTimeout(r, 250))
         if (attempt === 39) {
-          setLoggedInFlag(false)
+          syncLoggedInFlag([])
           return false
         }
       }
     }
 
+    let health: MetatraderAuthStatus | null = null
     try {
-      const health = await fetchMetatraderHealth()
-      if (health.loggedIn) {
-        setLoggedInFlag(true)
-        return true
-      }
+      health = await fetchMetatraderHealth()
     } catch {
-      // дальше — login
+      health = null
+    }
+    const live = new Set(
+      (health?.sessions ?? []).map((s) => normalizeMetatraderBroker(s.broker)),
+    )
+
+    let anyOk = live.size > 0
+    for (const account of accounts) {
+      if (live.has(account.broker)) {
+        continue
+      }
+      try {
+        await loginMetatrader(account.broker, account.login, account.password, {
+          silent: true,
+        })
+        anyOk = true
+      } catch (error) {
+        console.warn(`MetaTrader auto-login ${account.broker}:`, error)
+      }
     }
 
-    try {
-      await loginMetatrader(loadMetatraderBroker(), login, password)
-      return true
-    } catch (error) {
-      console.warn('MetaTrader auto-login:', error)
-      setLoggedInFlag(false)
+    syncLoggedInFlag(anyOk ? accounts.map((a) => ({ broker: a.broker, login: Number(a.login) || 0 })) : [])
+    if (anyOk) {
       notifyMetatraderSettingsChanged()
-      return false
     }
+    return anyOk
   })().finally(() => {
     ensureSessionInflight = null
   })
   return ensureSessionInflight
 }
 
-/** Login → hub connect (хост из фронтового пресета). */
+/**
+ * Login одного брокера (не выкидывает другие сессии hub).
+ */
 export async function loginMetatrader(
   broker: MetatraderBroker,
   login: string,
   password: string,
+  opts?: { silent?: boolean },
 ): Promise<MetatraderAuthStatus> {
-  saveMetatraderBroker(broker)
-  saveMetatraderLogin(login)
-  saveMetatraderPassword(password)
   const endpoint = metatraderEndpointForBroker(broker)
   const base = await resolveMetatraderApiBase()
   const loginNum = Number(login)
   if (!Number.isFinite(loginNum) || loginNum <= 0) {
     throw new Error('Логин должен быть номером счёта MT5')
   }
-  resetMetatraderWs()
   const resp = await fetch(`${base}/login`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -292,23 +469,36 @@ export async function loginMetatrader(
   })
   const body = (await resp.json()) as MetatraderAuthStatus & { message?: string }
   if (!resp.ok) {
-    setLoggedInFlag(false)
     throw new Error(body.message || `MetaTrader login HTTP ${resp.status}`)
   }
-  setLoggedInFlag(Boolean(body.loggedIn))
-  notifyMetatraderSettingsChanged()
-  return body
+  upsertMetatraderAccount({ broker, login: String(loginNum), password })
+  const status = normalizeAuthStatus(body)
+  syncLoggedInFlag(status.sessions)
+  if (!opts?.silent) {
+    resetMetatraderWs()
+    notifyMetatraderSettingsChanged()
+  }
+  return status
 }
 
-/** Logout. */
-export async function logoutMetatrader(): Promise<void> {
+/** Logout одного брокера или всех. */
+export async function logoutMetatrader(broker?: MetatraderBroker): Promise<void> {
   try {
     const base = await resolveMetatraderApiBase()
-    await fetch(`${base}/logout`, { method: 'POST' })
+    await fetch(`${base}/logout`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(broker ? { broker } : {}),
+    })
   } finally {
+    if (broker) {
+      removeMetatraderAccount(broker)
+    } else {
+      saveMetatraderAccounts([])
+    }
     resetMetatraderWs()
-    setLoggedInFlag(false)
-    localStorage.removeItem(MT5_PASSWORD_KEY)
+    const left = loadMetatraderAccounts()
+    syncLoggedInFlag(left.map((a) => ({ broker: a.broker, login: Number(a.login) || 0 })))
     notifyMetatraderSettingsChanged()
   }
 }
@@ -343,18 +533,19 @@ export interface MetatraderAccount {
   broker?: string
 }
 
-/** GET /metatrader/account — баланс после login. */
-export async function fetchMetatraderAccount(): Promise<MetatraderAccount | null> {
+/** GET /metatrader/account?broker=… — баланс одной сессии. */
+export async function fetchMetatraderAccount(
+  broker: MetatraderBroker,
+): Promise<MetatraderAccount | null> {
   if (!isTauriShell()) {
     return null
   }
-  // Всегда ensure: флаг localStorage ≠ hub loggedIn после рестарта Tauri.
   const ready = await ensureMetatraderSession()
   if (!ready) {
     return null
   }
   const base = await resolveMetatraderApiBase()
-  const resp = await fetch(`${base}/account`)
+  const resp = await fetch(`${base}/account?broker=${encodeURIComponent(broker)}`)
   if (!resp.ok) {
     if (resp.status === 401) {
       return null
@@ -378,8 +569,34 @@ export async function fetchMetatraderAccount(): Promise<MetatraderAccount | null
     currency: String(row.currency ?? '').trim(),
     server: String(row.server ?? '').trim(),
     leverage: Number(row.leverage) || 0,
-    broker: row.broker,
+    broker: row.broker ? normalizeMetatraderBroker(row.broker) : broker,
   }
+}
+
+/** Балансы всех сохранённых / живых MT5-сессий. */
+export async function fetchMetatraderAccounts(): Promise<MetatraderAccount[]> {
+  if (!isTauriShell()) {
+    return []
+  }
+  const ready = await ensureMetatraderSession()
+  if (!ready) {
+    return []
+  }
+  const brokers = listMetatraderStoredBrokers()
+  const out: MetatraderAccount[] = []
+  await Promise.all(
+    brokers.map(async (broker) => {
+      try {
+        const acc = await fetchMetatraderAccount(broker)
+        if (acc) {
+          out.push(acc)
+        }
+      } catch (error) {
+        console.warn(`MetaTrader account ${broker}:`, error)
+      }
+    }),
+  )
+  return out.sort((a, b) => String(a.broker).localeCompare(String(b.broker)))
 }
 
 /** Котировка MT5 для арбитража / графика. */
@@ -403,7 +620,7 @@ export interface MetatraderBar {
 
 /**
  * REST snapshot quotes (hub подписывает символы и ждёт первый тик).
- * Ключи Map — UI-тикеры (`ALFAFX:XAUUSD`).
+ * Ключи Map — UI-тикеры (`ALFAFX:XAUUSD`). Запросы группируются по брокеру.
  */
 export async function fetchMetatraderQuotes(
   symbols: string[],
@@ -419,49 +636,71 @@ export async function fetchMetatraderQuotes(
   }
   const base = await resolveMetatraderApiBase()
   const uiSymbols = symbols.map(normalizeMetatraderTicker)
-  const bareList = [...new Set(uiSymbols.map(metatraderBareSymbol))]
-  const qs = encodeURIComponent(bareList.join(','))
-  const resp = await fetch(`${base}/quotes?symbols=${qs}`)
-  if (!resp.ok) {
-    if (resp.status === 401 && !retried) {
-      setLoggedInFlag(false)
+  const byBroker = new Map<MetatraderBroker, string[]>()
+  for (const ui of uiSymbols) {
+    const broker = metatraderBrokerFromTicker(ui) ?? loadMetatraderBroker()
+    const bare = metatraderBareSymbol(ui).toUpperCase()
+    const list = byBroker.get(broker) ?? []
+    if (!list.includes(bare)) {
+      list.push(bare)
+    }
+    byBroker.set(broker, list)
+  }
+
+  try {
+    await Promise.all(
+      [...byBroker.entries()].map(async ([broker, bares]) => {
+        const qs = encodeURIComponent(bares.join(','))
+        const resp = await fetch(
+          `${base}/quotes?broker=${encodeURIComponent(broker)}&symbols=${qs}`,
+        )
+        if (!resp.ok) {
+          if (resp.status === 401 && !retried) {
+            throw new Error('MT5_UNAUTHORIZED')
+          }
+          throw new Error(`MetaTrader quotes HTTP ${resp.status}`)
+        }
+        const rows = (await resp.json()) as Array<{
+          symbol: string
+          bid?: number | null
+          ask?: number | null
+          last?: number | null
+          tsMs?: number
+        }>
+        const byKey = new Map<string, MetatraderQuote>()
+        for (const row of rows) {
+          const key = normalizeMetatraderTicker(String(row.symbol ?? ''))
+          if (!key) continue
+          byKey.set(key, {
+            symbol: key,
+            bid: row.bid ?? null,
+            ask: row.ask ?? null,
+            last: row.last ?? null,
+            tsMs: row.tsMs ?? Date.now(),
+          })
+        }
+        for (const ui of uiSymbols) {
+          if ((metatraderBrokerFromTicker(ui) ?? loadMetatraderBroker()) !== broker) {
+            continue
+          }
+          const q =
+            byKey.get(ui) ??
+            byKey.get(`${metatraderTickerPrefix(broker)}:${metatraderBareSymbol(ui).toUpperCase()}`)
+          if (q) {
+            out.set(ui, { ...q, symbol: ui })
+          }
+        }
+      }),
+    )
+  } catch (error) {
+    if (!retried && String(error).includes('MT5_UNAUTHORIZED')) {
+      syncLoggedInFlag([])
       const recovered = await ensureMetatraderSession()
       if (recovered) {
         return fetchMetatraderQuotes(symbols, true)
       }
     }
-    throw new Error(`MetaTrader quotes HTTP ${resp.status}`)
-  }
-  const rows = (await resp.json()) as Array<{
-    symbol: string
-    bid?: number | null
-    ask?: number | null
-    last?: number | null
-    tsMs?: number
-  }>
-  const byBare = new Map<string, MetatraderQuote>()
-  for (const row of rows) {
-    const bare = String(row.symbol ?? '')
-      .trim()
-      .toUpperCase()
-    if (!bare) {
-      continue
-    }
-    byBare.set(bare, {
-      symbol: bare,
-      bid: row.bid ?? null,
-      ask: row.ask ?? null,
-      last: row.last ?? null,
-      tsMs: row.tsMs ?? Date.now(),
-    })
-  }
-  for (const ui of uiSymbols) {
-    const bare = metatraderBareSymbol(ui).toUpperCase()
-    const q = byBare.get(bare)
-    if (!q) {
-      continue
-    }
-    out.set(ui, { ...q, symbol: ui })
+    throw error instanceof Error ? error : new Error(String(error))
   }
   return out
 }
@@ -493,8 +732,12 @@ export async function fetchMetatraderSymbolSwap(
     return null
   }
   const base = await resolveMetatraderApiBase()
-  const qs = encodeURIComponent(metatraderBareSymbol(symbol))
-  const resp = await fetch(`${base}/symbol?symbol=${qs}`)
+  const ui = normalizeMetatraderTicker(symbol)
+  const broker = metatraderBrokerFromTicker(ui) ?? loadMetatraderBroker()
+  const qs = encodeURIComponent(metatraderBareSymbol(ui))
+  const resp = await fetch(
+    `${base}/symbol?broker=${encodeURIComponent(broker)}&symbol=${qs}`,
+  )
   if (!resp.ok) {
     throw new Error(`MetaTrader symbol HTTP ${resp.status}`)
   }
@@ -544,10 +787,12 @@ export async function fetchMetatraderCandles(opts: {
     return []
   }
   const base = await resolveMetatraderApiBase()
-  const symbol = encodeURIComponent(metatraderBareSymbol(opts.symbol))
+  const ui = normalizeMetatraderTicker(opts.symbol)
+  const broker = metatraderBrokerFromTicker(ui) ?? loadMetatraderBroker()
+  const symbol = encodeURIComponent(metatraderBareSymbol(ui))
   const tf = encodeURIComponent(opts.tf)
   const resp = await fetch(
-    `${base}/candles?symbol=${symbol}&tf=${tf}&from=${opts.fromSec}&to=${opts.toSec}`,
+    `${base}/candles?broker=${encodeURIComponent(broker)}&symbol=${symbol}&tf=${tf}&from=${opts.fromSec}&to=${opts.toSec}`,
   )
   if (!resp.ok) {
     throw new Error(`MetaTrader candles HTTP ${resp.status}`)
@@ -579,10 +824,8 @@ interface SharedMtWs {
   ws: WebSocket | null
   ready: Promise<void>
   resolveReady: (() => void) | null
-  /** bare symbol → listeners (UI-тикер передаётся в callback через map) */
+  /** UI-тикер `ALFAFX:XAUUSD` → listeners */
   quoteListeners: Map<string, Set<QuoteListener>>
-  /** bare → UI-тикеры, на которые подписаны */
-  bareToUi: Map<string, Set<string>>
 }
 
 const sharedMt: SharedMtWs = {
@@ -590,7 +833,6 @@ const sharedMt: SharedMtWs = {
   ready: Promise.resolve(),
   resolveReady: null,
   quoteListeners: new Map(),
-  bareToUi: new Map(),
 }
 
 /** Сброс WS после login/logout (старый сокет к мёртвой сессии). */
@@ -614,7 +856,10 @@ async function ensureMetatraderWs(): Promise<WebSocket | null> {
     }
   }
   const base = await resolveMetatraderApiBase()
-  if (sharedMt.ws && (sharedMt.ws.readyState === WebSocket.OPEN || sharedMt.ws.readyState === WebSocket.CONNECTING)) {
+  if (
+    sharedMt.ws &&
+    (sharedMt.ws.readyState === WebSocket.OPEN || sharedMt.ws.readyState === WebSocket.CONNECTING)
+  ) {
     return sharedMt.ws
   }
   const wsUrl = `${base.replace(/^http/, 'ws')}/ws`
@@ -627,8 +872,15 @@ async function ensureMetatraderWs(): Promise<WebSocket | null> {
   sharedMt.ws = ws
   ws.onopen = () => {
     sharedMt.resolveReady?.()
-    for (const bare of sharedMt.quoteListeners.keys()) {
-      ws.send(JSON.stringify({ op: 'subscribe_quotes', symbols: [bare] }))
+    for (const ui of sharedMt.quoteListeners.keys()) {
+      const broker = metatraderBrokerFromTicker(ui)
+      ws.send(
+        JSON.stringify({
+          op: 'subscribe_quotes',
+          symbols: [ui],
+          broker: broker ?? undefined,
+        }),
+      )
     }
   }
   ws.onmessage = (event) => {
@@ -644,13 +896,11 @@ async function ensureMetatraderWs(): Promise<WebSocket | null> {
       if (msg.type !== 'quote' || !msg.symbol) {
         return
       }
-      const bare = String(msg.symbol).trim().toUpperCase()
-      const listeners = sharedMt.quoteListeners.get(bare)
+      const ui = normalizeMetatraderTicker(String(msg.symbol))
+      const listeners = sharedMt.quoteListeners.get(ui)
       if (!listeners || listeners.size === 0) {
         return
       }
-      const ui =
-        [...(sharedMt.bareToUi.get(bare) ?? [])][0] ?? normalizeMetatraderTicker(bare)
       const quote: MetatraderQuote = {
         symbol: ui,
         bid: msg.bid ?? null,
@@ -673,51 +923,48 @@ async function ensureMetatraderWs(): Promise<WebSocket | null> {
 }
 
 /**
- * Live-подписка на котировку MT5-ноги (`ALFAFX:XAUUSD`).
+ * Live-подписка на котировку MT5-ноги (`ALFAFX:XAUUSD` / `GERCHIK:XAUUSD`).
  */
 export function subscribeMetatraderQuotes(
   symbol: string,
   onQuote: QuoteListener,
 ): () => void {
   const ui = normalizeMetatraderTicker(symbol)
-  const bare = metatraderBareSymbol(ui).toUpperCase()
-  let set = sharedMt.quoteListeners.get(bare)
+  const broker = metatraderBrokerFromTicker(ui)
+  let set = sharedMt.quoteListeners.get(ui)
   if (!set) {
     set = new Set()
-    sharedMt.quoteListeners.set(bare, set)
+    sharedMt.quoteListeners.set(ui, set)
   }
   set.add(onQuote)
-  let uiSet = sharedMt.bareToUi.get(bare)
-  if (!uiSet) {
-    uiSet = new Set()
-    sharedMt.bareToUi.set(bare, uiSet)
-  }
-  uiSet.add(ui)
   void ensureMetatraderWs().then((ws) => {
     if (ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ op: 'subscribe_quotes', symbols: [bare] }))
+      ws.send(
+        JSON.stringify({
+          op: 'subscribe_quotes',
+          symbols: [ui],
+          broker: broker ?? undefined,
+        }),
+      )
     }
   })
   return () => {
-    const room = sharedMt.quoteListeners.get(bare)
+    const room = sharedMt.quoteListeners.get(ui)
     if (!room) {
       return
     }
     room.delete(onQuote)
-    const uis = sharedMt.bareToUi.get(bare)
-    // UI-тикер оставляем, пока есть хоть один listener (несколько подписчиков на один bare)
     if (room.size === 0) {
-      sharedMt.quoteListeners.delete(bare)
-      sharedMt.bareToUi.delete(bare)
+      sharedMt.quoteListeners.delete(ui)
       const ws = sharedMt.ws
       if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ op: 'unsubscribe_quotes', symbols: [bare] }))
-      }
-    } else if (uis) {
-      // если больше никто не слушает этот ui — убрать
-      const stillUsed = [...room].length > 0
-      if (!stillUsed) {
-        uis.delete(ui)
+        ws.send(
+          JSON.stringify({
+            op: 'unsubscribe_quotes',
+            symbols: [ui],
+            broker: broker ?? undefined,
+          }),
+        )
       }
     }
   }
