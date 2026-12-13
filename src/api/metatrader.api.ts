@@ -348,7 +348,8 @@ export async function fetchMetatraderAccount(): Promise<MetatraderAccount | null
   if (!isTauriShell()) {
     return null
   }
-  const ready = hasMetatraderSession() || (await ensureMetatraderSession())
+  // Всегда ensure: флаг localStorage ≠ hub loggedIn после рестарта Tauri.
+  const ready = await ensureMetatraderSession()
   if (!ready) {
     return null
   }

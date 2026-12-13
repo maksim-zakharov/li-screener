@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ensureMetatraderSession } from '@/api/metatrader.api'
+import { ensureVantageSession } from '@/api/vantage.api'
 import { YandexMetrikaAlorUser } from '@/analytics/YandexMetrikaAlorUser'
 import { YandexMetrikaHits } from '@/analytics/YandexMetrikaHits'
 import { AppUpdateBanner } from '@/components/AppUpdateBanner'
@@ -55,12 +56,13 @@ function BalancesRoute() {
 
 /** Корневой роутер приложения (HashRouter для GitHub Pages). */
 function App() {
-  /** После рестарта Tauri — тихий логин MT5 по сохранённым credentials. */
+  /** После рестарта Tauri — тихий логин MT5 / Vantage (балансы и котировки, не фильтры арбов). */
   useEffect(() => {
     if (!isTauriShell()) {
       return
     }
     void ensureMetatraderSession()
+    void ensureVantageSession()
   }, [])
 
   return (

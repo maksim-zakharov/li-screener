@@ -306,58 +306,73 @@ export async function logoutVantage(): Promise<VantageAuthStatus> {
   return data
 }
 
+let ensureVantageSessionInflight: Promise<boolean> | null = null
+
+/**
+ * Поднять Vantage hub: health → restore из localStorage → portal login.
+ * Не зависит от фильтров арбитражей; вызывается на старте приложения и со страницы балансов.
+ */
 export async function ensureVantageSession(): Promise<boolean> {
   if (!isTauriShell()) {
     return false
   }
-  const hasCreds = hasVantageCredentials()
-  const hasStored = loadVantageStoredSession() != null
-  if (!hasCreds && !hasStored) {
-    return false
+  if (ensureVantageSessionInflight) {
+    return ensureVantageSessionInflight
   }
-  try {
-    // hub поднимается асинхронно
-    for (let attempt = 0; attempt < 40; attempt++) {
-      try {
-        await resolveVantageApiBase()
-        break
-      } catch {
-        await new Promise((r) => setTimeout(r, 250))
-        if (attempt === 39) {
-          setLoggedInFlag(false)
-          return false
+  ensureVantageSessionInflight = (async () => {
+    const hasCreds = hasVantageCredentials()
+    const hasStored = loadVantageStoredSession() != null
+    if (!hasCreds && !hasStored) {
+      setLoggedInFlag(false)
+      return false
+    }
+    try {
+      // hub поднимается асинхронно
+      for (let attempt = 0; attempt < 40; attempt++) {
+        try {
+          await resolveVantageApiBase()
+          break
+        } catch {
+          await new Promise((r) => setTimeout(r, 250))
+          if (attempt === 39) {
+            setLoggedInFlag(false)
+            return false
+          }
         }
       }
-    }
 
-    const health = await fetchVantageHealth()
-    if (health.loggedIn) {
-      persistSessionFromAuth(health)
-      setLoggedInFlag(true)
-      return true
-    }
+      const health = await fetchVantageHealth()
+      if (health.loggedIn) {
+        persistSessionFromAuth(health)
+        setLoggedInFlag(true)
+        return true
+      }
 
-    // После рестарта Tauri — поднять hub из localStorage (без browser).
-    const restored = await restoreVantageSessionFromStore(
-      loadVantageBroker(),
-      loadVantageEmail(),
-    )
-    if (restored?.loggedIn) {
-      notifyVantageSettingsChanged()
-      return true
-    }
+      // После рестарта Tauri — поднять hub из localStorage (без browser).
+      const restored = await restoreVantageSessionFromStore(
+        loadVantageBroker(),
+        loadVantageEmail(),
+      )
+      if (restored?.loggedIn) {
+        notifyVantageSettingsChanged()
+        return true
+      }
 
-    // Нет валидной сессии — только если есть пароль, открываем portal.
-    if (hasCreds) {
-      await loginVantage(loadVantageBroker(), loadVantageEmail(), loadVantagePassword())
-      return true
+      // Нет валидной сессии — только если есть пароль, открываем portal.
+      if (hasCreds) {
+        await loginVantage(loadVantageBroker(), loadVantageEmail(), loadVantagePassword())
+        return true
+      }
+      setLoggedInFlag(false)
+      return false
+    } catch {
+      setLoggedInFlag(false)
+      return false
     }
-    setLoggedInFlag(false)
-    return false
-  } catch {
-    setLoggedInFlag(false)
-    return false
-  }
+  })().finally(() => {
+    ensureVantageSessionInflight = null
+  })
+  return ensureVantageSessionInflight
 }
 
 /** Снимок счёта Vantage (balance / equity). */
@@ -376,7 +391,8 @@ export async function fetchVantageAccount(): Promise<VantageAccount | null> {
   if (!isTauriShell()) {
     return null
   }
-  const ready = hasVantageSession() || (await ensureVantageSession())
+  // Всегда ensure: флаг localStorage ≠ hub loggedIn после рестарта Tauri.
+  const ready = await ensureVantageSession()
   if (!ready) {
     return null
   }
@@ -421,6 +437,10 @@ export interface VantageQuote {
 
 export async function fetchVantageQuotes(symbols: string[]): Promise<VantageQuote[]> {
   if (symbols.length === 0) return []
+  const ready = await ensureVantageSession()
+  if (!ready) {
+    return []
+  }
   const base = await resolveVantageApiBase()
   const bare = symbols.map(vantageBareSymbol).join(',')
   const resp = await fetch(`${base}/quotes?symbols=${encodeURIComponent(bare)}`)

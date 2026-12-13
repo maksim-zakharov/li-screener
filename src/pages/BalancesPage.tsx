@@ -140,7 +140,8 @@ function BalancesPageInner() {
     setVantageLoading(true)
     setVantageError(null)
     try {
-      const ok = hasVantageSession() || (await ensureVantageSession())
+      // Всегда ensure hub (не путать с фильтром Vantage в арбитражах).
+      const ok = await ensureVantageSession()
       if (!ok) {
         setVantage(null)
         setVantageError('Войдите в Vantage в Настройках')
@@ -168,7 +169,7 @@ function BalancesPageInner() {
     setMt5Loading(true)
     setMt5Error(null)
     try {
-      const ok = hasMetatraderSession() || (await ensureMetatraderSession())
+      const ok = await ensureMetatraderSession()
       if (!ok) {
         setMt5(null)
         setMt5Error('Войдите в MetaTrader в Настройках')

@@ -156,13 +156,13 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
             setMtMessage(error instanceof Error ? error.message : String(error))
           })
       }
-      if (showVantage && hasVantageCredentials()) {
+      if (showVantage && (hasVantageCredentials() || hasVantageSession())) {
         const emailHint = loadVantageEmail()
         void ensureVantageSession()
           .then((ok) => {
             setVantageLoggedIn(ok)
             setVantageMessage(
-              ok ? `${emailHint} · сессия восстановлена` : 'Не удалось войти в Vantage',
+              ok ? `${emailHint || 'Vantage'} · сессия восстановлена` : 'Не удалось войти в Vantage',
             )
           })
           .catch((error) => {
