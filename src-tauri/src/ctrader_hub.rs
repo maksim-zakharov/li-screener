@@ -82,6 +82,35 @@ pub struct SymbolSearchDto {
     pub description: String,
 }
 
+/// Свопы символа для калькулятора (USD / лот / сутки).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SymbolSwapDto {
+    pub symbol: String,
+    /// Своп на покупку (лонг), USD за 1 лот за сутки
+    pub swap_long_usd_per_lot: Option<f64>,
+    /// Своп на продажу (шорт), USD за 1 лот за сутки
+    pub swap_short_usd_per_lot: Option<f64>,
+    /// Сырой swapLong из Open API
+    pub swap_long_raw: Option<f64>,
+    /// Сырой swapShort из Open API
+    pub swap_short_raw: Option<f64>,
+    /// `pips` | `percentage`
+    pub calculation_type: String,
+    /// Всегда USD для UI калькулятора
+    pub currency: String,
+}
+
+#[derive(Debug, Clone)]
+struct SymbolMetaCache {
+    pip_position: i32,
+    lot_size_cents: i64,
+    swap_long: Option<f64>,
+    swap_short: Option<f64>,
+    /// 0 = pips, 1 = percentage
+    swap_calculation_type: i32,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 enum WsOut {
@@ -146,6 +175,8 @@ struct HubInner {
     id_to_ui: RwLock<HashMap<i64, String>>,
     /// digits по symbolId (для цены; fallback PRICE_SCALE)
     digits: RwLock<HashMap<i64, i32>>,
+    /// Мета символа (свопы / lotSize) из SymbolById
+    symbol_meta: RwLock<HashMap<i64, SymbolMetaCache>>,
     last_quotes: RwLock<HashMap<String, QuoteDto>>,
     spot_refcount: Mutex<HashMap<i64, usize>>,
     trend_refcount: Mutex<HashMap<(i64, i32), usize>>,
@@ -163,6 +194,7 @@ impl HubInner {
             symbol_ids: RwLock::new(HashMap::new()),
             id_to_ui: RwLock::new(HashMap::new()),
             digits: RwLock::new(HashMap::new()),
+            symbol_meta: RwLock::new(HashMap::new()),
             last_quotes: RwLock::new(HashMap::new()),
             spot_refcount: Mutex::new(HashMap::new()),
             trend_refcount: Mutex::new(HashMap::new()),
@@ -245,6 +277,97 @@ fn decode_scaled_price(raw: u64, digits: Option<i32>) -> f64 {
         .map(|d| 10f64.powi(d))
         .unwrap_or(PRICE_SCALE);
     raw as f64 / div
+}
+
+fn strip_fxpro_prefix(symbol: &str) -> String {
+    let t = symbol.trim();
+    if let Some(rest) = t.strip_prefix("FXPRO:") {
+        return rest.trim().to_string();
+    }
+    if let Some(rest) = t.strip_prefix("fxpro:") {
+        return rest.trim().to_string();
+    }
+    t.to_string()
+}
+
+/// Quote-валюта USD (XAUUSD) или base USD (USDCNH).
+fn fxpro_quote_is_usd(bare: &str) -> bool {
+    let u = bare.to_uppercase();
+    u.ends_with("USD") && !u.starts_with("USD")
+}
+
+fn fxpro_base_is_usd(bare: &str) -> bool {
+    bare.to_uppercase().starts_with("USD")
+}
+
+/**
+ * Своп Open API → USD за 1 лот за сутки.
+ * PIPS: money_quote = swap × (lotSize/100) × 10^(-pipPosition); затем в USD.
+ * PERCENTAGE: годовой % → /365 от номинала в USD.
+ */
+fn swap_to_usd_per_lot(
+    bare: &str,
+    meta: &SymbolMetaCache,
+    last_price: Option<f64>,
+    usdcnh: Option<f64>,
+) -> (Option<f64>, Option<f64>, String) {
+    let lot_units = if meta.lot_size_cents > 0 {
+        meta.lot_size_cents as f64 / 100.0
+    } else {
+        0.0
+    };
+    let calc_type = if meta.swap_calculation_type == 1 {
+        "percentage"
+    } else {
+        "pips"
+    };
+
+    let to_usd = |raw: Option<f64>| -> Option<f64> {
+        let swap = raw?;
+        if !swap.is_finite() {
+            return None;
+        }
+        if calc_type == "percentage" {
+            let price = last_price.filter(|p| *p > 0.0)?;
+            if !(lot_units > 0.0) {
+                return None;
+            }
+            // Номинал 1 лота в quote; для *USD quote=USD.
+            let mut notional_usd = lot_units * price;
+            if !fxpro_quote_is_usd(bare) {
+                if fxpro_base_is_usd(bare) {
+                    // USDCNH: номинал = lot_units USD
+                    notional_usd = lot_units;
+                } else if let Some(cnh) = usdcnh.filter(|p| *p > 0.0) {
+                    notional_usd = (lot_units * price) / cnh;
+                } else {
+                    return None;
+                }
+            }
+            return Some(notional_usd * (swap / 100.0) / 365.0);
+        }
+        if !(lot_units > 0.0) || meta.pip_position < 0 {
+            return None;
+        }
+        let pip_size = 10f64.powi(-meta.pip_position);
+        let money_quote = swap * lot_units * pip_size;
+        if fxpro_quote_is_usd(bare) {
+            return Some(money_quote);
+        }
+        if fxpro_base_is_usd(bare) {
+            let price = last_price.filter(|p| *p > 0.0)?;
+            return Some(money_quote / price);
+        }
+        // EURCNH и т.п.: quote=CNH → USD через USDCNH
+        let cnh = usdcnh.filter(|p| *p > 0.0)?;
+        Some(money_quote / cnh)
+    };
+
+    (
+        to_usd(meta.swap_long),
+        to_usd(meta.swap_short),
+        calc_type.to_string(),
+    )
 }
 
 fn trendbar_to_dto(bar: &ProtoOaTrendbar, digits: Option<i32>) -> Option<BarDto> {
@@ -502,7 +625,9 @@ impl HubState {
     }
 
     async fn ensure_digits(&self, symbol_id: i64) {
-        if self.inner.digits.read().await.contains_key(&symbol_id) {
+        if self.inner.symbol_meta.read().await.contains_key(&symbol_id)
+            && self.inner.digits.read().await.contains_key(&symbol_id)
+        {
             return;
         }
         let account_id = match *self.inner.account_id.read().await {
@@ -520,8 +645,68 @@ impl HubState {
                     .write()
                     .await
                     .insert(symbol_id, sym.digits);
+                let meta = SymbolMetaCache {
+                    pip_position: sym.pip_position,
+                    lot_size_cents: sym.lot_size.unwrap_or(0),
+                    swap_long: sym.swap_long,
+                    swap_short: sym.swap_short,
+                    swap_calculation_type: sym.swap_calculation_type.unwrap_or(0),
+                };
+                self.inner.symbol_meta.write().await.insert(symbol_id, meta);
             }
         }
+    }
+
+    /// Свопы символа в USD/лот/сутки для калькулятора.
+    async fn get_symbol_swap(&self, ui_symbol: &str) -> Result<SymbolSwapDto, String> {
+        self.ensure_ready().await?;
+        let symbol_id = self.resolve_symbol_id(ui_symbol).await?;
+        self.ensure_digits(symbol_id).await;
+        let meta = self
+            .inner
+            .symbol_meta
+            .read()
+            .await
+            .get(&symbol_id)
+            .cloned()
+            .ok_or_else(|| format!("нет meta для {ui_symbol}"))?;
+        let ui = self
+            .inner
+            .id_to_ui
+            .read()
+            .await
+            .get(&symbol_id)
+            .cloned()
+            .unwrap_or_else(|| ui_symbol.to_string());
+        let quotes = self.inner.last_quotes.read().await;
+        let bare = strip_fxpro_prefix(&ui);
+        let last_price = quotes.get(&ui).and_then(|q| q.last).or_else(|| {
+            quotes.iter().find_map(|(k, q)| {
+                if strip_fxpro_prefix(k).eq_ignore_ascii_case(&bare) {
+                    q.last
+                } else {
+                    None
+                }
+            })
+        });
+        let usdcnh = quotes.iter().find_map(|(k, q)| {
+            if strip_fxpro_prefix(k).eq_ignore_ascii_case("USDCNH") {
+                q.last
+            } else {
+                None
+            }
+        });
+        drop(quotes);
+        let (long_usd, short_usd, calc) = swap_to_usd_per_lot(&bare, &meta, last_price, usdcnh);
+        Ok(SymbolSwapDto {
+            symbol: format!("FXPRO:{bare}"),
+            swap_long_usd_per_lot: long_usd,
+            swap_short_usd_per_lot: short_usd,
+            swap_long_raw: meta.swap_long,
+            swap_short_raw: meta.swap_short,
+            calculation_type: calc,
+            currency: "USD".into(),
+        })
     }
 
     async fn get_candles(
@@ -786,12 +971,28 @@ struct SymbolsQuery {
     q: Option<String>,
 }
 
+#[derive(Debug, Deserialize)]
+struct SymbolQuery {
+    /// UI-символ (`FXPRO:XAUUSD`).
+    symbol: String,
+}
+
 async fn symbols(
     State(hub): State<HubState>,
     Query(q): Query<SymbolsQuery>,
 ) -> Result<Json<Vec<SymbolSearchDto>>, (StatusCode, String)> {
     let query = q.q.unwrap_or_default();
     hub.list_symbols(&query)
+        .await
+        .map(Json)
+        .map_err(|e| (StatusCode::BAD_REQUEST, e))
+}
+
+async fn symbol_swap(
+    State(hub): State<HubState>,
+    Query(q): Query<SymbolQuery>,
+) -> Result<Json<SymbolSwapDto>, (StatusCode, String)> {
+    hub.get_symbol_swap(&q.symbol)
         .await
         .map(Json)
         .map_err(|e| (StatusCode::BAD_REQUEST, e))
@@ -1059,12 +1260,14 @@ pub fn build_hub_router(session_path: PathBuf) -> Router {
         .route("/ctrader/candles", get(candles))
         .route("/ctrader/quotes", get(quotes))
         .route("/ctrader/symbols", get(symbols))
+        .route("/ctrader/symbol", get(symbol_swap))
         .route("/ctrader/ws", get(ws_handler))
         // алиасы для same-origin gateway smartmoney
         .route("/forex/ctrader/candles", get(candles))
         .route("/forex/ctrader/quotes", get(quotes))
         .route("/forex/ctrader/health", get(health))
         .route("/forex/ctrader/symbols", get(symbols))
+        .route("/forex/ctrader/symbol", get(symbol_swap))
         .route("/ctrader-md/ws", get(ws_handler))
         .with_state(hub)
 }

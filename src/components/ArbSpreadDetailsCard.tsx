@@ -10,6 +10,8 @@ import {
   calcMoexRubfFundingPaymentRub,
   isMoexSwaprateFundingTicker,
 } from '@/arbitrages/moex-rubf-funding'
+import { useFxproLegSwaps } from '@/arbitrages/useFxproLegSwaps'
+import { normalizeFxproTicker } from '@/api/ctrader-fxpro'
 import {
   calcSpreadMovePnlRub,
   calcSpreadPointValueRub,
@@ -78,6 +80,12 @@ export function ArbSpreadDetailsCard({
     loading: fundingLoading,
     error: fundingError,
   } = useLegFunding(codes)
+  const {
+    swapByCode,
+    hasFxpro,
+    loading: swapLoading,
+    error: swapError,
+  } = useFxproLegSwaps(codes)
   const {
     legs: cexLegs,
     hasCex,
@@ -414,6 +422,72 @@ export function ArbSpreadDetailsCard({
         </div>
       ) : null}
 
+      {hasFxpro ? (
+        <div className="mt-3 space-y-1.5">
+          <div className="text-[11px] font-medium text-foreground">
+            Свопы FXPRO
+            <span className="ml-1 font-normal text-muted-foreground">
+              (USD / лот / сутки · на объём)
+            </span>
+          </div>
+          <Table className="rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Нога</TableHead>
+                <TableHead className="text-right">Покупка $/лот</TableHead>
+                <TableHead className="text-right">Продажа $/лот</TableHead>
+                <TableHead className="text-right">Покупка</TableHead>
+                <TableHead className="text-right">Продажа</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows
+                .filter((row) => swapByCode[normalizeFxproTicker(row.code)] !== undefined)
+                .map((row) => {
+                  const key = normalizeFxproTicker(row.code)
+                  const swap = swapByCode[key]
+                  const longPerLot = swap?.swapLongUsdPerLot ?? null
+                  const shortPerLot = swap?.swapShortUsdPerLot ?? null
+                  const longPay =
+                    longPerLot != null && row.qty > 0 ? longPerLot * row.qty : null
+                  const shortPay =
+                    shortPerLot != null && row.qty > 0 ? shortPerLot * row.qty : null
+                  return (
+                    <TableRow key={`swap-${row.code}`}>
+                      <TableCell className="max-w-[120px] truncate font-medium" title={row.code}>
+                        {row.code}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                        {swapLoading && longPerLot == null ? '…' : formatUsd(longPerLot)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums text-muted-foreground">
+                        {swapLoading && shortPerLot == null ? '…' : formatUsd(shortPerLot)}
+                      </TableCell>
+                      <TableCell
+                        className={cn('text-right tabular-nums', fundingToneClass(longPay))}
+                      >
+                        {swapLoading && longPay == null ? '…' : formatSignedUsd(longPay)}
+                      </TableCell>
+                      <TableCell
+                        className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
+                      >
+                        {swapLoading && shortPay == null ? '…' : formatSignedUsd(shortPay)}
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+            </TableBody>
+          </Table>
+          {swapError ? (
+            <div className="text-[11px] text-destructive">Не удалось загрузить свопы: {swapError}</div>
+          ) : (
+            <div className="text-[10px] text-muted-foreground">
+              Знак брокера: «−» — списание, «+» — начисление · валюта USD
+            </div>
+          )}
+        </div>
+      ) : null}
+
       <div className="mt-3 space-y-2">
         <div className="text-[11px] font-medium text-[rgb(209,212,220)]">
           Стоп / тейк
@@ -573,6 +647,29 @@ function formatFundingRub(value: number | null | undefined): string {
     maximumFractionDigits: 2,
     minimumFractionDigits: 0,
   })} ₽`
+}
+
+/** USD без знака (ставка $/лот). */
+function formatUsd(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) {
+    return '—'
+  }
+  return `${value.toLocaleString('ru-RU', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  })} $`
+}
+
+/** USD со знаком для свопа на объём. */
+function formatSignedUsd(value: number | null | undefined): string {
+  if (value == null || !Number.isFinite(value)) {
+    return '—'
+  }
+  const sign = value > 0 ? '+' : ''
+  return `${sign}${value.toLocaleString('ru-RU', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  })} $`
 }
 
 function fundingToneClass(value: number | null): string {

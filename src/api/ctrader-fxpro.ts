@@ -131,6 +131,58 @@ const FXPRO_SEARCH_FALLBACK: readonly CtraderSymbolSearchItem[] = [
   description: bare,
 }))
 
+/** Свопы FXPRO-символа (USD / лот / сутки). */
+export interface CtraderSymbolSwap {
+  symbol: string
+  /** Своп на покупку (лонг), USD/лот/сутки */
+  swapLongUsdPerLot: number | null
+  /** Своп на продажу (шорт), USD/лот/сутки */
+  swapShortUsdPerLot: number | null
+  swapLongRaw: number | null
+  swapShortRaw: number | null
+  calculationType: string
+  currency: string
+}
+
+/**
+ * Свопы символа из hub (`GET /ctrader/symbol`).
+ */
+export async function fetchCtraderSymbolSwap(symbol: string): Promise<CtraderSymbolSwap | null> {
+  const base = await getCtraderApiBase()
+  if (!base || !isTauriShell()) {
+    return null
+  }
+  const qs = encodeURIComponent(normalizeFxproTicker(symbol))
+  const resp = await fetch(`${base}/ctrader/symbol?symbol=${qs}`)
+  if (!resp.ok) {
+    throw new Error(`ctrader symbol HTTP ${resp.status}`)
+  }
+  const row = (await resp.json()) as {
+    symbol?: string
+    swapLongUsdPerLot?: number | null
+    swapShortUsdPerLot?: number | null
+    swapLongRaw?: number | null
+    swapShortRaw?: number | null
+    calculationType?: string
+    currency?: string
+  }
+  return {
+    symbol: normalizeFxproTicker(String(row.symbol ?? symbol)),
+    swapLongUsdPerLot:
+      row.swapLongUsdPerLot != null && Number.isFinite(row.swapLongUsdPerLot)
+        ? row.swapLongUsdPerLot
+        : null,
+    swapShortUsdPerLot:
+      row.swapShortUsdPerLot != null && Number.isFinite(row.swapShortUsdPerLot)
+        ? row.swapShortUsdPerLot
+        : null,
+    swapLongRaw: row.swapLongRaw ?? null,
+    swapShortRaw: row.swapShortRaw ?? null,
+    calculationType: String(row.calculationType ?? 'pips'),
+    currency: String(row.currency ?? 'USD'),
+  }
+}
+
 /**
  * Поиск символов FXPRO (hub `/ctrader/symbols` или fallback-каталог).
  */
