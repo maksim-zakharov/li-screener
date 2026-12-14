@@ -1,18 +1,21 @@
 /**
  * Детектор «вставки» на кластерном графике (рядом с market-ice).
  *
- * Фильтр-вход: суммарный объём (buy+sell) в окне 200 мс ≥ 8k.
- * Внутри вспышки: доминирующая сторона = прострел, opposite → концентрация
- * на круглой (шорт→лонг в ask-айс / лонг→шорт в bid-айс).
+ * Фильтр-вход: суммарный объём (buy+sell) в окне 200 мс ≥ порога тикера.
+ * Сторона прострела — по POC ответа в диапазоне (не max(buy,sell)):
+ * ответ у низа → sell-then-buy; у верха → buy-then-sell.
  *
  * Пример CNYRUB_TOM 11.12.2026 ~19:45:51 UTC+5:
  * SELL 33k 12.4185→12.405 → BUY 11k упёрся в 12.41.
+ * Пример SI-12.26 11.12.2026 ~17:34:52 UTC+5:
+ * SELL ~890 83237→83200 → BUY ~980 в 83200 (ответ > прострела).
  */
 
 import { withAlpha } from '@/ClusterChart/deps/components/tw-chart-theme';
 import { readCssVar } from '@/ClusterChart/deps/lib/css-color';
 import type { ReplayAlgoChartMarker } from '@/ClusterChart/replay-algo-types';
 import {
+  isMoexSiFutureTapeSymbol,
   MoexTapeIceTracker,
   moexTapeIceMinVolume,
   usesMoexTapeIceDetection,
@@ -23,26 +26,38 @@ import type { ClusterChartTrade } from './cluster-chart-types';
 /** Шаг «круглого» уровня CNYRUB (.00 / .05 / .005 / .41…). */
 export const CLUSTER_CHART_INSERTION_CNY_ROUND_STEP = 0.005;
 
+/** Шаг «круглого» уровня SI (50 пунктов). */
+export const CLUSTER_CHART_INSERTION_SI_ROUND_STEP = 50;
+
 /**
  * Окно вспышки объёма (buy+sell), ms — как агрегация ленты.
  * @see SCALPING_PRINT_AGGREGATE_MS
  */
 export const CLUSTER_CHART_INSERTION_BURST_MS = 200;
 
-/** Мин. суммарный объём (buy+sell) в окне 200 мс, лоты. */
+/** Мин. суммарный объём (buy+sell) в окне 200 мс, лоты (CNY). */
 export const CLUSTER_CHART_INSERTION_MIN_BURST_QTY = 8_000;
+
+/** Мин. суммарный объём вспышки SI, лоты. */
+export const CLUSTER_CHART_INSERTION_SI_MIN_BURST_QTY = 200;
 
 /** @deprecated используйте {@link CLUSTER_CHART_INSERTION_MIN_BURST_QTY} */
 export const CLUSTER_CHART_INSERTION_MIN_SWEEP_QTY = CLUSTER_CHART_INSERTION_MIN_BURST_QTY;
 
-/** Мин. объём ответа (opposite), лоты. */
+/** Мин. объём ответа (opposite), лоты (CNY). */
 export const CLUSTER_CHART_INSERTION_MIN_RESPONSE_QTY = 3_000;
+
+/** Мин. объём ответа SI, лоты. */
+export const CLUSTER_CHART_INSERTION_SI_MIN_RESPONSE_QTY = 100;
 
 /** Мин. ход вспышки в тиках (tick=0.0005 → 8 тиков = 0.004). */
 export const CLUSTER_CHART_INSERTION_MIN_SWEEP_TICKS = 8;
 
 /** Тик CNYRUB по умолчанию. */
 export const CLUSTER_CHART_INSERTION_DEFAULT_TICK = 0.0005;
+
+/** Тик SI по умолчанию. */
+export const CLUSTER_CHART_INSERTION_SI_DEFAULT_TICK = 1;
 
 /** Макс. пауза внутри одной ноги, ms (для диагностики / legacy legs). */
 export const CLUSTER_CHART_INSERTION_LEG_GAP_MS = 300;
@@ -55,6 +70,9 @@ export const CLUSTER_CHART_INSERTION_MIN_CONCENTRATION = 0.35;
 
 /** Опциональный порог tape-ice на stop (мягче 10k). 0 = не требовать. */
 export const CLUSTER_CHART_INSERTION_SOFT_ICE_MIN = 5_000;
+
+/** Мягкий порог tape-ice на stop для SI. */
+export const CLUSTER_CHART_INSERTION_SI_SOFT_ICE_MIN = 200;
 
 /**
  * Stop считается «круглым», если POC в пределах N тиков от *.00/*.05/*.005.
@@ -458,6 +476,55 @@ function priceRangeFromMap(qtyByPrice: Map<string, number>): { min: number; max:
 }
 
 /**
+ * POC (цена макс. объёма) по карте стороны.
+ */
+function pocFromQtyMap(qtyByPrice: Map<string, number>): number | null {
+  let bestPrice = 0;
+  let bestVolume = 0;
+  for (const [key, volume] of qtyByPrice) {
+    if (!(volume > bestVolume)) continue;
+    const price = Number(key);
+    if (!(price > 0)) continue;
+    bestVolume = volume;
+    bestPrice = price;
+  }
+  return bestVolume > 0 && bestPrice > 0 ? bestPrice : null;
+}
+
+/**
+ * Сторона прострела по положению POC ответа в диапазоне вспышки.
+ * Ответ-buy у низа → sell (вставка в ask); ответ-sell у верха → buy (вставка в bid).
+ * Если обе стороны есть и ответ больше прострела — всё равно берём сторону по цене, не по max объёму.
+ */
+export function resolveClusterChartInsertionSweepSide(
+  episode: Pick<
+    ClusterChartInsertionBurst,
+    'buyQty' | 'sellQty' | 'buyByPrice' | 'sellByPrice' | 'minPrice' | 'maxPrice'
+  >,
+): 'buy' | 'sell' {
+  const span = episode.maxPrice - episode.minPrice;
+  if (!(span > 0) || !(episode.buyQty > 0) || !(episode.sellQty > 0)) {
+    return episode.sellQty >= episode.buyQty ? 'sell' : 'buy';
+  }
+  const buyPoc = pocFromQtyMap(episode.buyByPrice);
+  const sellPoc = pocFromQtyMap(episode.sellByPrice);
+  if (buyPoc == null || sellPoc == null) {
+    return episode.sellQty >= episode.buyQty ? 'sell' : 'buy';
+  }
+  const lowBand = episode.minPrice + span * 0.4;
+  const highBand = episode.maxPrice - span * 0.4;
+  // Buy упёрся в низ диапазона — прострел был сверху вниз.
+  if (buyPoc <= lowBand && sellPoc >= buyPoc) {
+    return 'sell';
+  }
+  // Sell упёрся в верх — прострел снизу вверх.
+  if (sellPoc >= highBand && buyPoc <= sellPoc) {
+    return 'buy';
+  }
+  return episode.sellQty >= episode.buyQty ? 'sell' : 'buy';
+}
+
+/**
  * Собирает эпизоды «вставки» из сделок дня.
  * Вход: суммарный объём (buy+sell) в 200 мс ≥ minBurstQty.
  */
@@ -497,20 +564,31 @@ export function collectClusterChartInsertionLevels(
 ): ClusterChartInsertionLevel[] {
   if (!usesMoexTapeIceDetection(symbol) || trades.length === 0) return [];
 
+  const si = isMoexSiFutureTapeSymbol(symbol);
   const minBurstQty =
-    opts?.minBurstQty ?? opts?.minSweepQty ?? CLUSTER_CHART_INSERTION_MIN_BURST_QTY;
+    opts?.minBurstQty ??
+    opts?.minSweepQty ??
+    (si ? CLUSTER_CHART_INSERTION_SI_MIN_BURST_QTY : CLUSTER_CHART_INSERTION_MIN_BURST_QTY);
   const burstMs = opts?.burstMs ?? CLUSTER_CHART_INSERTION_BURST_MS;
-  const minResponseQty = opts?.minResponseQty ?? CLUSTER_CHART_INSERTION_MIN_RESPONSE_QTY;
+  const minResponseQty =
+    opts?.minResponseQty ??
+    (si ? CLUSTER_CHART_INSERTION_SI_MIN_RESPONSE_QTY : CLUSTER_CHART_INSERTION_MIN_RESPONSE_QTY);
   const minSweepTicks = opts?.minSweepTicks ?? CLUSTER_CHART_INSERTION_MIN_SWEEP_TICKS;
-  const tick = opts?.tick ?? CLUSTER_CHART_INSERTION_DEFAULT_TICK;
+  const tick =
+    opts?.tick ??
+    (si ? CLUSTER_CHART_INSERTION_SI_DEFAULT_TICK : CLUSTER_CHART_INSERTION_DEFAULT_TICK);
   const maxResponseGapMs = opts?.maxResponseGapMs ?? CLUSTER_CHART_INSERTION_MAX_RESPONSE_GAP_MS;
   const minConcentration = opts?.minConcentration ?? CLUSTER_CHART_INSERTION_MIN_CONCENTRATION;
-  const roundStep = opts?.roundStep ?? CLUSTER_CHART_INSERTION_CNY_ROUND_STEP;
+  const roundStep =
+    opts?.roundStep ??
+    (si ? CLUSTER_CHART_INSERTION_SI_ROUND_STEP : CLUSTER_CHART_INSERTION_CNY_ROUND_STEP);
   const requireRound = opts?.requireRound !== false;
   const softIceMin =
     opts?.softIceMin != null && opts.softIceMin >= 0
       ? opts.softIceMin
-      : CLUSTER_CHART_INSERTION_SOFT_ICE_MIN;
+      : si
+        ? CLUSTER_CHART_INSERTION_SI_SOFT_ICE_MIN
+        : CLUSTER_CHART_INSERTION_SOFT_ICE_MIN;
   const priceEps = opts?.priceEps != null && opts.priceEps > 0 ? opts.priceEps : 1e-9;
   const roundNearTicks =
     opts?.roundNearTicks != null && opts.roundNearTicks >= 0
@@ -566,71 +644,85 @@ export function collectClusterChartInsertionLevels(
   for (const episode of episodes) {
     if (usedBucketStarts.has(episode.bucketStartMs)) continue;
 
-    const dominantSide: 'buy' | 'sell' =
-      episode.sellQty >= episode.buyQty ? 'sell' : 'buy';
-    const sweepVolume = dominantSide === 'sell' ? episode.sellQty : episode.buyQty;
-    const dominantMap = dominantSide === 'sell' ? episode.sellByPrice : episode.buyByPrice;
-    const sweepRange = priceRangeFromMap(dominantMap);
-    if (!sweepRange) continue;
-    // Ход: max(доминирующая сторона, весь бакет) — вход уже по суммарному объёму.
-    const spanLo = Math.min(sweepRange.min, episode.minPrice);
-    const spanHi = Math.max(sweepRange.max, episode.maxPrice);
-    if (!(spanHi - spanLo >= minSpan - priceEps)) continue;
-
+    const preferred = resolveClusterChartInsertionSweepSide(episode);
+    const sideOrder: Array<'buy' | 'sell'> =
+      preferred === 'sell' ? ['sell', 'buy'] : ['buy', 'sell'];
     const bandPad = roundNearTicks * tick;
-    const response = collectClusterChartInsertionResponseWindow(
-      ordered,
-      {
-        side: dominantSide,
-        startMs: episode.startMs,
-        endMs: episode.endMs,
-        minPrice: spanLo,
-        maxPrice: spanHi,
-      },
-      maxResponseGapMs,
-      priceEps,
-      bandPad,
-    );
-    if (!response || !(response.qty >= minResponseQty)) continue;
 
-    const stop = pickClusterChartInsertionStopPrice(
-      response,
-      Math.min(spanLo, response.minPrice),
-      Math.max(spanHi, response.maxPrice),
-      {
-        roundStep,
-        requireRound,
+    let best: ClusterChartInsertionLevel | null = null;
+    let bestScore = -1;
+    for (const dominantSide of sideOrder) {
+      const sweepVolume = dominantSide === 'sell' ? episode.sellQty : episode.buyQty;
+      if (!(sweepVolume > 0)) continue;
+      const dominantMap = dominantSide === 'sell' ? episode.sellByPrice : episode.buyByPrice;
+      const sweepRange = priceRangeFromMap(dominantMap);
+      if (!sweepRange) continue;
+      // Ход: max(доминирующая сторона, весь бакет) — вход уже по суммарному объёму.
+      const spanLo = Math.min(sweepRange.min, episode.minPrice);
+      const spanHi = Math.max(sweepRange.max, episode.maxPrice);
+      if (!(spanHi - spanLo >= minSpan - priceEps)) continue;
+
+      const response = collectClusterChartInsertionResponseWindow(
+        ordered,
+        {
+          side: dominantSide,
+          startMs: episode.startMs,
+          endMs: episode.endMs,
+          minPrice: spanLo,
+          maxPrice: spanHi,
+        },
+        maxResponseGapMs,
         priceEps,
-        tick,
-        roundNearTicks,
-      },
-    );
-    if (!stop) continue;
-    const concentration = stop.volume / response.qty;
-    if (!(concentration >= minConcentration - 1e-12)) continue;
+        bandPad,
+      );
+      if (!response || !(response.qty >= minResponseQty)) continue;
 
-    advanceIceTo(response.endMs);
-    const iceSide: 'ask' | 'bid' = dominantSide === 'sell' ? 'ask' : 'bid';
-    const iceVolume = iceVolumeAt(iceSide, stop.price);
+      const stop = pickClusterChartInsertionStopPrice(
+        response,
+        Math.min(spanLo, response.minPrice),
+        Math.max(spanHi, response.maxPrice),
+        {
+          roundStep,
+          requireRound,
+          priceEps,
+          tick,
+          roundNearTicks,
+        },
+      );
+      if (!stop) continue;
+      const concentration = stop.volume / response.qty;
+      if (!(concentration >= minConcentration - 1e-12)) continue;
 
+      // Предпочтительная сторона + концентрация × объём stop.
+      const prefBonus = dominantSide === preferred ? 1_000_000 : 0;
+      const score = prefBonus + concentration * stop.volume;
+      if (!(score > bestScore)) continue;
+      bestScore = score;
+      const iceSide: 'ask' | 'bid' = dominantSide === 'sell' ? 'ask' : 'bid';
+      best = {
+        kind: dominantSide === 'sell' ? 'sell-then-buy' : 'buy-then-sell',
+        iceSide,
+        stopPrice: stop.price,
+        isRound: stop.isRound,
+        burstVolume: episode.totalQty,
+        sweepVolume,
+        responseVolume: response.qty,
+        stopVolume: stop.volume,
+        concentration,
+        sweepMinPrice: spanLo,
+        sweepMaxPrice: spanHi,
+        fromMs: episode.startMs,
+        toMs: response.endMs,
+        sweepEndMs: episode.endMs,
+        iceVolume: 0,
+      };
+    }
+    if (!best) continue;
+
+    advanceIceTo(best.toMs);
+    best.iceVolume = iceVolumeAt(best.iceSide, best.stopPrice);
     usedBucketStarts.add(episode.bucketStartMs);
-    out.push({
-      kind: dominantSide === 'sell' ? 'sell-then-buy' : 'buy-then-sell',
-      iceSide,
-      stopPrice: stop.price,
-      isRound: stop.isRound,
-      burstVolume: episode.totalQty,
-      sweepVolume,
-      responseVolume: response.qty,
-      stopVolume: stop.volume,
-      concentration,
-      sweepMinPrice: spanLo,
-      sweepMaxPrice: spanHi,
-      fromMs: episode.startMs,
-      toMs: response.endMs,
-      sweepEndMs: episode.endMs,
-      iceVolume,
-    });
+    out.push(best);
   }
 
   return out;

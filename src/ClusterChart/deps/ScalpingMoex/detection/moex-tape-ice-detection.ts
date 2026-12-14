@@ -12,6 +12,9 @@ export const MOEX_TAPE_ICE_MIN_VOLUME_CNYRUBF = 20_000;
 /** Мин. объём tape-ice ROSN / VKCO (лоты). */
 export const MOEX_TAPE_ICE_MIN_VOLUME_ROSN_VKCO = 100_000;
 
+/** Мин. объём tape-ice SI-фьючерс (лоты), напр. SI-12.26. */
+export const MOEX_TAPE_ICE_MIN_VOLUME_SI_FUTURE = 500;
+
 /** Акции Board с tape-ice от 100к лотов. */
 const MOEX_TAPE_ICE_STOCK_100K = new Set(['ROSN', 'VKCO']);
 
@@ -26,6 +29,11 @@ export function moexTapeIceBareSymbol(symbol: string | null | undefined): string
 /** CNY-фьючерс вида `CNY-12.26` / `CNY-3.27`. */
 export function isMoexCnyFutureTapeSymbol(symbol: string | null | undefined): boolean {
   return /^CNY-\d{1,2}\.\d{2}$/.test(moexTapeIceBareSymbol(symbol));
+}
+
+/** SI-фьючерс вида `SI-12.26` / `SI-3.27`. */
+export function isMoexSiFutureTapeSymbol(symbol: string | null | undefined): boolean {
+  return /^SI-\d{1,2}\.\d{2}$/.test(moexTapeIceBareSymbol(symbol));
 }
 
 /** Вечный юань CNYRUBF. */
@@ -45,12 +53,13 @@ export function isMoexRosnVkcoTapeSymbol(symbol: string | null | undefined): boo
 
 /**
  * Порог tape-ice по тикеру:
- * ROSN / VKCO → 100к, CNYRUB_TOM / CNY000000TOD → 10к, CNY-*.** / CNYRUBF → 20к.
+ * ROSN / VKCO → 100к, CNYRUB_TOM / CNY000000TOD → 10к, CNY-*.** / CNYRUBF → 20к, SI-*.** → 500.
  */
 export function moexTapeIceMinVolume(symbol: string | null | undefined): number {
   if (isMoexRosnVkcoTapeSymbol(symbol)) return MOEX_TAPE_ICE_MIN_VOLUME_ROSN_VKCO;
   if (isMoexCnyrubfTapeSymbol(symbol)) return MOEX_TAPE_ICE_MIN_VOLUME_CNYRUBF;
   if (isMoexCnyFutureTapeSymbol(symbol)) return MOEX_TAPE_ICE_MIN_VOLUME_CNY_FUTURE;
+  if (isMoexSiFutureTapeSymbol(symbol)) return MOEX_TAPE_ICE_MIN_VOLUME_SI_FUTURE;
   return MOEX_TAPE_ICE_DEFAULT_MIN_VOLUME;
 }
 
@@ -86,7 +95,7 @@ export interface MoexTapeIceLevel {
 
 /**
  * Тикер с локальным tape-ice в стакане (лента, не refill/book density).
- * ROSN / VKCO (100к), CNYRUB_TOM / CNY000000TOD (10к), CNY-*.** / CNYRUBF (20к).
+ * ROSN / VKCO (100к), CNYRUB_TOM / CNY000000TOD (10к), CNY-*.** / CNYRUBF (20к), SI-*.** (500).
  */
 export function usesMoexTapeIceDetection(symbol: string | null | undefined): boolean {
   const code = moexTapeIceBareSymbol(symbol);
@@ -95,7 +104,8 @@ export function usesMoexTapeIceDetection(symbol: string | null | undefined): boo
     code === 'CNYRUB_TOM' ||
     isMoexCnyTodTapeSymbol(code) ||
     isMoexCnyFutureTapeSymbol(code) ||
-    isMoexCnyrubfTapeSymbol(code)
+    isMoexCnyrubfTapeSymbol(code) ||
+    isMoexSiFutureTapeSymbol(code)
   );
 }
 

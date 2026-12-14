@@ -9,8 +9,13 @@ import {
   isClusterChartCnyRoundPrice,
   nearestClusterChartCnyRoundPrice,
   pickClusterChartInsertionStopPrice,
+  resolveClusterChartInsertionSweepSide,
   type ClusterChartInsertionLeg,
 } from './cluster-chart-insertion';
+import {
+  isMoexSiFutureTapeSymbol,
+  usesMoexTapeIceDetection,
+} from '@/ClusterChart/deps/ScalpingMoex/detection/moex-tape-ice-detection';
 import {
   collectClusterChartMarketIceLevels,
   mapClusterChartMarketIceToIcebergLevels,
@@ -20,6 +25,12 @@ import type { ClusterChartTrade } from './cluster-chart-types';
 
 const DAY_FIXTURE =
   'C:/Users/Lenovo-Max89701/.cursor/projects/d-Projects-smartmoney-client/agent-tools/cnyrub-tom-2026-12-11-trades.json';
+
+const SI_WINDOW_FIXTURE =
+  'D:/Projects/li-screener/src/ClusterChart/fixtures/si-12.26-2026-12-11-173452-window.json';
+
+/** Локальный якорь SI: 17:34:52 UTC+5 = 12:34:52 UTC. */
+const SI_KNOWN_MS = Date.parse('2026-12-11T12:34:52.000Z');
 
 /** Локальный якорь: 19:45:51 UTC+5 = 14:45:51 UTC. */
 const KNOWN_MS_A = Date.parse('2026-12-11T14:45:51.000Z');
@@ -365,5 +376,65 @@ describe('buildClusterChartInsertionLegs', () => {
     expect(legs).toHaveLength(2);
     expect(legs[0]?.qty).toBe(300);
     expect(legs[0]?.minPrice).toBe(12.405);
+  });
+});
+
+describe('resolveClusterChartInsertionSweepSide', () => {
+  it('берёт sell, когда buy POC у низа и buy > sell', () => {
+    const side = resolveClusterChartInsertionSweepSide({
+      buyQty: 980,
+      sellQty: 890,
+      minPrice: 83196,
+      maxPrice: 83237,
+      buyByPrice: new Map([['83200', 977], ['83238', 3]]),
+      sellByPrice: new Map([
+        ['83237', 50],
+        ['83220', 100],
+        ['83200', 20],
+        ['83196', 20],
+      ]),
+    });
+    expect(side).toBe('sell');
+  });
+});
+
+describe('SI-12.26 tape / insertion', () => {
+  it('SI входит в tape-ice gate', () => {
+    expect(isMoexSiFutureTapeSymbol('SI-12.26')).toBe(true);
+    expect(usesMoexTapeIceDetection('SI-12.26')).toBe(true);
+    expect(usesMoexTapeIceDetection('MOEX:SI-3.27')).toBe(true);
+  });
+
+  it('ловит вставку 17:34:52 в 83200', () => {
+    if (!existsSync(SI_WINDOW_FIXTURE)) {
+      console.warn('skip SI fixture', SI_WINDOW_FIXTURE);
+      return;
+    }
+    const raw = JSON.parse(readFileSync(SI_WINDOW_FIXTURE, 'utf8')) as {
+      events: Array<{
+        t: string;
+        kind: string;
+        trade?: { price: number; qty: number; side: 'buy' | 'sell' };
+      }>;
+    };
+    const trades: ClusterChartTrade[] = raw.events
+      .filter((e) => e.kind === 'trade' && e.trade)
+      .map((e) => ({
+        timeMs: Date.parse(e.t),
+        price: e.trade!.price,
+        qty: e.trade!.qty,
+        quoteQty: e.trade!.price * e.trade!.qty,
+        side: e.trade!.side,
+      }));
+    const hits = collectClusterChartInsertionLevels('SI-12.26', trades);
+    const near = hits.filter(
+      (h) => Math.abs(h.fromMs - SI_KNOWN_MS) < 5_000 || Math.abs(h.toMs - SI_KNOWN_MS) < 5_000,
+    );
+    expect(near.length).toBeGreaterThanOrEqual(1);
+    const hit = near.find((h) => Math.abs(h.stopPrice - 83200) < 1e-9);
+    expect(hit).toBeTruthy();
+    expect(hit?.kind).toBe('sell-then-buy');
+    expect(hit!.responseVolume).toBeGreaterThan(hit!.sweepVolume * 0.5);
+    expect(hit!.sweepVolume).toBeGreaterThan(500);
   });
 });
