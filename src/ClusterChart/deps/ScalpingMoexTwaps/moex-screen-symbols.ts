@@ -8,8 +8,10 @@ export const MOEX_SCREEN_CURRENCY_TWAP = [
   'CNYRUB_TOM',
   'CNY000000TOD',
   'CNY-12.26',
+  'CNY-3.27',
   'CNYRUBF',
   'SI-12.26',
+  'SI-3.27',
   'USDRUBF',
 ] as const;
 
