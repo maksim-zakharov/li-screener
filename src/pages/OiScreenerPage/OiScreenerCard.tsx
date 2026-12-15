@@ -11,6 +11,7 @@ import {
 import type { OiHistoryPoint } from '@/api/oi-service'
 import { cn } from '@/lib/utils'
 import {
+  oiScreenerIconSrc,
   oiScreenerParticipantLabel,
   oiScreenerSideLabel,
   type OiScreenerPeriodDays,
@@ -164,9 +165,15 @@ export function OiScreenerCard({ slot, history, periodDays, loading }: OiScreene
   return (
     <div className="flex min-h-0 flex-col overflow-hidden rounded-none bg-card">
       <div className="flex shrink-0 items-center gap-2 px-2.5 py-1.5">
-        <span className="text-base leading-none" aria-hidden>
-          {slot.flag}
-        </span>
+        <img
+          src={oiScreenerIconSrc(slot.iconKey)}
+          alt=""
+          width={20}
+          height={20}
+          className="size-5 shrink-0 rounded-full object-cover"
+          loading="lazy"
+          decoding="async"
+        />
         <span className="truncate text-sm font-semibold text-foreground">{slot.label}</span>
         <div className="flex items-center gap-0.5 rounded-none bg-muted/40 p-0.5 text-[10px]">
           <span
