@@ -20,6 +20,7 @@ import type {
 } from '@/assets/charting_library'
 import { ensureAlorAccessToken } from '@/api/alor-client'
 import { fetchCbrKeyRateAnnual } from '@/api/cbr-key-rate'
+import { fetchFedFundsAnnual } from '@/api/fed-funds-rate'
 import { lookupMoexFortsSecurity } from '@/api/utils/moex-forts-securities-catalog'
 import { parseBacktestingMoexCancellationDateTime } from '@/pages/BacktestingPage/backtesting-quarter-range'
 import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
@@ -110,7 +111,6 @@ import {
 } from '@/chart/alor-spread'
 import {
   buildFairSiUsdrubfBar,
-  FED_FUNDS_FALLBACK_ANNUAL,
   parseChartFairSiUsdrubfAlias,
 } from '@/chart/chart-fair-si-usdrubf'
 import { processChartBarForAlerts } from '@/chart/chart-price-alerts'
@@ -1480,9 +1480,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       return cached
     }
     const pending = (async () => {
-      const [row, keyRateAnnual] = await Promise.all([
+      const [row, keyRateAnnual, foreignKeyRateAnnual] = await Promise.all([
         lookupMoexFortsSecurity(siCode),
         fetchCbrKeyRateAnnual(),
+        fetchFedFundsAnnual(),
       ])
       const expiry = row?.cancellation
         ? parseBacktestingMoexCancellationDateTime(row.cancellation)
@@ -1491,7 +1492,6 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         console.warn(`Fair SI/USDRUBF: нет cancellation для ${siCode}`, row)
         return null
       }
-      const foreignKeyRateAnnual = FED_FUNDS_FALLBACK_ANNUAL
       console.info(
         `Fair SI/USDRUBF ${siCode}: expiry=${expiry.format('YYYY-MM-DD HH:mm')} MSK, r_RUB=${(keyRateAnnual * 100).toFixed(2)}%, r_USD=${(foreignKeyRateAnnual * 100).toFixed(2)}%`,
       )

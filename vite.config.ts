@@ -148,6 +148,13 @@ export default defineConfig({
         secure: true,
         rewrite: (p) => p.replace(/^\/cbr-api/, ''),
       },
+      /** NY Fed EFFR/SOFR — ставка USD для fair SI/USDRUBF */
+      '/nyfed-api': {
+        target: 'https://markets.newyorkfed.org',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/nyfed-api/, ''),
+      },
       /** MOEX AlgoPack FUTOI/OI без CORS в dev */
       '/oi-api': {
         target: 'https://apim.moex.com',

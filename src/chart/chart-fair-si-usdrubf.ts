@@ -1,4 +1,7 @@
+import { FED_FUNDS_FALLBACK_ANNUAL } from '@/api/fed-funds-rate'
 import { MOEX_SPREAD_MULTIPLE } from '@/chart/alor-spread'
+
+export { FED_FUNDS_FALLBACK_ANNUAL }
 
 /** Спот для fair SI/USDRUBF. */
 export const CHART_FAIR_SI_SPOT = 'USDRUBF'
@@ -53,12 +56,6 @@ export function parseChartFairSiUsdrubfAlias(symbol: string): { siCode: string; 
   }
   return { siCode: match[1].toUpperCase(), spotCode: CHART_FAIR_SI_SPOT }
 }
-
-/**
- * Fed Funds (доля) — ставка USD в знаменателе carry SI/USDRUBF.
- * Как в smartmoney `FED_FUNDS_FALLBACK_ANNUAL`.
- */
-export const FED_FUNDS_FALLBACK_ANNUAL = 0.043
 
 /**
  * FX forward: F/S = (1 + r_RUB·τ) / (1 + r_USD·τ), τ = days/365.
