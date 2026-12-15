@@ -1,5 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
 import { getAlorRefreshToken } from '@/api/alor-client'
+import {
+  subscribeTradesTapeShared,
+  waitTradesSharedReady,
+} from '@/api/shared-ws/trades-shared-bridge'
 import type { AlorMoexAlltrade } from '@/ClusterChart/alor-moex-types'
 import {
   fetchAlorAlltrades,
@@ -12,9 +16,18 @@ import {
   type AggregatedTradeRow,
   type RawTradePrint,
 } from '@/pages/TradesPage/aggregate-trades'
+import {
+  applyTapeUpsert,
+  mapAlorTradeToPrint,
+  splitTradesDayChunksNewestFirst,
+  TRADES_DAY_FETCH_CHUNK_MS,
+} from '@/pages/TradesPage/trades-tape-helpers'
 
-/** Размер REST-чанка при загрузке дня (newest-first), мс. */
-export const TRADES_DAY_FETCH_CHUNK_MS = 30 * 60 * 1000
+export {
+  mapAlorTradeToPrint,
+  splitTradesDayChunksNewestFirst,
+  TRADES_DAY_FETCH_CHUNK_MS,
+} from '@/pages/TradesPage/trades-tape-helpers'
 
 /** Состояние ленты сделок инструмента. */
 export interface InstrumentTradesState {
@@ -29,41 +42,8 @@ export interface InstrumentTradesState {
 }
 
 /**
- * Маппинг Alor alltrade → сырой принт.
- */
-export function mapAlorTradeToPrint(trade: AlorMoexAlltrade): RawTradePrint | null {
-  if (!(trade.price > 0) || !(trade.qty > 0)) return null
-  const timeMs = trade.timestamp > 0 ? trade.timestamp : Date.now()
-  const side = trade.side === 'sell' ? 'sell' : 'buy'
-  const id =
-    trade.id != null && String(trade.id).trim() !== '' ? String(trade.id).trim() : undefined
-  return { timeMs, price: trade.price, qty: trade.qty, side, id }
-}
-
-/**
- * Режет день на чанки от новых к старым.
- */
-export function splitTradesDayChunksNewestFirst(
-  dayStartMs: number,
-  nowMs: number,
-  chunkMs: number = TRADES_DAY_FETCH_CHUNK_MS,
-): Array<{ fromMs: number; toMs: number }> {
-  const start = Math.min(dayStartMs, nowMs)
-  const end = Math.max(dayStartMs, nowMs)
-  const size = chunkMs > 0 ? chunkMs : TRADES_DAY_FETCH_CHUNK_MS
-  const chunks: Array<{ fromMs: number; toMs: number }> = []
-  let toMs = end
-  while (toMs > start) {
-    const fromMs = Math.max(start, toMs - size)
-    chunks.push({ fromMs, toMs })
-    if (fromMs <= start) break
-    toMs = fromMs
-  }
-  return chunks
-}
-
-/**
  * История REST за сегодня (MSK) + live WS alltrades с агрегацией 200 мс.
+ * Предпочитает SharedWorker; при недоступности — tab-fallback.
  */
 export function useInstrumentTrades(symbol: string | null): InstrumentTradesState {
   const [rows, setRows] = useState<AggregatedTradeRow[]>([])
@@ -102,126 +82,182 @@ export function useInstrumentTrades(symbol: string | null): InstrumentTradesStat
       return
     }
 
-    const abort = new AbortController()
-    setLoading(true)
+    let cancelled = false
+    let sharedUnsub: (() => void) | null = null
+    let tabCleanup: (() => void) | null = null
 
-    const flushPending = () => {
-      flushRafRef.current = null
-      const batch = pendingWsRef.current
-      if (!batch.length) return
-      pendingWsRef.current = []
-      setRows((prev) =>
-        mergeAggregatedTrades(prev, batch, {
-          aggregateMs: TRADES_AGGREGATE_MS,
-          maxRows: 0,
-        }),
-      )
-    }
-
-    const enqueuePrint = (print: RawTradePrint) => {
-      if (print.id) {
-        if (seenIdsRef.current.has(print.id)) return
-        seenIdsRef.current.add(print.id)
-      }
-      if (!seedReadyRef.current) {
-        wsBufferRef.current.push(print)
-        return
-      }
-      pendingWsRef.current.push(print)
-      if (flushRafRef.current == null) {
-        flushRafRef.current = requestAnimationFrame(flushPending)
-      }
-    }
-
-    const flushWsBuffer = () => {
-      if (!wsBufferRef.current.length) return
-      const buffered = wsBufferRef.current
+    const startTabFallback = () => {
+      if (cancelled) return
+      const abort = new AbortController()
+      setLoading(true)
+      setError(null)
+      setLive(false)
+      setRows([])
+      seenIdsRef.current = new Set()
+      seedReadyRef.current = false
       wsBufferRef.current = []
-      setRows((prev) =>
-        mergeAggregatedTrades(prev, buffered, {
-          aggregateMs: TRADES_AGGREGATE_MS,
-          maxRows: 0,
-        }),
-      )
-    }
+      pendingWsRef.current = []
 
-    const ingestPrints = (raw: AlorMoexAlltrade[]) => {
-      const prints: RawTradePrint[] = []
-      for (const item of raw) {
-        const print = mapAlorTradeToPrint(item)
-        if (!print) continue
+      const flushPending = () => {
+        flushRafRef.current = null
+        const batch = pendingWsRef.current
+        if (!batch.length) return
+        pendingWsRef.current = []
+        setRows((prev) =>
+          mergeAggregatedTrades(prev, batch, {
+            aggregateMs: TRADES_AGGREGATE_MS,
+            maxRows: 0,
+          }),
+        )
+      }
+
+      const enqueuePrint = (print: RawTradePrint) => {
         if (print.id) {
-          if (seenIdsRef.current.has(print.id)) continue
+          if (seenIdsRef.current.has(print.id)) return
           seenIdsRef.current.add(print.id)
         }
-        prints.push(print)
+        if (!seedReadyRef.current) {
+          wsBufferRef.current.push(print)
+          return
+        }
+        pendingWsRef.current.push(print)
+        if (flushRafRef.current == null) {
+          flushRafRef.current = requestAnimationFrame(flushPending)
+        }
       }
-      if (!prints.length) return
-      // REST chunk descending → для merge нужен хронологический порядок
-      prints.reverse()
-      setRows((prev) =>
-        mergeAggregatedTrades(prev, prints, {
-          aggregateMs: TRADES_AGGREGATE_MS,
-          maxRows: 0,
-        }),
-      )
-    }
 
-    void (async () => {
-      const nowMs = Date.now()
-      const dayStartMs = resolveMoscowDayStartMs(nowMs)
-      const chunks = splitTradesDayChunksNewestFirst(dayStartMs, nowMs)
-      try {
-        for (const chunk of chunks) {
+      const flushWsBuffer = () => {
+        if (!wsBufferRef.current.length) return
+        const buffered = wsBufferRef.current
+        wsBufferRef.current = []
+        setRows((prev) =>
+          mergeAggregatedTrades(prev, buffered, {
+            aggregateMs: TRADES_AGGREGATE_MS,
+            maxRows: 0,
+          }),
+        )
+      }
+
+      const ingestPrints = (raw: AlorMoexAlltrade[]) => {
+        const prints: RawTradePrint[] = []
+        for (const item of raw) {
+          const print = mapAlorTradeToPrint(item)
+          if (!print) continue
+          if (print.id) {
+            if (seenIdsRef.current.has(print.id)) continue
+            seenIdsRef.current.add(print.id)
+          }
+          prints.push(print)
+        }
+        if (!prints.length) return
+        prints.reverse()
+        setRows((prev) =>
+          mergeAggregatedTrades(prev, prints, {
+            aggregateMs: TRADES_AGGREGATE_MS,
+            maxRows: 0,
+          }),
+        )
+      }
+
+      void (async () => {
+        const nowMs = Date.now()
+        const dayStartMs = resolveMoscowDayStartMs(nowMs)
+        const chunks = splitTradesDayChunksNewestFirst(dayStartMs, nowMs)
+        try {
+          for (const chunk of chunks) {
+            if (abort.signal.aborted) return
+            const raw = await fetchAlorAlltrades(ticker, {
+              fromSec: Math.floor(chunk.fromMs / 1000),
+              toSec: Math.ceil(chunk.toMs / 1000),
+              descending: true,
+              signal: abort.signal,
+            })
+            if (abort.signal.aborted) return
+            ingestPrints(raw)
+            if (!seedReadyRef.current) {
+              seedReadyRef.current = true
+              flushWsBuffer()
+            }
+          }
+        } catch (err) {
           if (abort.signal.aborted) return
-          const raw = await fetchAlorAlltrades(ticker, {
-            fromSec: Math.floor(chunk.fromMs / 1000),
-            toSec: Math.ceil(chunk.toMs / 1000),
-            descending: true,
-            signal: abort.signal,
-          })
+          setError(err instanceof Error ? err.message : String(err))
+        } finally {
           if (abort.signal.aborted) return
-          ingestPrints(raw)
+          setLoading(false)
           if (!seedReadyRef.current) {
             seedReadyRef.current = true
             flushWsBuffer()
           }
         }
-      } catch (err) {
-        if (abort.signal.aborted) return
-        setError(err instanceof Error ? err.message : String(err))
-      } finally {
-        if (abort.signal.aborted) return
-        setLoading(false)
-        if (!seedReadyRef.current) {
-          seedReadyRef.current = true
-          flushWsBuffer()
+      })()
+
+      const sub = subscribeAlorAlltrades(ticker).subscribe({
+        next: (item) => {
+          const print = mapAlorTradeToPrint(item)
+          if (!print) return
+          if (item.existing !== true) {
+            print.timeMs = Date.now()
+          }
+          enqueuePrint(print)
+        },
+        error: (err) => {
+          if (abort.signal.aborted) return
+          setLive(false)
+          setError(err instanceof Error ? err.message : String(err))
+        },
+      })
+      setLive(true)
+
+      tabCleanup = () => {
+        abort.abort()
+        sub.unsubscribe()
+        setLive(false)
+        if (flushRafRef.current != null) {
+          cancelAnimationFrame(flushRafRef.current)
+          flushRafRef.current = null
         }
       }
+    }
+
+    void (async () => {
+      setLoading(true)
+      const ok = await waitTradesSharedReady()
+      if (cancelled) return
+
+      if (!ok) {
+        startTabFallback()
+        return
+      }
+
+      const unsub = subscribeTradesTapeShared(ticker, {
+        onSnapshot: (nextRows) => {
+          if (cancelled) return
+          setRows(nextRows)
+        },
+        onUpsert: (upsert) => {
+          if (cancelled) return
+          setRows((prev) => applyTapeUpsert(prev, upsert))
+        },
+        onStatus: (status) => {
+          if (cancelled) return
+          setLoading(status.loading)
+          setLive(status.live)
+          setError(status.error)
+        },
+      })
+
+      if (!unsub) {
+        startTabFallback()
+        return
+      }
+      sharedUnsub = unsub
     })()
 
-    const sub = subscribeAlorAlltrades(ticker).subscribe({
-      next: (item) => {
-        const print = mapAlorTradeToPrint(item)
-        if (!print) return
-        // Live: биржевой timestamp может отставать — для текущих сделок берём wall-clock
-        if (item.existing !== true) {
-          print.timeMs = Date.now()
-        }
-        enqueuePrint(print)
-      },
-      error: (err) => {
-        if (abort.signal.aborted) return
-        setLive(false)
-        setError(err instanceof Error ? err.message : String(err))
-      },
-    })
-    setLive(true)
-
     return () => {
-      abort.abort()
-      sub.unsubscribe()
-      setLive(false)
+      cancelled = true
+      sharedUnsub?.()
+      tabCleanup?.()
       if (flushRafRef.current != null) {
         cancelAnimationFrame(flushRafRef.current)
         flushRafRef.current = null
