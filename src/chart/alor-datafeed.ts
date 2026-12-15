@@ -20,7 +20,6 @@ import type {
 } from '@/assets/charting_library'
 import { ensureAlorAccessToken } from '@/api/alor-client'
 import { fetchCbrKeyRateAnnual } from '@/api/cbr-key-rate'
-import { fetchFedFundsAnnual } from '@/api/fed-funds-rate'
 import { lookupMoexFortsSecurity } from '@/api/utils/moex-forts-securities-catalog'
 import { parseBacktestingMoexCancellationDateTime } from '@/pages/BacktestingPage/backtesting-quarter-range'
 import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
@@ -110,9 +109,10 @@ import {
   parseCompositeTicker as parseCompositeTickerRaw,
 } from '@/chart/alor-spread'
 import {
-  buildFairSiUsdrubfBar,
-  parseChartFairSiUsdrubfAlias,
-} from '@/chart/chart-fair-si-usdrubf'
+  buildFairQuarterlyBar,
+  fetchChartFairForeignRateAnnual,
+  parseChartFairQuarterlyAlias,
+} from '@/chart/chart-fair-quarterly'
 import { processChartBarForAlerts } from '@/chart/chart-price-alerts'
 
 /** Нога Alor/MOEX (не CEX / FXPRO / MT5 / Vantage). */
@@ -398,8 +398,8 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   private readonly quoteSubscriptions = new Map<string, UnsubscribeFn[]>()
   /** Последняя свеча по ключу symbol|resolution (ms) — чтобы WS не сбрасывал график историей. */
   private readonly lastBarTimeMs = new Map<string, number>()
-  /** Кэш carry для fair SI/USDRUBF: SI → expiry + r_RUB + r_USD. */
-  private readonly fairCarryBySi = new Map<
+  /** Кэш carry fair квартальных: futuresCode → expiry + r_RUB + r_foreign. */
+  private readonly fairCarryByFutures = new Map<
     string,
     Promise<{ expirySec: number; keyRateAnnual: number; foreignKeyRateAnnual: number } | null>
   >()
@@ -1438,15 +1438,15 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   }
 
   /**
-   * Синтетический LibrarySymbolInfo для fair SI/USDRUBF Overlay.
+   * Синтетический LibrarySymbolInfo для fair SI|EU|CNY / *RUBF Overlay.
    */
-  private buildFairSiUsdrubfSymbolInfo(symbol: string): LibrarySymbolInfo {
+  private buildFairQuarterlySymbolInfo(symbol: string): LibrarySymbolInfo {
     const precision = 3
     const pricescale = 10 ** precision
     return {
       ticker: symbol,
       name: symbol,
-      description: 'Справедливая SI/USDRUBF (USDRUBF × carry ЦБ/Fed)',
+      description: 'Справедливая квартальная (спот × carry ЦБ/foreign)',
       type: 'spread',
       session: MOEX_SESSION,
       timezone: MOEX_TIMEZONE,
@@ -1468,36 +1468,36 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   }
 
   /**
-   * Экспирация SI + ключевая ставка ЦБ для fair-кривой.
-   * Спот — USDRUBF; τ до cancellation SI из Alor MD.
+   * Экспирация фьючерса + r_RUB + r_foreign для fair-кривой.
    */
-  private loadFairSiUsdrubfCarry(
-    siCode: string,
+  private loadFairQuarterlyCarry(
+    futuresCode: string,
+    foreignRate: 'USD' | 'EUR' | 'CNY',
   ): Promise<{ expirySec: number; keyRateAnnual: number; foreignKeyRateAnnual: number } | null> {
-    const key = siCode.toUpperCase()
-    const cached = this.fairCarryBySi.get(key)
+    const key = `${futuresCode.toUpperCase()}|${foreignRate}`
+    const cached = this.fairCarryByFutures.get(key)
     if (cached) {
       return cached
     }
     const pending = (async () => {
       const [row, keyRateAnnual, foreignKeyRateAnnual] = await Promise.all([
-        lookupMoexFortsSecurity(siCode),
+        lookupMoexFortsSecurity(futuresCode),
         fetchCbrKeyRateAnnual(),
-        fetchFedFundsAnnual(),
+        fetchChartFairForeignRateAnnual(foreignRate),
       ])
       const expiry = row?.cancellation
         ? parseBacktestingMoexCancellationDateTime(row.cancellation)
         : null
       if (!expiry) {
-        console.warn(`Fair SI/USDRUBF: нет cancellation для ${siCode}`, row)
+        console.warn(`Fair quarterly: нет cancellation для ${futuresCode}`, row)
         return null
       }
       console.info(
-        `Fair SI/USDRUBF ${siCode}: expiry=${expiry.format('YYYY-MM-DD HH:mm')} MSK, r_RUB=${(keyRateAnnual * 100).toFixed(2)}%, r_USD=${(foreignKeyRateAnnual * 100).toFixed(2)}%`,
+        `Fair ${futuresCode}: expiry=${expiry.format('YYYY-MM-DD HH:mm')} MSK, r_RUB=${(keyRateAnnual * 100).toFixed(2)}%, r_${foreignRate}=${(foreignKeyRateAnnual * 100).toFixed(2)}%`,
       )
       return { expirySec: expiry.unix(), keyRateAnnual, foreignKeyRateAnnual }
     })()
-    this.fairCarryBySi.set(key, pending)
+    this.fairCarryByFutures.set(key, pending)
     return pending
   }
 
@@ -1649,9 +1649,9 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       return
     }
 
-    const fairAlias = parseChartFairSiUsdrubfAlias(symbol)
+    const fairAlias = parseChartFairQuarterlyAlias(symbol)
     if (fairAlias) {
-      onResolve(this.buildFairSiUsdrubfSymbolInfo(symbol))
+      onResolve(this.buildFairQuarterlySymbolInfo(symbol))
       return
     }
 
@@ -2067,9 +2067,12 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         }
       }
 
-      const fairAlias = parseChartFairSiUsdrubfAlias(symbol)
+      const fairAlias = parseChartFairQuarterlyAlias(symbol)
       if (fairAlias) {
-        const carry = await this.loadFairSiUsdrubfCarry(fairAlias.siCode)
+        const carry = await this.loadFairQuarterlyCarry(
+          fairAlias.futuresCode,
+          fairAlias.foreignRate,
+        )
         if (!carry || subState.cancelled) {
           return
         }
@@ -2084,7 +2087,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             if (!spot) {
               return
             }
-            const fair = buildFairSiUsdrubfBar(
+            const fair = buildFairQuarterlyBar(
               spot.time,
               carry.expirySec,
               carry.keyRateAnnual,
@@ -2400,13 +2403,16 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const toSec = Math.max(effectiveParams.to, 1)
       const tf = mapResolutionToAlorTf(resolution)
       const fromMs = fromSec * 1000
-      const fairAlias = parseChartFairSiUsdrubfAlias(symbol)
+      const fairAlias = parseChartFairQuarterlyAlias(symbol)
       const legs = parseComposite(symbol)
 
       let bars: Bar[]
       let nextTime: number | undefined
       if (fairAlias) {
-        const carry = await this.loadFairSiUsdrubfCarry(fairAlias.siCode)
+        const carry = await this.loadFairQuarterlyCarry(
+          fairAlias.futuresCode,
+          fairAlias.foreignRate,
+        )
         if (!carry) {
           onResult([], { noData: true })
           return
@@ -2418,11 +2424,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           fromSec,
           toSec,
         ).catch((err) => {
-          console.warn(`Fair SI/USDRUBF history ${fairAlias.spotCode}:`, err)
+          console.warn(`Fair quarterly history ${fairAlias.spotCode}:`, err)
           return [] as Bar[]
         })
         bars = spotHistory.map((spot) =>
-          buildFairSiUsdrubfBar(
+          buildFairQuarterlyBar(
             spot.time,
             carry.expirySec,
             carry.keyRateAnnual,

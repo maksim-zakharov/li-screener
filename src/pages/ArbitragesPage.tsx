@@ -2,10 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { ArrowLeftRight, Briefcase, Calculator, LineChart } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import {
-  DEFAULT_ARB_CATEGORIES,
   DEFAULT_ARB_PAIR,
-  DEFAULT_ARB_SOURCES,
-  DEFAULT_ARB_SPREAD_TYPES,
   getArbPairs,
   getArbPairsBySelection,
   resolveArbCategoryId,
@@ -17,6 +14,10 @@ import {
   type ArbSourceId,
   type ArbSpreadTypeId,
 } from '@/arbitrages/arb-pairs'
+import {
+  loadArbListSelection,
+  saveArbListSelection,
+} from '@/arbitrages/arb-list-selection-storage'
 import { loadArbPositions } from '@/arbitrages/arb-positions'
 import { useArbQuotes } from '@/arbitrages/useArbQuotes'
 import {
@@ -75,14 +76,12 @@ export function ArbitragesPage() {
   )
   const allPairs = useMemo(() => getArbPairs(forexAvailability), [forexAvailability])
   const [mobileTab, setMobileTab] = useState<ArbMobileTab>('chart')
-  const [sources, setSources] = useState<Set<ArbSourceId>>(
-    () => new Set(DEFAULT_ARB_SOURCES),
-  )
+  const [sources, setSources] = useState<Set<ArbSourceId>>(() => loadArbListSelection().sources)
   const [categories, setCategories] = useState<Set<ArbCategoryId>>(
-    () => new Set(DEFAULT_ARB_CATEGORIES),
+    () => loadArbListSelection().categories,
   )
   const [spreadTypes, setSpreadTypes] = useState<Set<ArbSpreadTypeId>>(
-    () => new Set(DEFAULT_ARB_SPREAD_TYPES),
+    () => loadArbListSelection().spreadTypes,
   )
   const [searchParams, setSearchParams] = useSearchParams()
   const selected = useMemo(
@@ -125,6 +124,11 @@ export function ArbitragesPage() {
       window.removeEventListener(VANTAGE_SETTINGS_CHANGED_EVENT, refresh)
     }
   }, [])
+
+  /** Persist источников / категорий / типов спреда. */
+  useEffect(() => {
+    saveArbListSelection({ sources, categories, spreadTypes })
+  }, [sources, categories, spreadTypes])
 
   /** Нет/битый ticker в query → пишем актуальный (replace). */
   useEffect(() => {

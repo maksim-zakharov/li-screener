@@ -1,9 +1,9 @@
 import { useEffect, useRef, type MutableRefObject } from 'react'
 import type { EntityId, IChartingLibraryWidget } from '@/assets/charting_library'
 import {
-  parseChartFairSiUsdrubfAlias,
-  resolveChartFairSiUsdrubfOverlay,
-} from '@/chart/chart-fair-si-usdrubf'
+  isChartFairQuarterlyAlias,
+  resolveChartFairQuarterlyOverlay,
+} from '@/chart/chart-fair-quarterly'
 
 /** Цвет линии справедливой. */
 const FAIR_OVERLAY_COLOR = 'rgba(255, 193, 7, 0.95)'
@@ -35,8 +35,7 @@ function readOverlayStudySymbol(
 }
 
 /**
- * Сносит все Overlay со справедливой (layout + прошлые createStudy),
- * чтобы не плодить дубли после load_last_chart / remount.
+ * Сносит все Overlay со справедливой (layout + прошлые createStudy).
  */
 function removeAllFairOverlays(
   chartApi: ReturnType<IChartingLibraryWidget['activeChart']>,
@@ -56,7 +55,7 @@ function removeAllFairOverlays(
       continue
     }
     const studySymbol = readOverlayStudySymbol(chartApi, study.id)
-    if (!studySymbol || !parseChartFairSiUsdrubfAlias(studySymbol)) {
+    if (!studySymbol || !isChartFairQuarterlyAlias(studySymbol)) {
       continue
     }
     try {
@@ -68,7 +67,7 @@ function removeAllFairOverlays(
 }
 
 /**
- * Overlay справедливой цены для SI-dated / USDRUBF на AlorChart.
+ * Overlay справедливой для SI/USDRUBF, EU/EURRUBF, CNY/CNYRUBF.
  */
 export function useChartFairSiOverlay(
   widgetRef: MutableRefObject<IChartingLibraryWidget | null>,
@@ -79,7 +78,7 @@ export function useChartFairSiOverlay(
   const genRef = useRef(0)
 
   useEffect(() => {
-    const overlay = resolveChartFairSiUsdrubfOverlay(symbol)
+    const overlay = resolveChartFairQuarterlyOverlay(symbol)
     const widget = widgetRef.current
     if (!widget || chartReadyVersion <= 0) {
       return
@@ -101,7 +100,6 @@ export function useChartFairSiOverlay(
           return
         }
 
-        /** Уже есть нужный Overlay (из layout) — оставляем один, остальное чистим. */
         let existingMatch: EntityId | null = null
         try {
           for (const study of chartApi.getAllStudies() as Array<{ id: EntityId; name: string }>) {
@@ -128,7 +126,6 @@ export function useChartFairSiOverlay(
           return
         }
 
-        /** forceOverlay=true — на основной панели; as-series — та же ценовая шкала. */
         const id = await chartApi.createStudy(
           'Overlay',
           true,
@@ -155,11 +152,10 @@ export function useChartFairSiOverlay(
           }
           return
         }
-        /** На всякий случай ещё раз снести дубли, если race createStudy. */
         removeAllFairOverlays(chartApi, id ?? null)
         studyIdRef.current = id ?? null
       } catch (err) {
-        console.warn('Fair SI/USDRUBF Overlay:', err)
+        console.warn('Fair quarterly Overlay:', err)
       }
     }
 

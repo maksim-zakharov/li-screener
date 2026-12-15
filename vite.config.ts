@@ -155,6 +155,13 @@ export default defineConfig({
         secure: true,
         rewrite: (p) => p.replace(/^\/nyfed-api/, ''),
       },
+      /** China Money LPR 1Y — ставка CNY для fair CNY/CNYRUBF */
+      '/chinamoney-api': {
+        target: 'https://www.chinamoney.com.cn',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/chinamoney-api/, ''),
+      },
       /** MOEX AlgoPack FUTOI/OI без CORS в dev */
       '/oi-api': {
         target: 'https://apim.moex.com',
