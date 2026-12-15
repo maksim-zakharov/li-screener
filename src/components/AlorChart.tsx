@@ -25,6 +25,7 @@ import {
 } from '@/chart/chart-plus-ticker-settings'
 import { createLocalChartSaveLoadAdapter } from '@/chart/chart-save-load-adapter'
 import { useChartAlertLines } from '@/chart/use-chart-alert-lines'
+import { useChartFairSiOverlay } from '@/chart/use-chart-fair-si-overlay'
 import { CHARTING_LIBRARY_PATH } from '@/lib/charting-library-path'
 
 interface AlorChartProps {
@@ -361,6 +362,7 @@ export function AlorChart({
   }, [symbol, chartReadyVersion])
 
   useChartAlertLines(widgetRef, symbol, chartReadyVersion)
+  useChartFairSiOverlay(widgetRef, chartReadyVersion, symbol)
 
   const sizeStyle = typeof height === 'number' ? { height } : { height }
 

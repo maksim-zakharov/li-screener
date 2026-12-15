@@ -141,6 +141,13 @@ export default defineConfig({
         changeOrigin: true,
         rewrite: (p) => p.replace(/^\/moex-iss/, ''),
       },
+      /** ЦБ РФ KeyRateXML — ставка для fair SI/USDRUBF */
+      '/cbr-api': {
+        target: 'https://www.cbr.ru',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/cbr-api/, ''),
+      },
       /** MOEX AlgoPack FUTOI/OI без CORS в dev */
       '/oi-api': {
         target: 'https://apim.moex.com',

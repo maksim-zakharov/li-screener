@@ -19,6 +19,9 @@ import type {
   SubscribeBarsCallback,
 } from '@/assets/charting_library'
 import { ensureAlorAccessToken } from '@/api/alor-client'
+import { fetchCbrKeyRateAnnual } from '@/api/cbr-key-rate'
+import { lookupMoexFortsSecurity } from '@/api/utils/moex-forts-securities-catalog'
+import { parseBacktestingMoexCancellationDateTime } from '@/pages/BacktestingPage/backtesting-quarter-range'
 import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
 import {
   asterSymbolFromChartTicker,
@@ -105,6 +108,11 @@ import {
   MOEX_SPREAD_MULTIPLE,
   parseCompositeTicker as parseCompositeTickerRaw,
 } from '@/chart/alor-spread'
+import {
+  buildFairSiUsdrubfBar,
+  FED_FUNDS_FALLBACK_ANNUAL,
+  parseChartFairSiUsdrubfAlias,
+} from '@/chart/chart-fair-si-usdrubf'
 import { processChartBarForAlerts } from '@/chart/chart-price-alerts'
 
 /** Нога Alor/MOEX (не CEX / FXPRO / MT5 / Vantage). */
@@ -390,6 +398,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   private readonly quoteSubscriptions = new Map<string, UnsubscribeFn[]>()
   /** Последняя свеча по ключу symbol|resolution (ms) — чтобы WS не сбрасывал график историей. */
   private readonly lastBarTimeMs = new Map<string, number>()
+  /** Кэш carry для fair SI/USDRUBF: SI → expiry + r_RUB + r_USD. */
+  private readonly fairCarryBySi = new Map<
+    string,
+    Promise<{ expirySec: number; keyRateAnnual: number; foreignKeyRateAnnual: number } | null>
+  >()
 
   onReady(callback: OnReadyCallback): void {
     setTimeout(() => callback(resolveConfigurationData()), 0)
@@ -1425,6 +1438,70 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   }
 
   /**
+   * Синтетический LibrarySymbolInfo для fair SI/USDRUBF Overlay.
+   */
+  private buildFairSiUsdrubfSymbolInfo(symbol: string): LibrarySymbolInfo {
+    const precision = 3
+    const pricescale = 10 ** precision
+    return {
+      ticker: symbol,
+      name: symbol,
+      description: 'Справедливая SI/USDRUBF (USDRUBF × carry ЦБ/Fed)',
+      type: 'spread',
+      session: MOEX_SESSION,
+      timezone: MOEX_TIMEZONE,
+      exchange: 'MOEX',
+      listed_exchange: 'MOEX',
+      currency_code: 'RUB',
+      format: 'price',
+      pricescale,
+      minmov: 1,
+      has_intraday: true,
+      has_daily: true,
+      has_seconds: true,
+      seconds_multipliers: ['1', '5', '15'],
+      has_weekly_and_monthly: true,
+      supported_resolutions: SUPPORTED_RESOLUTIONS,
+      volume_precision: 0,
+      data_status: 'streaming',
+    }
+  }
+
+  /**
+   * Экспирация SI + ключевая ставка ЦБ для fair-кривой.
+   * Спот — USDRUBF; τ до cancellation SI из Alor MD.
+   */
+  private loadFairSiUsdrubfCarry(
+    siCode: string,
+  ): Promise<{ expirySec: number; keyRateAnnual: number; foreignKeyRateAnnual: number } | null> {
+    const key = siCode.toUpperCase()
+    const cached = this.fairCarryBySi.get(key)
+    if (cached) {
+      return cached
+    }
+    const pending = (async () => {
+      const [row, keyRateAnnual] = await Promise.all([
+        lookupMoexFortsSecurity(siCode),
+        fetchCbrKeyRateAnnual(),
+      ])
+      const expiry = row?.cancellation
+        ? parseBacktestingMoexCancellationDateTime(row.cancellation)
+        : null
+      if (!expiry) {
+        console.warn(`Fair SI/USDRUBF: нет cancellation для ${siCode}`, row)
+        return null
+      }
+      const foreignKeyRateAnnual = FED_FUNDS_FALLBACK_ANNUAL
+      console.info(
+        `Fair SI/USDRUBF ${siCode}: expiry=${expiry.format('YYYY-MM-DD HH:mm')} MSK, r_RUB=${(keyRateAnnual * 100).toFixed(2)}%, r_USD=${(foreignKeyRateAnnual * 100).toFixed(2)}%`,
+      )
+      return { expirySec: expiry.unix(), keyRateAnnual, foreignKeyRateAnnual }
+    })()
+    this.fairCarryBySi.set(key, pending)
+    return pending
+  }
+
+  /**
    * Синтетический LibrarySymbolInfo для композита (как smartmoney isSentetic).
    * Не зависит от Alor securities — иначе TV пишет «такого инструмента не существует».
    */
@@ -1569,6 +1646,12 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     const symbol = bareSymbol(symbolName)
     if (!symbol) {
       onError('Пустой тикер')
+      return
+    }
+
+    const fairAlias = parseChartFairSiUsdrubfAlias(symbol)
+    if (fairAlias) {
+      onResolve(this.buildFairSiUsdrubfSymbolInfo(symbol))
       return
     }
 
@@ -1984,6 +2067,47 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         }
       }
 
+      const fairAlias = parseChartFairSiUsdrubfAlias(symbol)
+      if (fairAlias) {
+        const carry = await this.loadFairSiUsdrubfCarry(fairAlias.siCode)
+        if (!carry || subState.cancelled) {
+          return
+        }
+        const unsubscribe = await this.subscribeCandleLeg({
+          code: fairAlias.spotCode,
+          exchange,
+          tf,
+          fromSec,
+          subState,
+          onData: (data) => {
+            const spot = toBar(data)
+            if (!spot) {
+              return
+            }
+            const fair = buildFairSiUsdrubfBar(
+              spot.time,
+              carry.expirySec,
+              carry.keyRateAnnual,
+              carry.foreignKeyRateAnnual,
+              spot.volume ?? 0,
+            )
+            const knownLast = this.lastBarTimeMs.get(key)
+            if (knownLast != null && fair.time < knownLast) {
+              return
+            }
+            this.lastBarTimeMs.set(key, fair.time)
+            onTick(fair)
+          },
+        })
+        if (subState.cancelled) {
+          void unsubscribe()
+          return
+        }
+        const existing = this.subscriptions.get(listenerGuid) ?? []
+        this.subscriptions.set(listenerGuid, [...existing, unsubscribe])
+        return
+      }
+
       const legs = parseComposite(symbol)
       if (legs) {
         const lastBars: Array<Bar | null> = legs.map(() => null)
@@ -2276,11 +2400,40 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const toSec = Math.max(effectiveParams.to, 1)
       const tf = mapResolutionToAlorTf(resolution)
       const fromMs = fromSec * 1000
+      const fairAlias = parseChartFairSiUsdrubfAlias(symbol)
       const legs = parseComposite(symbol)
 
       let bars: Bar[]
       let nextTime: number | undefined
-      if (legs) {
+      if (fairAlias) {
+        const carry = await this.loadFairSiUsdrubfCarry(fairAlias.siCode)
+        if (!carry) {
+          onResult([], { noData: true })
+          return
+        }
+        const spotHistory = await this.fetchHistoryBars(
+          fairAlias.spotCode,
+          exchange,
+          tf,
+          fromSec,
+          toSec,
+        ).catch((err) => {
+          console.warn(`Fair SI/USDRUBF history ${fairAlias.spotCode}:`, err)
+          return [] as Bar[]
+        })
+        bars = spotHistory.map((spot) =>
+          buildFairSiUsdrubfBar(
+            spot.time,
+            carry.expirySec,
+            carry.keyRateAnnual,
+            carry.foreignKeyRateAnnual,
+            spot.volume ?? 0,
+          ),
+        )
+        if (bars.length === 0) {
+          nextTime = earliestBarTimeSec([spotHistory])
+        }
+      } else if (legs) {
         const histories = await Promise.all(
           legs.map((leg) =>
             this.fetchHistoryBars(leg.code, exchange, tf, fromSec, toSec).catch((err) => {
