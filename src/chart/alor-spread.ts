@@ -331,22 +331,12 @@ export function parseCompositeTicker(
     return null
   }
 
-  for (let i = 0; i < legs.length; i++) {
-    const leg = legs[i]!
+  for (const leg of legs) {
     /**
-     * SI всегда /1000 (в т.ч. средняя нога EURRUBF/SI/ED, EU/SI/ED —
-     * иначе список/график без масштаба).
-     * EU — только первая нога или металл-тройник.
+     * SI/EU всегда /1000 (в т.ч. EU/EU календарь, средняя нога
+     * EURRUBF/SI/ED, EU/SI/ED — иначе список/график без масштаба).
      */
-    if (isSiFuturesCode(leg.code)) {
-      leg.divisor = 1000
-      continue
-    }
-    if (!isEuFuturesCode(leg.code)) {
-      continue
-    }
-    const first = legs[0]!.code.toUpperCase()
-    if (i === 0 || first === 'GLDRUBF' || first === 'SLVRUBF') {
+    if (isSiFuturesCode(leg.code) || isEuFuturesCode(leg.code)) {
       leg.divisor = 1000
     }
   }
