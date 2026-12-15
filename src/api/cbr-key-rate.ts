@@ -1,10 +1,16 @@
 import dayjs from 'dayjs'
+import {
+  buildFairRateSeries,
+  type FairRateSeries,
+} from '@/chart/fair-rate-series'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 
 const CBR_KEY_RATE_PATH = '/DailyInfoWebServ/DailyInfo.asmx'
 const CBR_KEY_RATE_DIRECT_URL = `https://www.cbr.ru${CBR_KEY_RATE_PATH}`
 const CBR_KEY_RATE_VITE_URL = `/cbr-api${CBR_KEY_RATE_PATH}`
 const CBR_KEY_RATE_LS_KEY = 'chart-fair-cbr-key-rate'
+/** Глубина истории ключевой ставки для fair-кривой. */
+const CBR_KEY_RATE_HISTORY_YEARS = 3
 
 /**
  * Fallback, если SOAP ЦБ недоступен (CORS / proxy).
@@ -13,23 +19,46 @@ const CBR_KEY_RATE_LS_KEY = 'chart-fair-cbr-key-rate'
 export const CBR_KEY_RATE_FALLBACK_ANNUAL = 0.16
 
 /**
- * Парсит ключевую ставку (%) из SOAP KeyRateXML.
+ * Все пары DT+Rate из SOAP KeyRateXML (проценты).
  */
-export function parseCbrKeyRatePercentFromSoapXml(xml: string): number | null {
+export function parseCbrKeyRateHistoryPercentFromSoapXml(
+  xml: string,
+): Array<{ day: string; percent: number }> {
   const innerMatch = xml.match(/<KeyRateXMLResult>([\s\S]*?)<\/KeyRateXMLResult>/i)
   const source = innerMatch?.[1] ?? xml
-  const rateRegex = /<Rate>(\d{1,2}[.,]\d{1,2})<\/Rate>/gi
-  const firstMatch = rateRegex.exec(source)
-  if (!firstMatch?.[1]) {
+  const out: Array<{ day: string; percent: number }> = []
+  const pairRegex = /<DT>([^<]+)<\/DT>\s*<Rate>([^<]+)<\/Rate>/gi
+  let match: RegExpExecArray | null
+  while ((match = pairRegex.exec(source)) != null) {
+    const dayRaw = (match[1] ?? '').trim()
+    const day = dayRaw.slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      continue
+    }
+    const percent = Number.parseFloat(String(match[2] ?? '').replace(',', '.'))
+    if (!(Number.isFinite(percent) && percent > 0)) {
+      continue
+    }
+    out.push({ day, percent })
+  }
+  return out
+}
+
+/**
+ * Актуальная ключевая ставка (%) — последняя точка истории.
+ */
+export function parseCbrKeyRatePercentFromSoapXml(xml: string): number | null {
+  const history = parseCbrKeyRateHistoryPercentFromSoapXml(xml)
+  if (history.length === 0) {
     return null
   }
-  const ratePercent = Number.parseFloat(firstMatch[1].replace(',', '.'))
-  return Number.isFinite(ratePercent) && ratePercent > 0 ? ratePercent : null
+  history.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0))
+  return history[history.length - 1]!.percent
 }
 
 function buildCbrKeyRateSoapEnvelope(): string {
   const now = dayjs()
-  const fromDate = now.subtract(1, 'year').toDate().toISOString()
+  const fromDate = now.subtract(CBR_KEY_RATE_HISTORY_YEARS, 'year').toDate().toISOString()
   const toDate = now.toDate().toISOString()
   return `<?xml version="1.0" encoding="utf-8"?>
 <soap:Envelope xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:soap="http://schemas.xmlsoap.org/soap/envelope/">
@@ -85,6 +114,26 @@ async function fetchCbrKeyRateXml(): Promise<string> {
   return typeof unwrapped === 'string' ? unwrapped : String(unwrapped ?? '')
 }
 
+function cacheCbrKeyRateAnnual(annual: number): void {
+  try {
+    localStorage.setItem(CBR_KEY_RATE_LS_KEY, String(annual))
+  } catch {
+    // ignore
+  }
+}
+
+function readCachedCbrKeyRateAnnual(): number | null {
+  try {
+    const cached = Number.parseFloat(localStorage.getItem(CBR_KEY_RATE_LS_KEY) ?? '')
+    if (Number.isFinite(cached) && cached > 0) {
+      return cached
+    }
+  } catch {
+    // ignore
+  }
+  return null
+}
+
 /**
  * Ключевая ставка ЦБ как доля (0.16 = 16%).
  * Tauri — напрямую; Vite DEV — `/cbr-api`; prod — `/crypto/proxy`.
@@ -98,21 +147,37 @@ export async function fetchCbrKeyRateAnnual(): Promise<number> {
       throw new Error('Не удалось парсить ставку ЦБ')
     }
     const annual = percent / 100
-    try {
-      localStorage.setItem(CBR_KEY_RATE_LS_KEY, String(annual))
-    } catch {
-      // ignore
-    }
+    cacheCbrKeyRateAnnual(annual)
     return annual
   } catch {
-    try {
-      const cached = Number.parseFloat(localStorage.getItem(CBR_KEY_RATE_LS_KEY) ?? '')
-      if (Number.isFinite(cached) && cached > 0) {
-        return cached
-      }
-    } catch {
-      // ignore
+    return readCachedCbrKeyRateAnnual() ?? CBR_KEY_RATE_FALLBACK_ANNUAL
+  }
+}
+
+/**
+ * История ключевой ставки ЦБ для as-of по дате бара.
+ */
+export async function fetchCbrKeyRateSeries(): Promise<FairRateSeries> {
+  try {
+    const xml = await fetchCbrKeyRateXml()
+    const history = parseCbrKeyRateHistoryPercentFromSoapXml(xml)
+    if (history.length === 0) {
+      throw new Error('Пустая история ключевой ставки ЦБ')
     }
-    return CBR_KEY_RATE_FALLBACK_ANNUAL
+    const series = buildFairRateSeries(
+      history.map((row) => ({ day: row.day, annual: row.percent / 100 })),
+      CBR_KEY_RATE_FALLBACK_ANNUAL,
+    )
+    if (series.points.length > 0) {
+      cacheCbrKeyRateAnnual(series.points[series.points.length - 1]!.annual)
+    }
+    return series
+  } catch {
+    const cached = readCachedCbrKeyRateAnnual()
+    const fallback = cached ?? CBR_KEY_RATE_FALLBACK_ANNUAL
+    return buildFairRateSeries(
+      cached != null ? [{ day: '1970-01-01', annual: cached }] : [],
+      fallback,
+    )
   }
 }

@@ -1,8 +1,19 @@
+import { fetchCbrKeyRateSeries } from '@/api/cbr-key-rate'
 import { fetchChinaLprAnnual, CHINA_LPR_FALLBACK_ANNUAL } from '@/api/china-lpr-rate'
-import { FED_FUNDS_FALLBACK_ANNUAL, fetchFedFundsAnnual } from '@/api/fed-funds-rate'
+import {
+  FED_FUNDS_FALLBACK_ANNUAL,
+  fetchFedFundsAnnual,
+  fetchFedFundsSeries,
+} from '@/api/fed-funds-rate'
 import { MOEX_SPREAD_MULTIPLE } from '@/chart/alor-spread'
+import {
+  constantFairRateSeries,
+  resolveFairRateAnnualAt,
+  type FairRateSeries,
+} from '@/chart/fair-rate-series'
 
 export { FED_FUNDS_FALLBACK_ANNUAL, CHINA_LPR_FALLBACK_ANNUAL }
+export type { FairRateSeries }
 
 /** Fallback ECB deposit facility (~2%). */
 export const ECB_DEPOSIT_FALLBACK_ANNUAL = 0.02
@@ -127,6 +138,28 @@ export async function fetchChartFairForeignRateAnnual(
 }
 
 /**
+ * История иностранной ставки для as-of по дате бара.
+ * USD — EFFR search; CNY/EUR — константа (живой снимок / fallback).
+ */
+export async function fetchChartFairForeignRateSeries(
+  foreignRate: ChartFairForeignRate,
+): Promise<FairRateSeries> {
+  if (foreignRate === 'USD') {
+    return fetchFedFundsSeries()
+  }
+  if (foreignRate === 'CNY') {
+    const annual = await fetchChinaLprAnnual()
+    return constantFairRateSeries(annual, CHINA_LPR_FALLBACK_ANNUAL)
+  }
+  return constantFairRateSeries(ECB_DEPOSIT_FALLBACK_ANNUAL, ECB_DEPOSIT_FALLBACK_ANNUAL)
+}
+
+/** История ключевой ставки ЦБ для as-of. */
+export async function fetchChartFairRubRateSeries(): Promise<FairRateSeries> {
+  return fetchCbrKeyRateSeries()
+}
+
+/**
  * FX forward: F/S = (1 + r_RUB·τ) / (1 + r_foreign·τ), τ = days/365.
  * Fair-спред: multiple × (F/S).
  */
@@ -146,7 +179,26 @@ export function computeFairQuarterlySpreadValue(
 }
 
 /**
- * Плоский бар fair-спреда на времени спот-бара.
+ * Fair на дате бара с as-of ставками из рядов.
+ */
+export function computeFairQuarterlySpreadValueAt(
+  barTimeSec: number,
+  expirySec: number,
+  rubSeries: FairRateSeries,
+  foreignSeries: FairRateSeries,
+  multiple = MOEX_SPREAD_MULTIPLE,
+): number {
+  return computeFairQuarterlySpreadValue(
+    barTimeSec,
+    expirySec,
+    resolveFairRateAnnualAt(rubSeries, barTimeSec),
+    resolveFairRateAnnualAt(foreignSeries, barTimeSec),
+    multiple,
+  )
+}
+
+/**
+ * Плоский бар fair-спреда на времени спот-бара (фиксированные ставки).
  */
 export function buildFairQuarterlyBar(
   spotBarTimeMs: number,
@@ -160,6 +212,32 @@ export function buildFairQuarterlyBar(
     expirySec,
     keyRateAnnual,
     foreignKeyRateAnnual,
+  )
+  return {
+    time: spotBarTimeMs,
+    open: value,
+    high: value,
+    low: value,
+    close: value,
+    volume,
+  }
+}
+
+/**
+ * Бар fair-спреда со ставками as-of даты бара.
+ */
+export function buildFairQuarterlyBarFromSeries(
+  spotBarTimeMs: number,
+  expirySec: number,
+  rubSeries: FairRateSeries,
+  foreignSeries: FairRateSeries,
+  volume = 0,
+): { time: number; open: number; high: number; low: number; close: number; volume: number } {
+  const value = computeFairQuarterlySpreadValueAt(
+    spotBarTimeMs / 1000,
+    expirySec,
+    rubSeries,
+    foreignSeries,
   )
   return {
     time: spotBarTimeMs,

@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
   computeFairQuarterlySpreadValue,
+  computeFairQuarterlySpreadValueAt,
   parseChartFairQuarterlyAlias,
   resolveChartFairQuarterlyOverlay,
 } from './chart-fair-quarterly'
+import { buildFairRateSeries } from './fair-rate-series'
 
 describe('chart-fair-quarterly', () => {
   it('резолвит SI / EU / CNY квартальные спреды', () => {
@@ -36,5 +38,36 @@ describe('chart-fair-quarterly', () => {
     expect(
       computeFairQuarterlySpreadValue(expiry - 365 * 86400, expiry, 0.16, 0.043),
     ).toBeCloseTo((100 * 1.16) / 1.043, 5)
+  })
+
+  it('as-of по дате бара меняет r_RUB/r_foreign', () => {
+    const expiry = Date.UTC(2026, 11, 15) / 1000
+    const rub = buildFairRateSeries(
+      [
+        { day: '2024-01-01', annual: 0.16 },
+        { day: '2025-01-01', annual: 0.21 },
+      ],
+      0.16,
+    )
+    const usd = buildFairRateSeries(
+      [
+        { day: '2024-01-01', annual: 0.05 },
+        { day: '2025-01-01', annual: 0.043 },
+      ],
+      0.043,
+    )
+    const early = Date.UTC(2024, 5, 1) / 1000
+    const late = Date.UTC(2025, 5, 1) / 1000
+    const earlyFair = computeFairQuarterlySpreadValueAt(early, expiry, rub, usd)
+    const lateFair = computeFairQuarterlySpreadValueAt(late, expiry, rub, usd)
+    expect(earlyFair).not.toBeCloseTo(lateFair, 2)
+    expect(earlyFair).toBeCloseTo(
+      computeFairQuarterlySpreadValue(early, expiry, 0.16, 0.05),
+      8,
+    )
+    expect(lateFair).toBeCloseTo(
+      computeFairQuarterlySpreadValue(late, expiry, 0.21, 0.043),
+      8,
+    )
   })
 })

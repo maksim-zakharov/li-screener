@@ -1,3 +1,8 @@
+import dayjs from 'dayjs'
+import {
+  buildFairRateSeries,
+  type FairRateSeries,
+} from '@/chart/fair-rate-series'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 
 /**
@@ -7,15 +12,18 @@ import { isTauriShell } from '@/tauri/is-tauri-shell'
 export const FED_FUNDS_FALLBACK_ANNUAL = 0.043
 
 const NY_FED_RATES_LATEST_PATH = '/api/rates/all/latest.json'
-const NY_FED_RATES_DIRECT_URL = `https://markets.newyorkfed.org${NY_FED_RATES_LATEST_PATH}`
-const NY_FED_RATES_VITE_URL = `/nyfed-api${NY_FED_RATES_LATEST_PATH}`
+const NY_FED_EFFR_SEARCH_PATH = '/api/rates/unsecured/effr/search.json'
+const NY_FED_RATES_DIRECT_BASE = 'https://markets.newyorkfed.org'
+const NY_FED_RATES_VITE_BASE = '/nyfed-api'
 const FED_FUNDS_LS_KEY = 'chart-fair-fed-funds-annual'
+/** Глубина истории EFFR для fair-кривой. */
+const FED_FUNDS_HISTORY_YEARS = 3
 
 /** Предпочитаемый тип ставки USD (Effective Federal Funds Rate). */
 const PREFERRED_RATE_TYPES = ['EFFR', 'SOFR', 'OBFR'] as const
 
 /**
- * Достаёт percentRate из ответа NY Fed `refRates`.
+ * Достаёт percentRate из ответа NY Fed `refRates` (latest).
  * Приоритет: EFFR → SOFR → OBFR.
  */
 export function parseNyFedFundsPercentFromJson(payload: unknown): number | null {
@@ -34,9 +42,11 @@ export function parseNyFedFundsPercentFromJson(payload: unknown): number | null 
     const type = String((row as { type?: unknown }).type ?? '')
       .trim()
       .toUpperCase()
-    const raw = (row as { percentRate?: unknown; percent?: unknown }).percentRate
-      ?? (row as { percent?: unknown }).percent
-    const percent = typeof raw === 'number' ? raw : Number.parseFloat(String(raw ?? '').replace(',', '.'))
+    const raw =
+      (row as { percentRate?: unknown; percent?: unknown }).percentRate ??
+      (row as { percent?: unknown }).percent
+    const percent =
+      typeof raw === 'number' ? raw : Number.parseFloat(String(raw ?? '').replace(',', '.'))
     if (type && Number.isFinite(percent) && percent > 0) {
       byType.set(type, percent)
     }
@@ -50,7 +60,53 @@ export function parseNyFedFundsPercentFromJson(payload: unknown): number | null 
   return null
 }
 
-async function fetchNyFedRatesJson(url: string): Promise<unknown> {
+/**
+ * История EFFR из search.json: effectiveDate + percentRate.
+ */
+export function parseNyFedFundsHistoryPercentFromJson(
+  payload: unknown,
+): Array<{ day: string; percent: number }> {
+  if (!payload || typeof payload !== 'object') {
+    return []
+  }
+  const rows = (payload as { refRates?: unknown }).refRates
+  if (!Array.isArray(rows)) {
+    return []
+  }
+  const out: Array<{ day: string; percent: number }> = []
+  for (const row of rows) {
+    if (!row || typeof row !== 'object') {
+      continue
+    }
+    const type = String((row as { type?: unknown }).type ?? 'EFFR')
+      .trim()
+      .toUpperCase()
+    if (type && type !== 'EFFR') {
+      continue
+    }
+    const dayRaw = String(
+      (row as { effectiveDate?: unknown; date?: unknown }).effectiveDate ??
+        (row as { date?: unknown }).date ??
+        '',
+    ).trim()
+    const day = dayRaw.slice(0, 10)
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      continue
+    }
+    const raw =
+      (row as { percentRate?: unknown; percent?: unknown }).percentRate ??
+      (row as { percent?: unknown }).percent
+    const percent =
+      typeof raw === 'number' ? raw : Number.parseFloat(String(raw ?? '').replace(',', '.'))
+    if (!(Number.isFinite(percent) && percent > 0)) {
+      continue
+    }
+    out.push({ day, percent })
+  }
+  return out
+}
+
+async function fetchNyFedJson(url: string): Promise<unknown> {
   const res = await fetch(url, { method: 'GET' })
   if (!res.ok) {
     throw new Error(`HTTP ${res.status}`)
@@ -58,15 +114,17 @@ async function fetchNyFedRatesJson(url: string): Promise<unknown> {
   return res.json()
 }
 
-async function fetchNyFedRatesPayload(): Promise<unknown> {
+async function fetchNyFedPayload(pathWithQuery: string): Promise<unknown> {
+  const directUrl = `${NY_FED_RATES_DIRECT_BASE}${pathWithQuery}`
+  const viteUrl = `${NY_FED_RATES_VITE_BASE}${pathWithQuery}`
   if (isTauriShell()) {
-    return fetchNyFedRatesJson(NY_FED_RATES_DIRECT_URL)
+    return fetchNyFedJson(directUrl)
   }
   if (import.meta.env.DEV) {
-    return fetchNyFedRatesJson(NY_FED_RATES_VITE_URL)
+    return fetchNyFedJson(viteUrl)
   }
   try {
-    return await fetchNyFedRatesJson(NY_FED_RATES_DIRECT_URL)
+    return await fetchNyFedJson(directUrl)
   } catch {
     const { fetchJson } = await import('@/query/fetch-json')
     const { unwrapCryptoProxyResponseBody } = await import(
@@ -77,7 +135,7 @@ async function fetchNyFedRatesPayload(): Promise<unknown> {
       method: 'POST',
       body: {
         method: 'GET',
-        url: NY_FED_RATES_DIRECT_URL,
+        url: directUrl,
       },
     })
     const unwrapped = unwrapCryptoProxyResponseBody(payload)
@@ -88,33 +146,68 @@ async function fetchNyFedRatesPayload(): Promise<unknown> {
   }
 }
 
+function cacheFedFundsAnnual(annual: number): void {
+  try {
+    localStorage.setItem(FED_FUNDS_LS_KEY, String(annual))
+  } catch {
+    // ignore
+  }
+}
+
+function readCachedFedFundsAnnual(): number | null {
+  try {
+    const cached = Number.parseFloat(localStorage.getItem(FED_FUNDS_LS_KEY) ?? '')
+    if (Number.isFinite(cached) && cached > 0) {
+      return cached
+    }
+  } catch {
+    // ignore
+  }
+  return null
+}
+
 /**
  * Ставка USD как доля (0.043 = 4.3%): живой EFFR с NY Fed.
  * При ошибке — localStorage, затем {@link FED_FUNDS_FALLBACK_ANNUAL}.
  */
 export async function fetchFedFundsAnnual(): Promise<number> {
   try {
-    const payload = await fetchNyFedRatesPayload()
+    const payload = await fetchNyFedPayload(NY_FED_RATES_LATEST_PATH)
     const percent = parseNyFedFundsPercentFromJson(payload)
     if (percent == null) {
       throw new Error('Не удалось парсить EFFR/SOFR')
     }
     const annual = percent / 100
-    try {
-      localStorage.setItem(FED_FUNDS_LS_KEY, String(annual))
-    } catch {
-      // ignore
-    }
+    cacheFedFundsAnnual(annual)
     return annual
   } catch {
-    try {
-      const cached = Number.parseFloat(localStorage.getItem(FED_FUNDS_LS_KEY) ?? '')
-      if (Number.isFinite(cached) && cached > 0) {
-        return cached
-      }
-    } catch {
-      // ignore
+    return readCachedFedFundsAnnual() ?? FED_FUNDS_FALLBACK_ANNUAL
+  }
+}
+
+/**
+ * История EFFR для as-of по дате бара.
+ */
+export async function fetchFedFundsSeries(): Promise<FairRateSeries> {
+  const endDate = dayjs().format('YYYY-MM-DD')
+  const startDate = dayjs().subtract(FED_FUNDS_HISTORY_YEARS, 'year').format('YYYY-MM-DD')
+  const searchPath = `${NY_FED_EFFR_SEARCH_PATH}?startDate=${encodeURIComponent(startDate)}&endDate=${encodeURIComponent(endDate)}`
+  try {
+    const payload = await fetchNyFedPayload(searchPath)
+    const history = parseNyFedFundsHistoryPercentFromJson(payload)
+    if (history.length === 0) {
+      throw new Error('Пустая история EFFR')
     }
-    return FED_FUNDS_FALLBACK_ANNUAL
+    const series = buildFairRateSeries(
+      history.map((row) => ({ day: row.day, annual: row.percent / 100 })),
+      FED_FUNDS_FALLBACK_ANNUAL,
+    )
+    if (series.points.length > 0) {
+      cacheFedFundsAnnual(series.points[series.points.length - 1]!.annual)
+    }
+    return series
+  } catch {
+    const latest = await fetchFedFundsAnnual().catch(() => FED_FUNDS_FALLBACK_ANNUAL)
+    return buildFairRateSeries([{ day: '1970-01-01', annual: latest }], latest)
   }
 }

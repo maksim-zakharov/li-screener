@@ -19,7 +19,6 @@ import type {
   SubscribeBarsCallback,
 } from '@/assets/charting_library'
 import { ensureAlorAccessToken } from '@/api/alor-client'
-import { fetchCbrKeyRateAnnual } from '@/api/cbr-key-rate'
 import { lookupMoexFortsSecurity } from '@/api/utils/moex-forts-securities-catalog'
 import { parseBacktestingMoexCancellationDateTime } from '@/pages/BacktestingPage/backtesting-quarter-range'
 import { fetchAlorQuotesSnapshot, subscribeAlorQuotes } from '@/api/alor-quotes-hub'
@@ -109,9 +108,11 @@ import {
   parseCompositeTicker as parseCompositeTickerRaw,
 } from '@/chart/alor-spread'
 import {
-  buildFairQuarterlyBar,
-  fetchChartFairForeignRateAnnual,
+  buildFairQuarterlyBarFromSeries,
+  fetchChartFairForeignRateSeries,
+  fetchChartFairRubRateSeries,
   parseChartFairQuarterlyAlias,
+  type FairRateSeries,
 } from '@/chart/chart-fair-quarterly'
 import { processChartBarForAlerts } from '@/chart/chart-price-alerts'
 
@@ -398,10 +399,14 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   private readonly quoteSubscriptions = new Map<string, UnsubscribeFn[]>()
   /** Последняя свеча по ключу symbol|resolution (ms) — чтобы WS не сбрасывал график историей. */
   private readonly lastBarTimeMs = new Map<string, number>()
-  /** Кэш carry fair квартальных: futuresCode → expiry + r_RUB + r_foreign. */
+  /** Кэш carry fair квартальных: futuresCode → expiry + ряды ставок. */
   private readonly fairCarryByFutures = new Map<
     string,
-    Promise<{ expirySec: number; keyRateAnnual: number; foreignKeyRateAnnual: number } | null>
+    Promise<{
+      expirySec: number
+      rubSeries: FairRateSeries
+      foreignSeries: FairRateSeries
+    } | null>
   >()
 
   onReady(callback: OnReadyCallback): void {
@@ -1468,22 +1473,26 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   }
 
   /**
-   * Экспирация фьючерса + r_RUB + r_foreign для fair-кривой.
+   * Экспирация фьючерса + ряды r_RUB / r_foreign (as-of по дате бара).
    */
   private loadFairQuarterlyCarry(
     futuresCode: string,
     foreignRate: 'USD' | 'EUR' | 'CNY',
-  ): Promise<{ expirySec: number; keyRateAnnual: number; foreignKeyRateAnnual: number } | null> {
+  ): Promise<{
+    expirySec: number
+    rubSeries: FairRateSeries
+    foreignSeries: FairRateSeries
+  } | null> {
     const key = `${futuresCode.toUpperCase()}|${foreignRate}`
     const cached = this.fairCarryByFutures.get(key)
     if (cached) {
       return cached
     }
     const pending = (async () => {
-      const [row, keyRateAnnual, foreignKeyRateAnnual] = await Promise.all([
+      const [row, rubSeries, foreignSeries] = await Promise.all([
         lookupMoexFortsSecurity(futuresCode),
-        fetchCbrKeyRateAnnual(),
-        fetchChartFairForeignRateAnnual(foreignRate),
+        fetchChartFairRubRateSeries(),
+        fetchChartFairForeignRateSeries(foreignRate),
       ])
       const expiry = row?.cancellation
         ? parseBacktestingMoexCancellationDateTime(row.cancellation)
@@ -1492,10 +1501,18 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         console.warn(`Fair quarterly: нет cancellation для ${futuresCode}`, row)
         return null
       }
+      const rubLatest =
+        rubSeries.points.length > 0
+          ? rubSeries.points[rubSeries.points.length - 1]!.annual
+          : rubSeries.fallbackAnnual
+      const foreignLatest =
+        foreignSeries.points.length > 0
+          ? foreignSeries.points[foreignSeries.points.length - 1]!.annual
+          : foreignSeries.fallbackAnnual
       console.info(
-        `Fair ${futuresCode}: expiry=${expiry.format('YYYY-MM-DD HH:mm')} MSK, r_RUB=${(keyRateAnnual * 100).toFixed(2)}%, r_${foreignRate}=${(foreignKeyRateAnnual * 100).toFixed(2)}%`,
+        `Fair ${futuresCode}: expiry=${expiry.format('YYYY-MM-DD HH:mm')} MSK, r_RUB=${(rubLatest * 100).toFixed(2)}% (${rubSeries.points.length} точек), r_${foreignRate}=${(foreignLatest * 100).toFixed(2)}% (${foreignSeries.points.length} точек)`,
       )
-      return { expirySec: expiry.unix(), keyRateAnnual, foreignKeyRateAnnual }
+      return { expirySec: expiry.unix(), rubSeries, foreignSeries }
     })()
     this.fairCarryByFutures.set(key, pending)
     return pending
@@ -2087,11 +2104,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             if (!spot) {
               return
             }
-            const fair = buildFairQuarterlyBar(
+            const fair = buildFairQuarterlyBarFromSeries(
               spot.time,
               carry.expirySec,
-              carry.keyRateAnnual,
-              carry.foreignKeyRateAnnual,
+              carry.rubSeries,
+              carry.foreignSeries,
               spot.volume ?? 0,
             )
             const knownLast = this.lastBarTimeMs.get(key)
@@ -2428,11 +2445,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           return [] as Bar[]
         })
         bars = spotHistory.map((spot) =>
-          buildFairQuarterlyBar(
+          buildFairQuarterlyBarFromSeries(
             spot.time,
             carry.expirySec,
-            carry.keyRateAnnual,
-            carry.foreignKeyRateAnnual,
+            carry.rubSeries,
+            carry.foreignSeries,
             spot.volume ?? 0,
           ),
         )
