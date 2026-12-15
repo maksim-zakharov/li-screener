@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-get-alor-trades-api-base"
+description = "Разрешает получить base URL локального Alor trades hub"
+commands.allow = ["get_alor_trades_api_base"]

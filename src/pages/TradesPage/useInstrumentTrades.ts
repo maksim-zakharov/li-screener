@@ -1,9 +1,15 @@
 import { useEffect, useRef, useState } from 'react'
 import { getAlorRefreshToken } from '@/api/alor-client'
 import {
+  canTryAlorTradesTauri,
+  subscribeAlorTradesTauri,
+  waitAlorTradesTauriReady,
+} from '@/api/shared-ws/alor-trades-tauri-bridge'
+import {
   subscribeTradesTapeShared,
   waitTradesSharedReady,
 } from '@/api/shared-ws/trades-shared-bridge'
+import { isTauriShell } from '@/tauri/is-tauri-shell'
 import type { AlorMoexAlltrade } from '@/ClusterChart/alor-moex-types'
 import {
   fetchAlorAlltrades,
@@ -42,7 +48,7 @@ export interface InstrumentTradesState {
 
 /**
  * История REST за сегодня (MSK) + live WS alltrades с агрегацией 200 мс.
- * Предпочитает SharedWorker; при недоступности — tab-fallback.
+ * Tauri → Rust hub; иначе SharedWorker; иначе tab-fallback.
  */
 export function useInstrumentTrades(symbol: string | null): InstrumentTradesState {
   const [rows, setRows] = useState<AggregatedTradeRow[]>([])
@@ -219,8 +225,38 @@ export function useInstrumentTrades(symbol: string | null): InstrumentTradesStat
       }
     }
 
+    const handlers = {
+      onSnapshot: (nextRows: AggregatedTradeRow[]) => {
+        if (cancelled) return
+        setRows(nextRows)
+      },
+      onUpsert: (upsert: AggregatedTradeRow[]) => {
+        if (cancelled) return
+        setRows((prev) => applyTapeUpsert(prev, upsert))
+      },
+      onStatus: (status: { loading: boolean; live: boolean; error: string | null }) => {
+        if (cancelled) return
+        setLoading(status.loading)
+        setLive(status.live)
+        setError(status.error)
+      },
+    }
+
     void (async () => {
       setLoading(true)
+
+      if (isTauriShell() && canTryAlorTradesTauri()) {
+        const tauriOk = await waitAlorTradesTauriReady()
+        if (cancelled) return
+        if (tauriOk) {
+          const unsub = subscribeAlorTradesTauri(ticker, handlers)
+          if (unsub) {
+            sharedUnsub = unsub
+            return
+          }
+        }
+      }
+
       const ok = await waitTradesSharedReady()
       if (cancelled) return
 
@@ -229,23 +265,7 @@ export function useInstrumentTrades(symbol: string | null): InstrumentTradesStat
         return
       }
 
-      const unsub = subscribeTradesTapeShared(ticker, {
-        onSnapshot: (nextRows) => {
-          if (cancelled) return
-          setRows(nextRows)
-        },
-        onUpsert: (upsert) => {
-          if (cancelled) return
-          setRows((prev) => applyTapeUpsert(prev, upsert))
-        },
-        onStatus: (status) => {
-          if (cancelled) return
-          setLoading(status.loading)
-          setLive(status.live)
-          setError(status.error)
-        },
-      })
-
+      const unsub = subscribeTradesTapeShared(ticker, handlers)
       if (!unsub) {
         startTabFallback()
         return

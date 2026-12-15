@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod alor_trades_hub;
 mod cassandra_hub;
 mod ctrader_hub;
 mod metatrader_hub;
@@ -122,6 +123,15 @@ fn get_metatrader_api_base() -> Result<String, String> {
 #[tauri::command]
 fn get_vantage_api_base() -> Result<String, String> {
     vantage_hub::vantage_api_base().ok_or_else(|| "Vantage hub ещё не запущен".into())
+}
+
+/**
+ * Base URL локального Alor trades hub (лента «Сделки»).
+ */
+#[tauri::command]
+fn get_alor_trades_api_base() -> Result<String, String> {
+    alor_trades_hub::alor_trades_api_base()
+        .ok_or_else(|| "Alor trades hub ещё не запущен".into())
 }
 
 /**
@@ -251,6 +261,13 @@ fn main() {
                     Err(err) => eprintln!("Не удалось стартовать Vantage hub: {err}"),
                 }
             });
+
+            tauri::async_runtime::spawn(async move {
+                match alor_trades_hub::start_alor_trades_hub().await {
+                    Ok(base) => eprintln!("Alor trades hub: {base}"),
+                    Err(err) => eprintln!("Не удалось стартовать Alor trades hub: {err}"),
+                }
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -261,6 +278,7 @@ fn main() {
             get_cassandra_auth_base,
             get_metatrader_api_base,
             get_vantage_api_base,
+            get_alor_trades_api_base,
             vantage_portal_login::vantage_portal_browser_login,
             ctrader_auth_status,
             ctrader_oauth_login,
