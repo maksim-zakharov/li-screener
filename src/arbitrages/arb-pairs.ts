@@ -1360,7 +1360,7 @@ export type ArbSpreadTypeId =
   | 'triple'
   | 'hedge'
 
-/** Источники forex-брокеров (хедж-спреды). */
+/** Источники forex-брокеров. */
 const ARB_FOREX_BROKER_SOURCES = new Set<ArbSourceId>([
   'fxpro',
   'alfafx',
@@ -1369,7 +1369,32 @@ const ARB_FOREX_BROKER_SOURCES = new Set<ArbSourceId>([
   'gerchik',
 ])
 
-/** Типы спреда по умолчанию — все открыты (хедж — в Tauri). */
+/** Источники CEX / крипты (хедж вместе с forex). */
+const ARB_CEX_HEDGE_SOURCES = new Set<ArbSourceId>([
+  'hl',
+  'bn',
+  'aster',
+  'bybit',
+  'gate',
+])
+
+/**
+ * Префиксы ног вне MOEX: forex-брокер или CEX/крипта → тип спреда `hedge`.
+ */
+const ARB_HEDGE_LEG_PREFIXES = [
+  'FXPRO:',
+  'ALFAFX:',
+  'BCSFX:',
+  'VANTAGE:',
+  'GERCHIK:',
+  'HYPERLIQUID:',
+  'BINANCE:',
+  'BYBIT:',
+  'ASTER:',
+  'GATEIO:',
+] as const
+
+/** Типы спреда по умолчанию — все открыты. */
 export const DEFAULT_ARB_SPREAD_TYPES: readonly ArbSpreadTypeId[] = [
   'calendar',
   'quarterly',
@@ -1582,13 +1607,28 @@ function isArbMetalQuarterlyRoots(leftRoot: string, rightRoot: string): boolean 
 }
 
 /**
+ * Есть ли нога на forex-брокере или CEX/крипте.
+ */
+function hasArbHedgeVenueLeg(pair: ArbPair): boolean {
+  return arbPairLegCodes(pair).some((code) => {
+    const upper = code.trim().toUpperCase()
+    return ARB_HEDGE_LEG_PREFIXES.some((prefix) => upper.startsWith(prefix))
+  })
+}
+
+/**
  * Тип спреда пары.
- * Приоритет: хедж (forex-брокер) → тройник → календарь → квартальный → направленный.
- * Хедж: PLD/FXPRO:XPDUSD, SI/CNY/FXPRO:USDCNH и др. MOEX↔брокер.
+ * Приоритет: хедж (forex / CEX / крипта) → тройник → календарь → квартальный → направленный.
+ * Хедж: любая нога FXPRO/HL/BN/… — MOEX↔внешний venue.
  * Квартальный: SI/USDRUBF, GLDRUBF/GL; направленный: SI/CNY, GLDRUBF×31.1/GOLD.
  */
 export function resolveArbSpreadTypeId(pair: ArbPair): ArbSpreadTypeId {
-  if (ARB_FOREX_BROKER_SOURCES.has(resolveArbSourceId(pair))) {
+  const source = resolveArbSourceId(pair)
+  if (
+    ARB_FOREX_BROKER_SOURCES.has(source) ||
+    ARB_CEX_HEDGE_SOURCES.has(source) ||
+    hasArbHedgeVenueLeg(pair)
+  ) {
     return 'hedge'
   }
   const codes = arbPairLegCodes(pair)

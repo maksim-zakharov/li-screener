@@ -59,6 +59,17 @@ describe('resolveArbSpreadTypeId', () => {
       resolveArbSpreadTypeId(pair('SI-12.26/CNY-12.26/FXPRO:USDCNH', [1, 1, 0.01])),
     ).toBe('hedge')
     expect(resolveArbSpreadTypeId(pair('PLD-12.26/ALFAFX:XPDUSD'))).toBe('hedge')
+    expect(resolveArbSpreadTypeId(pair('GOLD-12.26/HYPERLIQUID:xyz:GOLD'))).toBe('hedge')
+    expect(resolveArbSpreadTypeId(pair('BTCUSDF/HYPERLIQUID:BTC'))).toBe('hedge')
+    expect(resolveArbSpreadTypeId(pair('TSLAF/BINANCE:TSLAUSDT'))).toBe('hedge')
+    expect(resolveArbSpreadTypeId(pair('SILV-12.26/BYBIT:XAGUSDT'))).toBe('hedge')
+    expect(
+      resolveArbSpreadTypeId(
+        pair('GOLD-12.26/HYPERLIQUID:xyz:GOLD/SILV-12.26/HYPERLIQUID:xyz:SILVER', [
+          1, 10, 1, 10,
+        ]),
+      ),
+    ).toBe('hedge')
   })
 
   it('по умолчанию открыты все типы спреда', () => {

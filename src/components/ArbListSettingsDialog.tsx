@@ -14,7 +14,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { isTauriShell } from '@/tauri/is-tauri-shell'
 
 /** Иконки источников. */
 const SOURCE_ICON: Partial<Record<ArbSourceId, string>> = {
@@ -51,19 +50,17 @@ const CATEGORY_OPTIONS: { id: ArbCategoryId; label: string }[] = [
   { id: 'crypto', label: 'Crypto' },
 ]
 
-/** Типы спреда (`hedge` — только Tauri). */
+/** Типы спреда. */
 const SPREAD_TYPE_OPTIONS: {
   id: ArbSpreadTypeId
   label: string
   hint: string
-  /** Только desktop Tauri */
-  tauriOnly?: boolean
 }[] = [
   { id: 'calendar', label: 'Календарный', hint: '12.26 / 3.27' },
   { id: 'quarterly', label: 'Квартальный', hint: '12.26 / RUBF' },
   { id: 'directional', label: 'Направленный', hint: 'SI / CNY' },
   { id: 'triple', label: 'Тройник', hint: '3 тикера' },
-  { id: 'hedge', label: 'Хедж', hint: 'MOEX / FX', tauriOnly: true },
+  { id: 'hedge', label: 'Хедж', hint: 'MOEX / FX / CEX' },
 ]
 
 interface ArbListSettingsDialogProps {
@@ -101,7 +98,6 @@ export function ArbListSettingsDialog({
   onSpreadTypesChange,
   availability,
 }: ArbListSettingsDialogProps) {
-  const showHedge = isTauriShell()
   const visibleSources = SOURCE_OPTIONS.filter((opt) => {
     if (opt.id === 'fxpro') return availability.fxpro
     if (opt.id === 'alfafx') return availability.alfafx
@@ -110,9 +106,7 @@ export function ArbListSettingsDialog({
     if (opt.id === 'gerchik') return availability.gerchik
     return true
   })
-  const visibleSpreadTypes = SPREAD_TYPE_OPTIONS.filter(
-    (opt) => !opt.tauriOnly || showHedge,
-  )
+  const visibleSpreadTypes = SPREAD_TYPE_OPTIONS
 
   const toggleSource = (id: ArbSourceId) => {
     const next = new Set(sources)
