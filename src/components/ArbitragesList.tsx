@@ -1,5 +1,9 @@
-import { useMemo, useState } from 'react'
-import { Search, Settings2 } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Search, Settings2, Star, Trash2 } from 'lucide-react'
+import {
+  loadArbListFavorites,
+  saveArbListFavorites,
+} from '@/arbitrages/arb-list-favorites-storage'
 import {
   type ArbCategoryId,
   type ArbForexAvailability,
@@ -18,6 +22,7 @@ import { ArbListSettingsDialog } from '@/components/ArbListSettingsDialog'
 import { ArbSpreadDetailsCard } from '@/components/ArbSpreadDetailsCard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Tabs } from '@/components/ui/tabs'
 import {
   Table,
   TableBody,
@@ -26,6 +31,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
 import { cn } from '@/lib/utils'
 import { useIsMobile } from '@/useIsMobile'
 
@@ -33,6 +39,8 @@ import { useIsMobile } from '@/useIsMobile'
 type SortKey = 'ticker' | 'last' | 'changePercent' | 'bbDelta' | 'maDelta'
 /** Направление сортировки. */
 type SortDir = 'asc' | 'desc'
+/** Вкладка списка: все спреды / избранное. */
+type ListTab = 'spreads' | 'favorites'
 
 interface ArbitragesListProps {
   /** Пары в списке */
@@ -83,6 +91,8 @@ export function ArbitragesList({
 }: ArbitragesListProps) {
   const isMobile = useIsMobile()
   const [query, setQuery] = useState('')
+  const [listTab, setListTab] = useState<ListTab>('spreads')
+  const [favoriteTickers, setFavoriteTickers] = useState<string[]>(() => loadArbListFavorites())
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [sortKey, setSortKey] = useState<SortKey>('maDelta')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
@@ -90,18 +100,27 @@ export function ArbitragesList({
   const quotes = quotesProp ?? quotesFromHook
   const bbByTicker = useArbBbDelta(pairs, quotes)
   const selected = pairs.find((p) => p.ticker === selectedTicker) ?? pairs[0]
-  const columnCount = 5
+  const isFavoritesTab = listTab === 'favorites'
+  const columnCount = isFavoritesTab ? 6 : 5
+  const favoriteSet = useMemo(() => new Set(favoriteTickers), [favoriteTickers])
+
+  useEffect(() => {
+    saveArbListFavorites(favoriteTickers)
+  }, [favoriteTickers])
 
   const filteredPairs = useMemo(() => {
     const q = query.trim().toLowerCase()
+    const base = isFavoritesTab
+      ? pairs.filter((pair) => favoriteSet.has(pair.ticker))
+      : pairs
     if (!q) {
-      return pairs
+      return base
     }
-    return pairs.filter((pair) => {
+    return base.filter((pair) => {
       const haystack = `${pair.ticker} ${pair.label} ${pair.description}`.toLowerCase()
       return haystack.includes(q)
     })
-  }, [pairs, query])
+  }, [favoriteSet, isFavoritesTab, pairs, query])
 
   const sortedPairs = useMemo(() => {
     const list = [...filteredPairs]
@@ -151,6 +170,24 @@ export function ArbitragesList({
     setSortDir(key === 'ticker' ? 'asc' : 'desc')
   }
 
+  const toggleFavorite = (ticker: string) => {
+    setFavoriteTickers((prev) => {
+      if (prev.includes(ticker)) {
+        return prev.filter((item) => item !== ticker)
+      }
+      return [...prev, ticker]
+    })
+  }
+
+  const removeFavorite = (ticker: string) => {
+    setFavoriteTickers((prev) => prev.filter((item) => item !== ticker))
+  }
+
+  const emptyMessage =
+    isFavoritesTab && favoriteTickers.length === 0 && !query.trim()
+      ? 'Нет избранных'
+      : 'Ничего не найдено'
+
   return (
     <aside
       className={cn(
@@ -159,7 +196,7 @@ export function ArbitragesList({
       )}
     >
       <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-none bg-card">
-        <div className="flex shrink-0 flex-col gap-2 px-3 py-2">
+        <div className="flex shrink-0 flex-col gap-2 px-3 pt-2 pb-0">
           <div className="flex items-center gap-1.5">
             <div className="relative min-w-0 flex-1">
               <Search
@@ -186,6 +223,20 @@ export function ArbitragesList({
               <Settings2 className="size-4" />
             </Button>
           </div>
+          <Tabs
+            value={listTab}
+            onValueChange={(value) => setListTab(value as ListTab)}
+            className="gap-0"
+          >
+            <UnderlineTabsList className="w-full justify-stretch gap-0">
+              <UnderlineTabsTrigger value="spreads" className="flex-1 justify-center">
+                Спреды
+              </UnderlineTabsTrigger>
+              <UnderlineTabsTrigger value="favorites" className="flex-1 justify-center">
+                Избранное
+              </UnderlineTabsTrigger>
+            </UnderlineTabsList>
+          </Tabs>
         </div>
 
         <Table
@@ -194,7 +245,7 @@ export function ArbitragesList({
             'min-h-0 flex-1 overflow-y-auto',
             isMobile ? 'overflow-x-hidden' : 'overflow-x-auto',
           )}
-          aria-label="Арбитражи"
+          aria-label={isFavoritesTab ? 'Избранные арбитражи' : 'Арбитражи'}
         >
           <TableHeader className="sticky top-0 z-10 bg-card">
             <TableRow>
@@ -243,13 +294,16 @@ export function ArbitragesList({
                 onClick={onSortClick}
                 className={isMobile ? 'w-[4.75rem]' : undefined}
               />
+              {isFavoritesTab ? (
+                <TableHead className={cn('w-8 p-1', isMobile && 'w-8')} aria-label="Удалить" />
+              ) : null}
             </TableRow>
           </TableHeader>
           <TableBody>
             {sortedPairs.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={columnCount} className="text-center text-muted-foreground">
-                  Ничего не найдено
+                  {emptyMessage}
                 </TableCell>
               </TableRow>
             ) : (
@@ -257,6 +311,7 @@ export function ArbitragesList({
                 const active = pair.ticker === selectedTicker
                 const quote = quotes[pair.ticker]
                 const bb = bbByTicker[pair.ticker]
+                const favorited = favoriteSet.has(pair.ticker)
                 return (
                   <TableRow
                     key={pair.id}
@@ -268,12 +323,39 @@ export function ArbitragesList({
                   >
                     <TableCell
                       className={cn(
-                        'min-w-0 truncate font-medium',
-                        !isMobile && 'max-w-[180px]',
+                        'min-w-0 font-medium',
+                        !isMobile && 'max-w-[200px]',
                       )}
                       title={pair.ticker}
                     >
-                      {pair.ticker}
+                      <div className="flex min-w-0 items-center gap-1">
+                        {!isFavoritesTab ? (
+                          <button
+                            type="button"
+                            className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-yellow-500"
+                            aria-label={
+                              favorited
+                                ? `Убрать ${pair.ticker} из избранного`
+                                : `Добавить ${pair.ticker} в избранное`
+                            }
+                            aria-pressed={favorited}
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              toggleFavorite(pair.ticker)
+                            }}
+                          >
+                            <Star
+                              className={cn(
+                                'size-3.5',
+                                favorited
+                                  ? 'fill-yellow-500 text-yellow-500'
+                                  : 'fill-transparent',
+                              )}
+                            />
+                          </button>
+                        ) : null}
+                        <span className="min-w-0 truncate">{pair.ticker}</span>
+                      </div>
                     </TableCell>
                     <QuoteCells
                       quote={quote}
@@ -281,6 +363,22 @@ export function ArbitragesList({
                       bbTitle={formatBbTitle(bb?.band ?? null)}
                       maDelta={bb?.maDelta ?? null}
                     />
+                    {isFavoritesTab ? (
+                      <TableCell className="w-8 p-1 text-right">
+                        <button
+                          type="button"
+                          className="inline-flex size-7 items-center justify-center rounded-sm text-muted-foreground hover:text-destructive"
+                          aria-label={`Убрать ${pair.ticker} из избранного`}
+                          title="Убрать из избранного"
+                          onClick={(event) => {
+                            event.stopPropagation()
+                            removeFavorite(pair.ticker)
+                          }}
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </TableCell>
+                    ) : null}
                   </TableRow>
                 )
               })

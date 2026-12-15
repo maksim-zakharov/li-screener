@@ -135,10 +135,11 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      /** MOEX ISS — ГО FORTS без CORS в dev */
+      /** MOEX ISS — ГО FORTS / swaprates без CORS в dev */
       '/moex-iss': {
         target: 'https://iss.moex.com',
         changeOrigin: true,
+        secure: false,
         rewrite: (p) => p.replace(/^\/moex-iss/, ''),
       },
       /** ЦБ РФ KeyRateXML — ставка для fair SI/USDRUBF */

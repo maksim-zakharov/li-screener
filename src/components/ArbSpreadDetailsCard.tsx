@@ -28,11 +28,14 @@ import {
   MOEX_FUTURES_REPO_ANNUAL_RATE,
   MOEX_FUTURES_REPO_MIN_MARGIN_MULTIPLE,
 } from '@/arbitrages/moex-futures-repo'
+import { resolveLegFundingHistorySpec } from '@/arbitrages/leg-funding-history'
 import { useCexLegMeta } from '@/arbitrages/useCexLegMeta'
 import { useLegFunding } from '@/arbitrages/useLegFunding'
 import { useLegMargins } from '@/arbitrages/useLegMargins'
 import { useMetalTripleLots } from '@/arbitrages/useMetalTripleLots'
+import { ArbLegFundingChart } from '@/components/ArbLegFundingChart'
 import { Input } from '@/components/ui/input'
+import { Tabs, TabsContent } from '@/components/ui/tabs'
 import {
   Table,
   TableBody,
@@ -42,6 +45,10 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table'
+import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
+
+/** Вкладка info-карточки. */
+type DetailsTab = 'calculator' | 'funding'
 
 /** Смещение стоп/тейк по умолчанию, % от текущего спреда. */
 const DEFAULT_STOP_TAKE_PCT = 0.1
@@ -76,6 +83,7 @@ export function ArbSpreadDetailsCard({
   const [takeInput, setTakeInput] = useState('')
   const [stopInput, setStopInput] = useState('')
   const [depositInput, setDepositInput] = useState(loadDepositInput)
+  const [detailsTab, setDetailsTab] = useState<DetailsTab>('calculator')
   const seededPairId = useRef<string | null>(null)
   const { marginByCode, volumeByCode, loading, error } = useLegMargins(codes)
   const {
@@ -205,6 +213,19 @@ export function ArbSpreadDetailsCard({
           : null
       : null
   const quoteTitle = metalLots.quoteLabel ?? 'Котировка'
+  const hasFundingContent = hasCex || hasRubf || hasFxpro || hasMetatrader || hasVantage
+  const moexFundingChartCodes = useMemo(
+    () =>
+      codes.filter(
+        (code) =>
+          isMoexSwaprateFundingTicker(code) && resolveLegFundingHistorySpec(code) != null,
+      ),
+    [codes],
+  )
+  const cexFundingChartCodes = useMemo(
+    () => cexLegs.map((leg) => leg.code).filter((code) => resolveLegFundingHistorySpec(code) != null),
+    [cexLegs],
+  )
 
   return (
     <div
@@ -220,533 +241,586 @@ export function ArbSpreadDetailsCard({
         {pair.description ? (
           <div className="text-xs text-muted-foreground">{pair.description}</div>
         ) : null}
-        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[rgb(156,165,178)]">
-          <span>
-            Соотношение лотов:{' '}
-            <span className="tabular-nums text-foreground">{ratioLabel}</span>
-          </span>
-          {quotePriceLabel ? (
+      </div>
+
+      <Tabs
+        value={detailsTab}
+        onValueChange={(value) => setDetailsTab(value as DetailsTab)}
+        className="gap-2"
+      >
+        <UnderlineTabsList className="w-full justify-stretch gap-0">
+          <UnderlineTabsTrigger value="calculator" className="flex-1 justify-center">
+            Калькулятор
+          </UnderlineTabsTrigger>
+          <UnderlineTabsTrigger value="funding" className="flex-1 justify-center">
+            Фандинг
+          </UnderlineTabsTrigger>
+        </UnderlineTabsList>
+
+        <TabsContent value="calculator" className="mt-0 outline-none">
+          <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[rgb(156,165,178)]">
             <span>
-              {quoteTitle}:{' '}
-              <span className="tabular-nums text-foreground">{quotePriceLabel}</span>
+              Соотношение лотов:{' '}
+              <span className="tabular-nums text-foreground">{ratioLabel}</span>
             </span>
-          ) : null}
-          <span>
-            Текущий:{' '}
-            <span className="tabular-nums text-foreground">
-              {currentSpread != null && Number.isFinite(currentSpread)
-                ? formatLevel(currentSpread)
-                : '—'}
+            {quotePriceLabel ? (
+              <span>
+                {quoteTitle}:{' '}
+                <span className="tabular-nums text-foreground">{quotePriceLabel}</span>
+              </span>
+            ) : null}
+            <span>
+              Текущий:{' '}
+              <span className="tabular-nums text-foreground">
+                {currentSpread != null && Number.isFinite(currentSpread)
+                  ? formatLevel(currentSpread)
+                  : '—'}
+              </span>
             </span>
-          </span>
-          {hasCex
-            ? cexLegs.map((leg) => (
-                <span key={`cex-meta-${leg.code}`} className="flex flex-wrap gap-x-3">
-                  <span title={leg.code}>
-                    Фандинг {shortCexLegLabel(leg.code)}:{' '}
-                    <span className="tabular-nums text-foreground">
-                      {cexMetaLoading && leg.fundingRate == null
-                        ? '…'
-                        : formatCexFundingRate(
-                            leg.fundingRate,
-                            leg.fundingIntervalHours,
-                          )}
-                    </span>
-                  </span>
-                  <span>
-                    Макс. плечо:{' '}
+            {hasCex
+              ? cexLegs.map((leg) => (
+                  <span key={`cex-meta-${leg.code}`}>
+                    Макс. плечо {shortCexLegLabel(leg.code)}:{' '}
                     <span className="tabular-nums text-foreground">
                       {cexMetaLoading && leg.maxLeverage == null
                         ? '…'
                         : formatCexMaxLeverage(leg.maxLeverage)}
                     </span>
                   </span>
+                ))
+              : null}
+          </div>
+
+          <div
+            className="mb-2 grid gap-2"
+            style={{
+              gridTemplateColumns: `repeat(${Math.max(codes.length, 1)}, minmax(0, 1fr))`,
+            }}
+          >
+            {codes.map((code, index) => (
+              <label
+                key={code}
+                className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground"
+              >
+                <span className="truncate font-medium text-foreground" title={code}>
+                  {code}
                 </span>
-              ))
-            : null}
-        </div>
-      </div>
-
-      <div
-        className="mb-2 grid gap-2"
-        style={{
-          gridTemplateColumns: `repeat(${Math.max(codes.length, 1)}, minmax(0, 1fr))`,
-        }}
-      >
-        {codes.map((code, index) => (
-          <label key={code} className="flex min-w-0 flex-col gap-1 text-xs text-muted-foreground">
-            <span className="truncate font-medium text-foreground" title={code}>
-              {code}
-            </span>
-            <Input
-              type="number"
-              min={0}
-              step="any"
-              value={lots[index] ?? 0}
-              onChange={(e) => {
-                const n = Number(e.target.value)
-                if (!Number.isFinite(n) || n <= 0) {
-                  setBaseLots(effectivePair.defaultBaseLots)
-                  return
-                }
-                setBaseLots(baseLotsFromEditedLeg(effectivePair, index, n))
-              }}
-              className="h-8 w-full text-right tabular-nums"
-              aria-label={`Объём ${code}`}
-            />
-          </label>
-        ))}
-      </div>
-
-      <Table className="rounded-none">
-        <TableHeader>
-          <TableRow>
-            <TableHead>Нога</TableHead>
-            <TableHead className="text-right">Лоты</TableHead>
-            <TableHead className="text-right">ГО, ₽</TableHead>
-            <TableHead className="text-right">Маржа, ₽</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {rows.map((row) => (
-            <TableRow key={row.code}>
-              <TableCell className="max-w-[140px] truncate font-medium" title={row.code}>
-                {row.code}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">{row.qty}</TableCell>
-              <TableCell className="text-right tabular-nums text-muted-foreground">
-                {loading && row.go == null ? '…' : formatRub(row.go)}
-              </TableCell>
-              <TableCell className="text-right tabular-nums">
-                {loading && row.margin == null ? '…' : formatRub(row.margin)}
-              </TableCell>
-            </TableRow>
-          ))}
-        </TableBody>
-        <TableFooter>
-          <TableRow>
-            <TableCell className="font-medium">Итого ГО</TableCell>
-            <TableCell />
-            <TableCell />
-            <TableCell className="text-right font-medium tabular-nums">
-              {waitingMargins ? '…' : formatRub(hasAnyMargin ? totalMargin : null)}
-            </TableCell>
-          </TableRow>
-        </TableFooter>
-      </Table>
-
-      {hasAnyMargin ? (
-        <div className="mt-3 space-y-1.5">
-          <div className="text-[11px] font-medium text-foreground">
-            РЕПО · фьючерсы
-            <span className="ml-1 font-normal text-muted-foreground">
-              ((Σ КЛ×ГО − Д) × {Math.round(MOEX_FUTURES_REPO_ANNUAL_RATE * 100)}% / 365 ·
-              порог x{MOEX_FUTURES_REPO_MIN_MARGIN_MULTIPLE} Д)
-            </span>
+                <Input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={lots[index] ?? 0}
+                  onChange={(e) => {
+                    const n = Number(e.target.value)
+                    if (!Number.isFinite(n) || n <= 0) {
+                      setBaseLots(effectivePair.defaultBaseLots)
+                      return
+                    }
+                    setBaseLots(baseLotsFromEditedLeg(effectivePair, index, n))
+                  }}
+                  className="h-8 w-full text-right tabular-nums"
+                  aria-label={`Объём ${code}`}
+                />
+              </label>
+            ))}
           </div>
-          <label className="flex items-center gap-2 text-xs text-muted-foreground">
-            <span className="shrink-0">Депозит</span>
-            <Input
-              type="number"
-              min={0}
-              step={1}
-              value={depositInput}
-              onChange={(e) => {
-                const next = e.target.value
-                setDepositInput(next)
-                persistDepositInput(next)
-              }}
-              placeholder="0"
-              className="h-8 w-36 text-right tabular-nums"
-            />
-            <span className="text-[11px]">₽</span>
-          </label>
-          <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-[rgb(156,165,178)]">
-            <span>
-              База (ГО − Д):{' '}
-              <span className="tabular-nums text-foreground">
-                {waitingMargins ? '…' : formatRub(repoBaseRub)}
-              </span>
-            </span>
-            <span>
-              РЕПО / сутки:{' '}
-              <span className="tabular-nums font-medium text-foreground">
-                {waitingMargins ? '…' : formatRepoRub(dailyRepoRub)}
-              </span>
-            </span>
-          </div>
-          {repoReady && !repoCharged && (depositRub ?? 0) > 0 ? (
-            <div className="text-[10px] text-muted-foreground">
-              ГО &lt; x{MOEX_FUTURES_REPO_MIN_MARGIN_MULTIPLE} депозита — РЕПО не начисляется
+
+          <Table className="rounded-none">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Нога</TableHead>
+                <TableHead className="text-right">Лоты</TableHead>
+                <TableHead className="text-right">ГО, ₽</TableHead>
+                <TableHead className="text-right">Маржа, ₽</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {rows.map((row) => (
+                <TableRow key={row.code}>
+                  <TableCell className="max-w-[140px] truncate font-medium" title={row.code}>
+                    {row.code}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">{row.qty}</TableCell>
+                  <TableCell className="text-right tabular-nums text-muted-foreground">
+                    {loading && row.go == null ? '…' : formatRub(row.go)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {loading && row.margin == null ? '…' : formatRub(row.margin)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+            <TableFooter>
+              <TableRow>
+                <TableCell className="font-medium">Итого ГО</TableCell>
+                <TableCell />
+                <TableCell />
+                <TableCell className="text-right font-medium tabular-nums">
+                  {waitingMargins ? '…' : formatRub(hasAnyMargin ? totalMargin : null)}
+                </TableCell>
+              </TableRow>
+            </TableFooter>
+          </Table>
+
+          {hasAnyMargin ? (
+            <div className="mt-3 space-y-1.5">
+              <div className="text-[11px] font-medium text-foreground">
+                РЕПО · фьючерсы
+                <span className="ml-1 font-normal text-muted-foreground">
+                  ((Σ КЛ×ГО − Д) × {Math.round(MOEX_FUTURES_REPO_ANNUAL_RATE * 100)}% / 365 ·
+                  порог x{MOEX_FUTURES_REPO_MIN_MARGIN_MULTIPLE} Д)
+                </span>
+              </div>
+              <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                <span className="shrink-0">Депозит</span>
+                <Input
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={depositInput}
+                  onChange={(e) => {
+                    const next = e.target.value
+                    setDepositInput(next)
+                    persistDepositInput(next)
+                  }}
+                  placeholder="0"
+                  className="h-8 w-36 text-right tabular-nums"
+                />
+                <span className="text-[11px]">₽</span>
+              </label>
+              <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[11px] text-[rgb(156,165,178)]">
+                <span>
+                  База (ГО − Д):{' '}
+                  <span className="tabular-nums text-foreground">
+                    {waitingMargins ? '…' : formatRub(repoBaseRub)}
+                  </span>
+                </span>
+                <span>
+                  РЕПО / сутки:{' '}
+                  <span className="tabular-nums font-medium text-foreground">
+                    {waitingMargins ? '…' : formatRepoRub(dailyRepoRub)}
+                  </span>
+                </span>
+              </div>
+              {repoReady && !repoCharged && (depositRub ?? 0) > 0 ? (
+                <div className="text-[10px] text-muted-foreground">
+                  ГО &lt; x{MOEX_FUTURES_REPO_MIN_MARGIN_MULTIPLE} депозита — РЕПО не начисляется
+                </div>
+              ) : null}
             </div>
           ) : null}
-        </div>
-      ) : null}
 
-      {hasCex ? (
-        <div className="mt-3 space-y-1.5">
-          <div className="text-[11px] font-medium text-foreground">
-            Фандинг CEX
-            <span className="ml-1 font-normal text-muted-foreground">
-              (ставка · оценка $/интервал на объём)
-            </span>
-          </div>
-          <Table className="rounded-none">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Нога</TableHead>
-                <TableHead className="text-right">Ставка</TableHead>
-                <TableHead className="text-right">$/лот</TableHead>
-                <TableHead className="text-right">Лонг</TableHead>
-                <TableHead className="text-right">Шорт</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows
-                .filter((row) => cexMetaByCode.has(row.code))
-                .map((row) => {
-                  const meta = cexMetaByCode.get(row.code)!
-                  const perLotUsd = calcCexFundingUsdPerLot(
-                    meta.fundingRate,
-                    meta.markPrice,
-                    meta.contractMultiplier,
-                  )
-                  const longPay =
-                    perLotUsd != null && row.qty > 0 ? -perLotUsd * row.qty : null
-                  const shortPay =
-                    perLotUsd != null && row.qty > 0 ? perLotUsd * row.qty : null
-                  return (
-                    <TableRow key={`cex-fund-${row.code}`}>
-                      <TableCell className="max-w-[140px] truncate font-medium" title={row.code}>
-                        {row.code}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-muted-foreground">
-                        {cexMetaLoading && meta.fundingRate == null
-                          ? '…'
-                          : formatCexFundingRate(
-                              meta.fundingRate,
-                              meta.fundingIntervalHours,
-                            )}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-muted-foreground">
-                        {cexMetaLoading && perLotUsd == null ? '…' : formatUsd(perLotUsd)}
-                      </TableCell>
-                      <TableCell
-                        className={cn('text-right tabular-nums', fundingToneClass(longPay))}
-                      >
-                        {cexMetaLoading && longPay == null ? '…' : formatSignedUsd(longPay)}
-                      </TableCell>
-                      <TableCell
-                        className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
-                      >
-                        {cexMetaLoading && shortPay == null ? '…' : formatSignedUsd(shortPay)}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-            </TableBody>
-          </Table>
-          {cexMetaError ? (
-            <div className="text-[11px] text-destructive">
-              Не удалось загрузить CEX-фандинг: {cexMetaError}
+          <div className="mt-3 space-y-2">
+            <div className="text-[11px] font-medium text-[rgb(209,212,220)]">
+              Стоп / тейк
+              <span className="ml-1 font-normal text-muted-foreground">
+                (дефолт ±{DEFAULT_STOP_TAKE_PCT}% ·{' '}
+                {side === 'long' ? 'лонг' : side === 'short' ? 'шорт' : 'сторона по тейку'})
+              </span>
             </div>
-          ) : (
+            <div className="grid grid-cols-2 gap-3">
+              <LevelField label="Тейк" value={takeInput} onChange={setTakeInput} pnl={takePnl} />
+              <LevelField label="Стоп" value={stopInput} onChange={setStopInput} pnl={stopPnl} />
+            </div>
             <div className="text-[10px] text-muted-foreground">
-              + ставка: лонг платит / шорт получает · Binance / Bybit / Gate / Aster / HL
+              Тейк выше — лонг, ниже — шорт · |Δ| × (объём {refCode ?? 'ноги'} × лоты) / 100
             </div>
-          )}
-        </div>
-      ) : null}
-
-      {hasRubf ? (
-        <div className="mt-3 space-y-1.5">
-          <div className="text-[11px] font-medium text-foreground">
-            Фандинг MOEX
-            <span className="ml-1 font-normal text-muted-foreground">
-              (индикативный · на объём позиции)
-            </span>
           </div>
-          <Table className="rounded-none">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Нога</TableHead>
-                <TableHead className="text-right">₽/лот</TableHead>
-                <TableHead className="text-right">Лонг</TableHead>
-                <TableHead className="text-right">Шорт</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows
-                .filter((row) => isMoexSwaprateFundingTicker(row.code))
-                .map((row) => {
-                  const perLot = fundingPerLotByCode[row.code]
-                  const longPay =
-                    perLot != null && row.qty > 0
-                      ? calcMoexRubfFundingPaymentRub(perLot, 'long', row.qty)
-                      : null
-                  const shortPay =
-                    perLot != null && row.qty > 0
-                      ? calcMoexRubfFundingPaymentRub(perLot, 'short', row.qty)
-                      : null
-                  return (
-                    <TableRow key={`fund-${row.code}`}>
-                      <TableCell className="max-w-[140px] truncate font-medium" title={row.code}>
-                        {row.code}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-muted-foreground">
-                        {fundingLoading && perLot == null ? '…' : formatFundingRub(perLot)}
-                      </TableCell>
-                      <TableCell
-                        className={cn('text-right tabular-nums', fundingToneClass(longPay))}
-                      >
-                        {fundingLoading && longPay == null ? '…' : formatSignedRub(longPay)}
-                      </TableCell>
-                      <TableCell
-                        className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
-                      >
-                        {fundingLoading && shortPay == null ? '…' : formatSignedRub(shortPay)}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-            </TableBody>
-          </Table>
-          {fundingError ? (
-            <div className="text-[11px] text-destructive">Не удалось загрузить фандинг: {fundingError}</div>
-          ) : (
-            <div className="text-[10px] text-muted-foreground">
-              + ставка: лонг платит / шорт получает · USD/EUR до ~18:00 МСК часто 0
-            </div>
-          )}
-        </div>
-      ) : null}
 
-      {hasFxpro ? (
-        <div className="mt-3 space-y-1.5">
-          <div className="text-[11px] font-medium text-foreground">
-            Свопы FXPRO
-            <span className="ml-1 font-normal text-muted-foreground">
-              (USD / лот / сутки · на объём)
-            </span>
-          </div>
-          <Table className="rounded-none">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Нога</TableHead>
-                <TableHead className="text-right">Покупка $/лот</TableHead>
-                <TableHead className="text-right">Продажа $/лот</TableHead>
-                <TableHead className="text-right">Покупка</TableHead>
-                <TableHead className="text-right">Продажа</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows
-                .filter((row) => swapByCode[normalizeFxproTicker(row.code)] !== undefined)
-                .map((row) => {
-                  const key = normalizeFxproTicker(row.code)
-                  const swap = swapByCode[key]
-                  const longPerLot = swap?.swapLongUsdPerLot ?? null
-                  const shortPerLot = swap?.swapShortUsdPerLot ?? null
-                  const longPay =
-                    longPerLot != null && row.qty > 0 ? longPerLot * row.qty : null
-                  const shortPay =
-                    shortPerLot != null && row.qty > 0 ? shortPerLot * row.qty : null
-                  return (
-                    <TableRow key={`swap-${row.code}`}>
-                      <TableCell className="max-w-[120px] truncate font-medium" title={row.code}>
-                        {row.code}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-muted-foreground">
-                        {swapLoading && longPerLot == null ? '…' : formatUsd(longPerLot)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-muted-foreground">
-                        {swapLoading && shortPerLot == null ? '…' : formatUsd(shortPerLot)}
-                      </TableCell>
-                      <TableCell
-                        className={cn('text-right tabular-nums', fundingToneClass(longPay))}
-                      >
-                        {swapLoading && longPay == null ? '…' : formatSignedUsd(longPay)}
-                      </TableCell>
-                      <TableCell
-                        className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
-                      >
-                        {swapLoading && shortPay == null ? '…' : formatSignedUsd(shortPay)}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-            </TableBody>
-          </Table>
-          {swapError ? (
-            <div className="text-[11px] text-destructive">Не удалось загрузить свопы: {swapError}</div>
-          ) : (
-            <div className="text-[10px] text-muted-foreground">
-              Знак брокера: «−» — списание, «+» — начисление · валюта USD
+          {error ? (
+            <div className="mt-2 text-[11px] text-destructive">
+              Не удалось загрузить ГО: {error}
             </div>
-          )}
-        </div>
-      ) : null}
+          ) : null}
+        </TabsContent>
 
-      {hasMetatrader ? (
-        <div className="mt-3 space-y-1.5">
-          <div className="text-[11px] font-medium text-foreground">
-            Свопы MetaTrader
-            <span className="ml-1 font-normal text-muted-foreground">
-              (валюта прибыли / лот / сутки · на объём)
-            </span>
-          </div>
-          <Table className="rounded-none">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Нога</TableHead>
-                <TableHead className="text-right">Покупка /лот</TableHead>
-                <TableHead className="text-right">Продажа /лот</TableHead>
-                <TableHead className="text-right">Покупка</TableHead>
-                <TableHead className="text-right">Продажа</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows
-                .filter((row) => mtSwapByCode[normalizeMetatraderTicker(row.code)] !== undefined)
-                .map((row) => {
-                  const key = normalizeMetatraderTicker(row.code)
-                  const swap = mtSwapByCode[key]
-                  const longPerLot = swap?.swapLongUsdPerLot ?? null
-                  const shortPerLot = swap?.swapShortUsdPerLot ?? null
-                  const longPay =
-                    longPerLot != null && row.qty > 0 ? longPerLot * row.qty : null
-                  const shortPay =
-                    shortPerLot != null && row.qty > 0 ? shortPerLot * row.qty : null
-                  const ccy = swap?.currency?.trim() || ''
-                  return (
-                    <TableRow key={`mt-swap-${row.code}`}>
-                      <TableCell className="max-w-[120px] truncate font-medium" title={row.code}>
-                        {row.code}
-                        {ccy ? (
-                          <span className="ml-1 text-[10px] text-muted-foreground">{ccy}</span>
-                        ) : null}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-muted-foreground">
-                        {mtSwapLoading && longPerLot == null ? '…' : formatUsd(longPerLot)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-muted-foreground">
-                        {mtSwapLoading && shortPerLot == null ? '…' : formatUsd(shortPerLot)}
-                      </TableCell>
-                      <TableCell
-                        className={cn('text-right tabular-nums', fundingToneClass(longPay))}
-                      >
-                        {mtSwapLoading && longPay == null ? '…' : formatSignedUsd(longPay)}
-                      </TableCell>
-                      <TableCell
-                        className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
-                      >
-                        {mtSwapLoading && shortPay == null ? '…' : formatSignedUsd(shortPay)}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-            </TableBody>
-          </Table>
-          {mtSwapError ? (
-            <div className="text-[11px] text-destructive">
-              Не удалось загрузить свопы MT5: {mtSwapError}
+        <TabsContent value="funding" className="mt-0 space-y-3 outline-none">
+          {!hasFundingContent ? (
+            <div className="py-4 text-center text-xs text-muted-foreground">
+              Нет фандинга / свопов для этой пары
             </div>
-          ) : (
-            <div className="text-[10px] text-muted-foreground">
-              Знак брокера: «−» — списание, «+» — начисление · из cmd 18 (points→деньги)
-            </div>
-          )}
-        </div>
-      ) : null}
+          ) : null}
 
-      {hasVantage ? (
-        <div className="mt-3 space-y-1.5">
-          <div className="text-[11px] font-medium text-foreground">
-            Свопы Vantage
-            <span className="ml-1 font-normal text-muted-foreground">
-              (USD / лот / сутки · на объём)
-            </span>
-          </div>
-          <Table className="rounded-none">
-            <TableHeader>
-              <TableRow>
-                <TableHead>Нога</TableHead>
-                <TableHead className="text-right">Покупка $/лот</TableHead>
-                <TableHead className="text-right">Продажа $/лот</TableHead>
-                <TableHead className="text-right">Покупка</TableHead>
-                <TableHead className="text-right">Продажа</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {rows
-                .filter((row) => vantSwapByCode[normalizeVantageTicker(row.code)] !== undefined)
-                .map((row) => {
-                  const key = normalizeVantageTicker(row.code)
-                  const swap = vantSwapByCode[key]
-                  const longPerLot = swap?.swapLongUsdPerLot ?? null
-                  const shortPerLot = swap?.swapShortUsdPerLot ?? null
-                  const longPay =
-                    longPerLot != null && row.qty > 0 ? longPerLot * row.qty : null
-                  const shortPay =
-                    shortPerLot != null && row.qty > 0 ? shortPerLot * row.qty : null
-                  return (
-                    <TableRow key={`vant-swap-${row.code}`}>
-                      <TableCell className="max-w-[120px] truncate font-medium" title={row.code}>
-                        {row.code}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-muted-foreground">
-                        {vantSwapLoading && longPerLot == null ? '…' : formatUsd(longPerLot)}
-                      </TableCell>
-                      <TableCell className="text-right tabular-nums text-muted-foreground">
-                        {vantSwapLoading && shortPerLot == null ? '…' : formatUsd(shortPerLot)}
-                      </TableCell>
-                      <TableCell
-                        className={cn('text-right tabular-nums', fundingToneClass(longPay))}
-                      >
-                        {vantSwapLoading && longPay == null ? '…' : formatSignedUsd(longPay)}
-                      </TableCell>
-                      <TableCell
-                        className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
-                      >
-                        {vantSwapLoading && shortPay == null ? '…' : formatSignedUsd(shortPay)}
-                      </TableCell>
-                    </TableRow>
-                  )
-                })}
-            </TableBody>
-          </Table>
-          {vantSwapError ? (
-            <div className="text-[11px] text-destructive">
-              Не удалось загрузить свопы Vantage: {vantSwapError}
+          {hasCex ? (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-foreground">
+                Фандинг CEX
+                <span className="ml-1 font-normal text-muted-foreground">
+                  (ставка · оценка $/интервал на объём)
+                </span>
+              </div>
+              <Table className="rounded-none">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Нога</TableHead>
+                    <TableHead className="text-right">Ставка</TableHead>
+                    <TableHead className="text-right">$/лот</TableHead>
+                    <TableHead className="text-right">Лонг</TableHead>
+                    <TableHead className="text-right">Шорт</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows
+                    .filter((row) => cexMetaByCode.has(row.code))
+                    .map((row) => {
+                      const meta = cexMetaByCode.get(row.code)!
+                      const perLotUsd = calcCexFundingUsdPerLot(
+                        meta.fundingRate,
+                        meta.markPrice,
+                        meta.contractMultiplier,
+                      )
+                      const longPay =
+                        perLotUsd != null && row.qty > 0 ? -perLotUsd * row.qty : null
+                      const shortPay =
+                        perLotUsd != null && row.qty > 0 ? perLotUsd * row.qty : null
+                      return (
+                        <TableRow key={`cex-fund-${row.code}`}>
+                          <TableCell
+                            className="max-w-[140px] truncate font-medium"
+                            title={row.code}
+                          >
+                            {row.code}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                            {cexMetaLoading && meta.fundingRate == null
+                              ? '…'
+                              : formatCexFundingRate(
+                                  meta.fundingRate,
+                                  meta.fundingIntervalHours,
+                                )}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                            {cexMetaLoading && perLotUsd == null ? '…' : formatUsd(perLotUsd)}
+                          </TableCell>
+                          <TableCell
+                            className={cn('text-right tabular-nums', fundingToneClass(longPay))}
+                          >
+                            {cexMetaLoading && longPay == null ? '…' : formatSignedUsd(longPay)}
+                          </TableCell>
+                          <TableCell
+                            className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
+                          >
+                            {cexMetaLoading && shortPay == null ? '…' : formatSignedUsd(shortPay)}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                </TableBody>
+              </Table>
+              {cexMetaError ? (
+                <div className="text-[11px] text-destructive">
+                  Не удалось загрузить CEX-фандинг: {cexMetaError}
+                </div>
+              ) : (
+                <div className="text-[10px] text-muted-foreground">
+                  + ставка: лонг платит / шорт получает · Binance / Bybit / Gate / Aster / HL
+                </div>
+              )}
+              {cexFundingChartCodes.length > 0 ? (
+                <div className="space-y-2 pt-1">
+                  {cexFundingChartCodes.map((code) => (
+                    <ArbLegFundingChart key={`fund-chart-${code}`} code={code} />
+                  ))}
+                </div>
+              ) : null}
             </div>
-          ) : (
-            <div className="text-[10px] text-muted-foreground">
-              Знак брокера: «−» — списание, «+» — начисление · из symbol getDetail
+          ) : null}
+
+          {hasRubf ? (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-foreground">
+                Фандинг MOEX
+                <span className="ml-1 font-normal text-muted-foreground">
+                  (индикативный · на объём позиции)
+                </span>
+              </div>
+              <Table className="rounded-none">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Нога</TableHead>
+                    <TableHead className="text-right">₽/лот</TableHead>
+                    <TableHead className="text-right">Лонг</TableHead>
+                    <TableHead className="text-right">Шорт</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows
+                    .filter((row) => isMoexSwaprateFundingTicker(row.code))
+                    .map((row) => {
+                      const perLot = fundingPerLotByCode[row.code]
+                      const longPay =
+                        perLot != null && row.qty > 0
+                          ? calcMoexRubfFundingPaymentRub(perLot, 'long', row.qty)
+                          : null
+                      const shortPay =
+                        perLot != null && row.qty > 0
+                          ? calcMoexRubfFundingPaymentRub(perLot, 'short', row.qty)
+                          : null
+                      return (
+                        <TableRow key={`fund-${row.code}`}>
+                          <TableCell
+                            className="max-w-[140px] truncate font-medium"
+                            title={row.code}
+                          >
+                            {row.code}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                            {fundingLoading && perLot == null ? '…' : formatFundingRub(perLot)}
+                          </TableCell>
+                          <TableCell
+                            className={cn('text-right tabular-nums', fundingToneClass(longPay))}
+                          >
+                            {fundingLoading && longPay == null ? '…' : formatSignedRub(longPay)}
+                          </TableCell>
+                          <TableCell
+                            className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
+                          >
+                            {fundingLoading && shortPay == null ? '…' : formatSignedRub(shortPay)}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                </TableBody>
+              </Table>
+              {fundingError ? (
+                <div className="text-[11px] text-destructive">
+                  Не удалось загрузить фандинг: {fundingError}
+                </div>
+              ) : (
+                <div className="text-[10px] text-muted-foreground">
+                  + ставка: лонг платит / шорт получает · USD/EUR до ~18:00 МСК часто 0
+                </div>
+              )}
+              {moexFundingChartCodes.length > 0 ? (
+                <div className="space-y-2 pt-1">
+                  {moexFundingChartCodes.map((code) => (
+                    <ArbLegFundingChart key={`fund-chart-${code}`} code={code} />
+                  ))}
+                </div>
+              ) : null}
             </div>
-          )}
-        </div>
-      ) : null}
+          ) : null}
 
-      <div className="mt-3 space-y-2">
-        <div className="text-[11px] font-medium text-[rgb(209,212,220)]">
-          Стоп / тейк
-          <span className="ml-1 font-normal text-muted-foreground">
-            (дефолт ±{DEFAULT_STOP_TAKE_PCT}% ·{' '}
-            {side === 'long' ? 'лонг' : side === 'short' ? 'шорт' : 'сторона по тейку'})
-          </span>
-        </div>
-        <div className="grid grid-cols-2 gap-3">
-          <LevelField label="Тейк" value={takeInput} onChange={setTakeInput} pnl={takePnl} />
-          <LevelField label="Стоп" value={stopInput} onChange={setStopInput} pnl={stopPnl} />
-        </div>
-        <div className="text-[10px] text-muted-foreground">
-          Тейк выше — лонг, ниже — шорт · |Δ| × (объём {refCode ?? 'ноги'} × лоты) / 100
-        </div>
-      </div>
+          {hasFxpro ? (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-foreground">
+                Свопы FXPRO
+                <span className="ml-1 font-normal text-muted-foreground">
+                  (USD / лот / сутки · на объём)
+                </span>
+              </div>
+              <Table className="rounded-none">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Нога</TableHead>
+                    <TableHead className="text-right">Покупка $/лот</TableHead>
+                    <TableHead className="text-right">Продажа $/лот</TableHead>
+                    <TableHead className="text-right">Покупка</TableHead>
+                    <TableHead className="text-right">Продажа</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows
+                    .filter((row) => swapByCode[normalizeFxproTicker(row.code)] !== undefined)
+                    .map((row) => {
+                      const key = normalizeFxproTicker(row.code)
+                      const swap = swapByCode[key]
+                      const longPerLot = swap?.swapLongUsdPerLot ?? null
+                      const shortPerLot = swap?.swapShortUsdPerLot ?? null
+                      const longPay =
+                        longPerLot != null && row.qty > 0 ? longPerLot * row.qty : null
+                      const shortPay =
+                        shortPerLot != null && row.qty > 0 ? shortPerLot * row.qty : null
+                      return (
+                        <TableRow key={`swap-${row.code}`}>
+                          <TableCell
+                            className="max-w-[120px] truncate font-medium"
+                            title={row.code}
+                          >
+                            {row.code}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                            {swapLoading && longPerLot == null ? '…' : formatUsd(longPerLot)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                            {swapLoading && shortPerLot == null ? '…' : formatUsd(shortPerLot)}
+                          </TableCell>
+                          <TableCell
+                            className={cn('text-right tabular-nums', fundingToneClass(longPay))}
+                          >
+                            {swapLoading && longPay == null ? '…' : formatSignedUsd(longPay)}
+                          </TableCell>
+                          <TableCell
+                            className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
+                          >
+                            {swapLoading && shortPay == null ? '…' : formatSignedUsd(shortPay)}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                </TableBody>
+              </Table>
+              {swapError ? (
+                <div className="text-[11px] text-destructive">
+                  Не удалось загрузить свопы: {swapError}
+                </div>
+              ) : (
+                <div className="text-[10px] text-muted-foreground">
+                  Знак брокера: «−» — списание, «+» — начисление · валюта USD
+                </div>
+              )}
+            </div>
+          ) : null}
 
-      {error ? (
-        <div className="mt-2 text-[11px] text-destructive">Не удалось загрузить ГО: {error}</div>
-      ) : null}
+          {hasMetatrader ? (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-foreground">
+                Свопы MetaTrader
+                <span className="ml-1 font-normal text-muted-foreground">
+                  (валюта прибыли / лот / сутки · на объём)
+                </span>
+              </div>
+              <Table className="rounded-none">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Нога</TableHead>
+                    <TableHead className="text-right">Покупка /лот</TableHead>
+                    <TableHead className="text-right">Продажа /лот</TableHead>
+                    <TableHead className="text-right">Покупка</TableHead>
+                    <TableHead className="text-right">Продажа</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows
+                    .filter(
+                      (row) => mtSwapByCode[normalizeMetatraderTicker(row.code)] !== undefined,
+                    )
+                    .map((row) => {
+                      const key = normalizeMetatraderTicker(row.code)
+                      const swap = mtSwapByCode[key]
+                      const longPerLot = swap?.swapLongUsdPerLot ?? null
+                      const shortPerLot = swap?.swapShortUsdPerLot ?? null
+                      const longPay =
+                        longPerLot != null && row.qty > 0 ? longPerLot * row.qty : null
+                      const shortPay =
+                        shortPerLot != null && row.qty > 0 ? shortPerLot * row.qty : null
+                      const ccy = swap?.currency?.trim() || ''
+                      return (
+                        <TableRow key={`mt-swap-${row.code}`}>
+                          <TableCell
+                            className="max-w-[120px] truncate font-medium"
+                            title={row.code}
+                          >
+                            {row.code}
+                            {ccy ? (
+                              <span className="ml-1 text-[10px] text-muted-foreground">{ccy}</span>
+                            ) : null}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                            {mtSwapLoading && longPerLot == null ? '…' : formatUsd(longPerLot)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                            {mtSwapLoading && shortPerLot == null ? '…' : formatUsd(shortPerLot)}
+                          </TableCell>
+                          <TableCell
+                            className={cn('text-right tabular-nums', fundingToneClass(longPay))}
+                          >
+                            {mtSwapLoading && longPay == null ? '…' : formatSignedUsd(longPay)}
+                          </TableCell>
+                          <TableCell
+                            className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
+                          >
+                            {mtSwapLoading && shortPay == null ? '…' : formatSignedUsd(shortPay)}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                </TableBody>
+              </Table>
+              {mtSwapError ? (
+                <div className="text-[11px] text-destructive">
+                  Не удалось загрузить свопы MT5: {mtSwapError}
+                </div>
+              ) : (
+                <div className="text-[10px] text-muted-foreground">
+                  Знак брокера: «−» — списание, «+» — начисление · из cmd 18 (points→деньги)
+                </div>
+              )}
+            </div>
+          ) : null}
+
+          {hasVantage ? (
+            <div className="space-y-1.5">
+              <div className="text-[11px] font-medium text-foreground">
+                Свопы Vantage
+                <span className="ml-1 font-normal text-muted-foreground">
+                  (USD / лот / сутки · на объём)
+                </span>
+              </div>
+              <Table className="rounded-none">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Нога</TableHead>
+                    <TableHead className="text-right">Покупка $/лот</TableHead>
+                    <TableHead className="text-right">Продажа $/лот</TableHead>
+                    <TableHead className="text-right">Покупка</TableHead>
+                    <TableHead className="text-right">Продажа</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {rows
+                    .filter((row) => vantSwapByCode[normalizeVantageTicker(row.code)] !== undefined)
+                    .map((row) => {
+                      const key = normalizeVantageTicker(row.code)
+                      const swap = vantSwapByCode[key]
+                      const longPerLot = swap?.swapLongUsdPerLot ?? null
+                      const shortPerLot = swap?.swapShortUsdPerLot ?? null
+                      const longPay =
+                        longPerLot != null && row.qty > 0 ? longPerLot * row.qty : null
+                      const shortPay =
+                        shortPerLot != null && row.qty > 0 ? shortPerLot * row.qty : null
+                      return (
+                        <TableRow key={`vant-swap-${row.code}`}>
+                          <TableCell
+                            className="max-w-[120px] truncate font-medium"
+                            title={row.code}
+                          >
+                            {row.code}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                            {vantSwapLoading && longPerLot == null ? '…' : formatUsd(longPerLot)}
+                          </TableCell>
+                          <TableCell className="text-right tabular-nums text-muted-foreground">
+                            {vantSwapLoading && shortPerLot == null ? '…' : formatUsd(shortPerLot)}
+                          </TableCell>
+                          <TableCell
+                            className={cn('text-right tabular-nums', fundingToneClass(longPay))}
+                          >
+                            {vantSwapLoading && longPay == null ? '…' : formatSignedUsd(longPay)}
+                          </TableCell>
+                          <TableCell
+                            className={cn('text-right tabular-nums', fundingToneClass(shortPay))}
+                          >
+                            {vantSwapLoading && shortPay == null ? '…' : formatSignedUsd(shortPay)}
+                          </TableCell>
+                        </TableRow>
+                      )
+                    })}
+                </TableBody>
+              </Table>
+              {vantSwapError ? (
+                <div className="text-[11px] text-destructive">
+                  Не удалось загрузить свопы Vantage: {vantSwapError}
+                </div>
+              ) : (
+                <div className="text-[10px] text-muted-foreground">
+                  Знак брокера: «−» — списание, «+» — начисление · из symbol getDetail
+                </div>
+              )}
+            </div>
+          ) : null}
+        </TabsContent>
+      </Tabs>
     </div>
   )
 }
