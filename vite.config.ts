@@ -122,7 +122,6 @@ export default defineConfig({
       'react-i18next': path.resolve(__dirname, './src/alias/react-i18next-stub.ts'),
       'decimal.js': path.resolve(__dirname, './src/alias/decimal-js-stub.ts'),
       'react-resizable-panels': path.resolve(__dirname, './src/alias/empty-module.ts'),
-      'react-window': path.resolve(__dirname, './src/alias/empty-module.ts'),
       '@tanstack/react-query': path.resolve(__dirname, './src/alias/empty-module.ts'),
       '@storybook/react-vite': path.resolve(__dirname, './src/alias/empty-module.ts'),
       'storybook/test': path.resolve(__dirname, './src/alias/empty-module.ts'),

@@ -1,4 +1,5 @@
 import { FilterIcon } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -34,17 +35,19 @@ export function InstrumentTradesFiltersPopover({
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           className={cn(
-            'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground',
-            active && 'text-foreground',
+            'h-7 w-7 shrink-0 text-muted-foreground',
+            active && 'text-primary hover:text-primary',
           )}
           aria-label="Фильтры сделок"
           title="Фильтры сделок"
         >
           <FilterIcon className="h-4 w-4" />
-        </button>
+        </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 space-y-3 p-3">
         <div className="text-sm font-medium">Фильтр сделок</div>

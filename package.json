@@ -43,6 +43,7 @@
     "react-dom": "^19.3.1",
     "react-hook-form": "^7.92.0",
     "react-router-dom": "^7.18.7",
+    "react-window": "^2.5.6",
     "recharts": "^2.15.4",
     "rxjs": "^7.8.2",
     "socket.io-client": "^4.8.4",
