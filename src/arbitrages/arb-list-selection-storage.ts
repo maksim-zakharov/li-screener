@@ -41,6 +41,7 @@ const ALL_SPREAD_TYPES = new Set<ArbSpreadTypeId>([
   'quarterly',
   'directional',
   'triple',
+  'hedge',
 ])
 
 /** Сохранённый выбор фильтров списка. */

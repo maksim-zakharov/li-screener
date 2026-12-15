@@ -34,7 +34,7 @@ describe('resolveArbCategoryId', () => {
 })
 
 describe('resolveArbSpreadTypeId', () => {
-  it('классифицирует календарный / квартальный / направленный / тройник', () => {
+  it('классифицирует календарный / квартальный / направленный / тройник / хедж', () => {
     expect(resolveArbSpreadTypeId(pair('SI-12.26/SI-3.27'))).toBe('calendar')
     expect(resolveArbSpreadTypeId(pair('EU-12.26/EU-3.27'))).toBe('calendar')
     expect(resolveArbSpreadTypeId(pair('CNY-12.26/CNY-3.27'))).toBe('calendar')
@@ -52,6 +52,13 @@ describe('resolveArbSpreadTypeId', () => {
     expect(
       resolveArbSpreadTypeId(pair('GLDRUBF*31.1/SI-12.26/GOLD-12.26', [1, 1, 1])),
     ).toBe('triple')
+    expect(resolveArbSpreadTypeId(pair('PLD-12.26/FXPRO:XPDUSD'))).toBe('hedge')
+    expect(resolveArbSpreadTypeId(pair('PLT-12.26/FXPRO:XPTUSD'))).toBe('hedge')
+    expect(resolveArbSpreadTypeId(pair('GOLD-12.26/FXPRO:XAUUSD'))).toBe('hedge')
+    expect(
+      resolveArbSpreadTypeId(pair('SI-12.26/CNY-12.26/FXPRO:USDCNH', [1, 1, 0.01])),
+    ).toBe('hedge')
+    expect(resolveArbSpreadTypeId(pair('PLD-12.26/ALFAFX:XPDUSD'))).toBe('hedge')
   })
 
   it('по умолчанию открыты все типы спреда', () => {
@@ -60,6 +67,7 @@ describe('resolveArbSpreadTypeId', () => {
       'quarterly',
       'directional',
       'triple',
+      'hedge',
     ])
   })
 })

@@ -1350,16 +1350,32 @@ export const DEFAULT_ARB_CATEGORIES: readonly ArbCategoryId[] = [
 /**
  * Тип спреда (подкатегория).
  * Календарный: ROOT-12.26/ROOT-3.27; квартальный: ROOT-12.26/RUBF;
- * направленный: SI/CNY и прочие кроссы; тройник: ≥3 ног.
+ * направленный: SI/CNY и прочие кроссы; тройник: ≥3 ног MOEX;
+ * хедж: MOEX ↔ forex-брокер (FXPRO / Alfa / BCS / Vantage / Gerchik), только Tauri.
  */
-export type ArbSpreadTypeId = 'calendar' | 'quarterly' | 'directional' | 'triple'
+export type ArbSpreadTypeId =
+  | 'calendar'
+  | 'quarterly'
+  | 'directional'
+  | 'triple'
+  | 'hedge'
 
-/** Типы спреда по умолчанию — все открыты. */
+/** Источники forex-брокеров (хедж-спреды). */
+const ARB_FOREX_BROKER_SOURCES = new Set<ArbSourceId>([
+  'fxpro',
+  'alfafx',
+  'bcsfx',
+  'vantage',
+  'gerchik',
+])
+
+/** Типы спреда по умолчанию — все открыты (хедж — в Tauri). */
 export const DEFAULT_ARB_SPREAD_TYPES: readonly ArbSpreadTypeId[] = [
   'calendar',
   'quarterly',
   'directional',
   'triple',
+  'hedge',
 ]
 
 /** @deprecated используйте {@link DEFAULT_ARB_SOURCES}. */
@@ -1567,10 +1583,14 @@ function isArbMetalQuarterlyRoots(leftRoot: string, rightRoot: string): boolean 
 
 /**
  * Тип спреда пары.
- * Приоритет: тройник → календарь → квартальный → направленный.
- * Квартальный: SI/USDRUBF, GLDRUBF/GL; направленный: SI/CNY, GLDRUBF×31.1/GOLD, USDRUBF/CNYRUBF.
+ * Приоритет: хедж (forex-брокер) → тройник → календарь → квартальный → направленный.
+ * Хедж: PLD/FXPRO:XPDUSD, SI/CNY/FXPRO:USDCNH и др. MOEX↔брокер.
+ * Квартальный: SI/USDRUBF, GLDRUBF/GL; направленный: SI/CNY, GLDRUBF×31.1/GOLD.
  */
 export function resolveArbSpreadTypeId(pair: ArbPair): ArbSpreadTypeId {
+  if (ARB_FOREX_BROKER_SOURCES.has(resolveArbSourceId(pair))) {
+    return 'hedge'
+  }
   const codes = arbPairLegCodes(pair)
   if (codes.length >= 3) {
     return 'triple'
