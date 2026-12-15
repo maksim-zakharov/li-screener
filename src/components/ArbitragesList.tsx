@@ -101,7 +101,7 @@ export function ArbitragesList({
   const bbByTicker = useArbBbDelta(pairs, quotes)
   const selected = pairs.find((p) => p.ticker === selectedTicker) ?? pairs[0]
   const isFavoritesTab = listTab === 'favorites'
-  const columnCount = isFavoritesTab ? 6 : 5
+  const columnCount = 5
   const favoriteSet = useMemo(() => new Set(favoriteTickers), [favoriteTickers])
 
   useEffect(() => {
@@ -294,9 +294,6 @@ export function ArbitragesList({
                 onClick={onSortClick}
                 className={isMobile ? 'w-[4.75rem]' : undefined}
               />
-              {isFavoritesTab ? (
-                <TableHead className={cn('w-8 p-1', isMobile && 'w-8')} aria-label="Удалить" />
-              ) : null}
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -329,7 +326,20 @@ export function ArbitragesList({
                       title={pair.ticker}
                     >
                       <div className="flex min-w-0 items-center gap-1">
-                        {!isFavoritesTab ? (
+                        {isFavoritesTab ? (
+                          <button
+                            type="button"
+                            className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-destructive"
+                            aria-label={`Убрать ${pair.ticker} из избранного`}
+                            title="Убрать из избранного"
+                            onClick={(event) => {
+                              event.stopPropagation()
+                              removeFavorite(pair.ticker)
+                            }}
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        ) : (
                           <button
                             type="button"
                             className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm text-muted-foreground hover:text-yellow-500"
@@ -353,7 +363,7 @@ export function ArbitragesList({
                               )}
                             />
                           </button>
-                        ) : null}
+                        )}
                         <span className="min-w-0 truncate">{pair.ticker}</span>
                       </div>
                     </TableCell>
@@ -363,22 +373,6 @@ export function ArbitragesList({
                       bbTitle={formatBbTitle(bb?.band ?? null)}
                       maDelta={bb?.maDelta ?? null}
                     />
-                    {isFavoritesTab ? (
-                      <TableCell className="w-8 p-1 text-right">
-                        <button
-                          type="button"
-                          className="inline-flex size-7 items-center justify-center rounded-sm text-muted-foreground hover:text-destructive"
-                          aria-label={`Убрать ${pair.ticker} из избранного`}
-                          title="Убрать из избранного"
-                          onClick={(event) => {
-                            event.stopPropagation()
-                            removeFavorite(pair.ticker)
-                          }}
-                        >
-                          <Trash2 className="size-3.5" />
-                        </button>
-                      </TableCell>
-                    ) : null}
                   </TableRow>
                 )
               })
