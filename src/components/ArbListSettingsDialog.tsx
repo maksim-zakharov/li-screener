@@ -2,6 +2,7 @@ import {
   type ArbCategoryId,
   type ArbForexAvailability,
   type ArbSourceId,
+  type ArbSpreadTypeId,
 } from '@/arbitrages/arb-pairs'
 import { Button } from '@/components/ui/button'
 import { Checkbox, CheckboxLabel } from '@/components/ui/checkbox'
@@ -41,10 +42,20 @@ const SOURCE_OPTIONS: { id: ArbSourceId; label: string; broker?: boolean }[] = [
 
 /** Категории спредов. */
 const CATEGORY_OPTIONS: { id: ArbCategoryId; label: string }[] = [
-  { id: 'forex', label: 'Forex' },
+  { id: 'currency', label: 'Валюта' },
+  { id: 'metals', label: 'Металлы' },
+  { id: 'commodities', label: 'Сырье' },
   { id: 'moexStocks', label: 'MOEX Акции' },
   { id: 'usStocks', label: 'US Акции' },
   { id: 'crypto', label: 'Crypto' },
+]
+
+/** Типы спреда. */
+const SPREAD_TYPE_OPTIONS: { id: ArbSpreadTypeId; label: string; hint: string }[] = [
+  { id: 'calendar', label: 'Календарный', hint: '12.26 / 3.27' },
+  { id: 'quarterly', label: 'Квартальный', hint: '12.26 / RUBF' },
+  { id: 'directional', label: 'Направленный', hint: 'SI / CNY' },
+  { id: 'triple', label: 'Тройник', hint: '3 тикера' },
 ]
 
 interface ArbListSettingsDialogProps {
@@ -56,24 +67,30 @@ interface ArbListSettingsDialogProps {
   sources: ReadonlySet<ArbSourceId>
   /** Включённые категории */
   categories: ReadonlySet<ArbCategoryId>
+  /** Включённые типы спреда */
+  spreadTypes: ReadonlySet<ArbSpreadTypeId>
   /** Смена источников */
   onSourcesChange: (sources: Set<ArbSourceId>) => void
   /** Смена категорий */
   onCategoriesChange: (categories: Set<ArbCategoryId>) => void
+  /** Смена типов спреда */
+  onSpreadTypesChange: (spreadTypes: Set<ArbSpreadTypeId>) => void
   /** Доступность брокеров */
   availability: ArbForexAvailability
 }
 
 /**
- * Модалка настроек списка арбитражей: источники + категории.
+ * Модалка настроек списка арбитражей: источники + категории + тип спреда.
  */
 export function ArbListSettingsDialog({
   open,
   onOpenChange,
   sources,
   categories,
+  spreadTypes,
   onSourcesChange,
   onCategoriesChange,
+  onSpreadTypesChange,
   availability,
 }: ArbListSettingsDialogProps) {
   const visibleSources = SOURCE_OPTIONS.filter((opt) => {
@@ -111,27 +128,40 @@ export function ArbListSettingsDialog({
     onCategoriesChange(next)
   }
 
+  const toggleSpreadType = (id: ArbSpreadTypeId) => {
+    const next = new Set(spreadTypes)
+    if (next.has(id)) {
+      if (next.size <= 1) {
+        return
+      }
+      next.delete(id)
+    } else {
+      next.add(id)
+    }
+    onSpreadTypesChange(next)
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md" showCloseButton>
+      <DialogContent className="sm:max-w-xl" showCloseButton>
         <DialogHeader>
           <DialogTitle>Настройки списка</DialogTitle>
           <DialogDescription>
-            Источники и категории спредов. По умолчанию — MOEX и Forex.
+            Источники, категории и тип спреда. По умолчанию — MOEX, Валюта/Металлы/Сырье и все типы.
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-5 px-4 pb-4 sm:px-6 sm:pb-6">
           <section className="flex flex-col gap-2">
             <h3 className="text-sm font-medium text-foreground">Источники</h3>
             <p className="text-xs text-muted-foreground">Биржи и брокеры</p>
-            <div className="flex flex-col gap-1.5">
+            <div className="grid grid-cols-3 gap-x-2 gap-y-1">
               {visibleSources.map((opt) => {
                 const checked = sources.has(opt.id)
                 const iconSrc = SOURCE_ICON[opt.id]
                 return (
                   <CheckboxLabel
                     key={opt.id}
-                    className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 hover:bg-muted/50"
+                    className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 hover:bg-muted/50"
                   >
                     <Checkbox
                       checked={checked}
@@ -141,7 +171,7 @@ export function ArbListSettingsDialog({
                     {iconSrc ? (
                       <img src={iconSrc} alt="" className="size-4 shrink-0 rounded-full" />
                     ) : null}
-                    <span className="text-sm">{opt.label}</span>
+                    <span className="truncate text-sm">{opt.label}</span>
                   </CheckboxLabel>
                 )
               })}
@@ -150,20 +180,45 @@ export function ArbListSettingsDialog({
 
           <section className="flex flex-col gap-2">
             <h3 className="text-sm font-medium text-foreground">Категории</h3>
-            <div className="flex flex-col gap-1.5">
+            <div className="grid grid-cols-3 gap-x-2 gap-y-1">
               {CATEGORY_OPTIONS.map((opt) => {
                 const checked = categories.has(opt.id)
                 return (
                   <CheckboxLabel
                     key={opt.id}
-                    className="flex cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 hover:bg-muted/50"
+                    className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 hover:bg-muted/50"
                   >
                     <Checkbox
                       checked={checked}
                       onCheckedChange={() => toggleCategory(opt.id)}
                       aria-label={opt.label}
                     />
-                    <span className="text-sm">{opt.label}</span>
+                    <span className="truncate text-sm">{opt.label}</span>
+                  </CheckboxLabel>
+                )
+              })}
+            </div>
+          </section>
+
+          <section className="flex flex-col gap-2">
+            <h3 className="text-sm font-medium text-foreground">Тип спреда</h3>
+            <div className="grid grid-cols-3 gap-x-2 gap-y-1">
+              {SPREAD_TYPE_OPTIONS.map((opt) => {
+                const checked = spreadTypes.has(opt.id)
+                return (
+                  <CheckboxLabel
+                    key={opt.id}
+                    className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 hover:bg-muted/50"
+                  >
+                    <Checkbox
+                      checked={checked}
+                      onCheckedChange={() => toggleSpreadType(opt.id)}
+                      aria-label={opt.label}
+                    />
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate text-sm">{opt.label}</span>
+                      <span className="truncate text-xs text-muted-foreground">{opt.hint}</span>
+                    </span>
                   </CheckboxLabel>
                 )
               })}

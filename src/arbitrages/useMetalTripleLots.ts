@@ -42,7 +42,7 @@ const POLL_MS = 30_000
  * - GLD/SLV тройники — от LAST GOLD/SILV;
  * - EUR/USD/ED — средняя USD-нога от LAST ED;
  * - SI/CNY/UCNY — средняя CNY-нога от LAST UCNY;
- * - SI/CNY — CNY = LAST(SI)/LAST(CNY)/1000 (Alor REST → WS);
+ * - SI|EU/CNY — CNY = LAST(left)/LAST(CNY)/1000 (Alor REST → WS);
  * - USDRUBF|EURRUBF/CNYRUBF — CNYRUBF = LAST(FX)/LAST(CNYRUBF);
  * - иначе исходные lotRatios пары.
  */
@@ -96,7 +96,7 @@ export function useMetalTripleLots(
               ? 'Vantage CNH'
               : 'FXPRO CNH'
             : siCnyPair
-              ? 'SI/CNY'
+              ? `${leftCode?.split('-')[0] ?? 'FX'}/CNY`
               : fxCnyrubfPair
                 ? `${leftCode}/${rightCode}`
                 : null

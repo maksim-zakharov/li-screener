@@ -202,14 +202,14 @@ export function resolveUcnyFxTripleLotRatios(
 }
 
 /**
- * Пара SI-…/CNY-… (оба FORTS, номинал $1000 и ¥1000).
- * 1 SI ↔ LAST(SI) / LAST(CNY) / 1000 лотов CNY.
+ * Пара SI|EU-…/CNY-… (оба FORTS; SI $1000, EU €1000, CNY ¥1000).
+ * 1 left ↔ LAST(left) / LAST(CNY) / 1000 лотов CNY.
  */
 export function isSiCnyFxPair(codes: readonly string[]): boolean {
   if (codes.length !== 2) {
     return false
   }
-  return /^SI-\d/i.test(codes[0]!) && /^CNY-\d/i.test(codes[1]!)
+  return /^(SI|EU)-\d/i.test(codes[0]!) && /^CNY-\d/i.test(codes[1]!)
 }
 
 /** Префикс forex-брокера в тикере арбитража. */
@@ -556,28 +556,28 @@ function cexGoldSilverBasisPair(
 }
 
 /**
- * Лотности SI/CNY: на 1 SI лотов CNY = LAST(SI) / LAST(CNY) / 1000.
- * SI в Alor/ISS часто ~83000 — тогда /1000; если уже ~83 — не делим повторно.
+ * Лотности SI|EU/CNY: на 1 left лотов CNY = LAST(left) / LAST(CNY) / 1000.
+ * SI/EU в Alor/ISS часто ~83000 — тогда /1000; если уже ~83 — не делим повторно.
  */
 export function resolveSiCnyPairLotRatios(
-  siLast: number | null | undefined,
+  leftLast: number | null | undefined,
   cnyLast: number | null | undefined,
 ): { lotRatios: number[]; defaultBaseLots: number } {
   if (
-    siLast == null ||
+    leftLast == null ||
     cnyLast == null ||
-    !Number.isFinite(siLast) ||
+    !Number.isFinite(leftLast) ||
     !Number.isFinite(cnyLast) ||
-    !(siLast > 0) ||
+    !(leftLast > 0) ||
     !(cnyLast > 0)
   ) {
     return { lotRatios: [1, 0], defaultBaseLots: 1 }
   }
-  const siNorm = siLast >= 1000 ? siLast / 1000 : siLast
-  return { lotRatios: [1, siNorm / cnyLast], defaultBaseLots: 1 }
+  const leftNorm = leftLast >= 1000 ? leftLast / 1000 : leftLast
+  return { lotRatios: [1, leftNorm / cnyLast], defaultBaseLots: 1 }
 }
 
-/** Пара SI/CNY: вторая нога пересчитывается от LAST SI и LAST CNY. */
+/** Пара SI|EU/CNY: вторая нога пересчитывается от LAST left и LAST CNY. */
 function siCnyFxPair(ticker: string, description = ''): ArbPair {
   const { lotRatios, defaultBaseLots } = resolveSiCnyPairLotRatios(null, null)
   return {
@@ -1036,7 +1036,9 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   // NG: текущий + следующий (NG-12.26 last 2026-12-29, NG-1.27 last 2027-01-27)
   calendarPair('NG-12.26/NG-1.27'),
   calendarPair('ED-12.26/ED-3.27'),
+  calendarPair('SI-12.26/SI-3.27'),
   calendarPair('EU-12.26/EU-3.27'),
+  calendarPair('CNY-12.26/CNY-3.27'),
   calendarPair('CNY-12.26/CNYRUBF'),
   calendarPair('CNY-3.27/CNYRUBF'),
   calendarPair('SI-12.26/USDRUBF'),
@@ -1059,6 +1061,10 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   siCnyFxPair('SI-3.27/CNY-3.27'),
   siCnyFxPair('SI-12.26/CNY-3.27'),
   siCnyFxPair('SI-3.27/CNY-12.26'),
+  siCnyFxPair('EU-12.26/CNY-12.26'),
+  siCnyFxPair('EU-3.27/CNY-3.27'),
+  siCnyFxPair('EU-12.26/CNY-3.27'),
+  siCnyFxPair('EU-3.27/CNY-12.26'),
   fxCnyrubfPair('USDRUBF/CNYRUBF'),
   fxCnyrubfPair('EURRUBF/CNYRUBF'),
   edFxTriplePair('EURRUBF/USDRUBF/ED-12.26'),
@@ -1299,8 +1305,17 @@ export type ArbSourceId =
   | 'vantage'
   | 'gerchik'
 
-/** Категория спреда. */
-export type ArbCategoryId = 'forex' | 'moexStocks' | 'usStocks' | 'crypto'
+/**
+ * Категория спреда.
+ * Бывший `forex` разделён на валюту / металлы / сырьё.
+ */
+export type ArbCategoryId =
+  | 'currency'
+  | 'metals'
+  | 'commodities'
+  | 'moexStocks'
+  | 'usStocks'
+  | 'crypto'
 
 /**
  * @deprecated плашки заменены на {@link ArbSourceId} + {@link ArbCategoryId}.
@@ -1325,8 +1340,27 @@ export interface ArbForexAvailability {
 /** Источники по умолчанию. */
 export const DEFAULT_ARB_SOURCES: readonly ArbSourceId[] = ['moex']
 
-/** Категории по умолчанию. */
-export const DEFAULT_ARB_CATEGORIES: readonly ArbCategoryId[] = ['forex']
+/** Категории по умолчанию — валюта, металлы и сырьё. */
+export const DEFAULT_ARB_CATEGORIES: readonly ArbCategoryId[] = [
+  'currency',
+  'metals',
+  'commodities',
+]
+
+/**
+ * Тип спреда (подкатегория).
+ * Календарный: ROOT-12.26/ROOT-3.27; квартальный: ROOT-12.26/RUBF;
+ * направленный: SI/CNY и прочие кроссы; тройник: ≥3 ног.
+ */
+export type ArbSpreadTypeId = 'calendar' | 'quarterly' | 'directional' | 'triple'
+
+/** Типы спреда по умолчанию — все открыты. */
+export const DEFAULT_ARB_SPREAD_TYPES: readonly ArbSpreadTypeId[] = [
+  'calendar',
+  'quarterly',
+  'directional',
+  'triple',
+]
 
 /** @deprecated используйте {@link DEFAULT_ARB_SOURCES}. */
 export const DEFAULT_ARB_FILTERS: readonly ArbFilterId[] = ['moex']
@@ -1416,6 +1450,88 @@ function isMoexCryptoCalendarPair(pair: ArbPair): boolean {
   return /^(BTCUSDF|ETHUSDF|SOLUSDF|XRPUSDF|TRXUSDF)\//i.test(pair.ticker)
 }
 
+/** Корни металлов (FORTS / forex / CEX). */
+const ARB_METAL_ROOTS = new Set([
+  'GOLD',
+  'SILV',
+  'SILVER',
+  'PLT',
+  'PLD',
+  'GL',
+  'GLDRUBF',
+  'SLVRUBF',
+  'XAU',
+  'XAG',
+  'XPT',
+  'XPD',
+  'PAXG',
+  'XAUUSD',
+  'XAGUSD',
+  'XPTUSD',
+  'XPDUSD',
+])
+
+/** Корни сырья (нефть / газ). */
+const ARB_COMMODITY_ROOTS = new Set([
+  'BR',
+  'NG',
+  'BRENT',
+  'BRENTOIL',
+  'NATGAS',
+  'NGAS',
+  'CRUDE',
+  'WTI',
+])
+
+/**
+ * Bare-код ноги без биржи/USDT: `HYPERLIQUID:xyz:GOLD` → `GOLD`.
+ */
+function arbBareInstrumentCode(code: string): string {
+  let raw = code.trim().toUpperCase()
+  while (raw.includes(':')) {
+    raw = raw.slice(raw.lastIndexOf(':') + 1)
+  }
+  return raw.replace(/_USDT$/i, '').replace(/USDT$/i, '')
+}
+
+/**
+ * Корень инструмента из кода ноги: `GOLD-12.26` → `GOLD`, `xyz:GOLD` → `GOLD`.
+ */
+function arbInstrumentRoot(code: string): string {
+  const raw = arbBareInstrumentCode(code)
+  const dated = raw.match(/^([A-Z0-9]+?)-\d{1,2}(?:\.\d{2})?$/)
+  if (dated?.[1]) {
+    return dated[1]
+  }
+  return raw
+}
+
+/**
+ * Датированный фьючерс: `GOLD-12.26` / `BR-1.27`.
+ */
+function parseArbDatedFutures(code: string): { root: string; expiry: string } | null {
+  const bare = arbBareInstrumentCode(code)
+  const match = bare.match(/^([A-Z0-9]+)-(\d{1,2}(?:\.\d{2})?)$/)
+  if (!match?.[1] || !match[2]) {
+    return null
+  }
+  return { root: match[1], expiry: match[2] }
+}
+
+/**
+ * Вечник / спот MOEX для квартального спреда (*RUBF, *USDF, TOM, IMOEXF, GLDRUBF…).
+ */
+function isArbPerpetualOrSpotCode(code: string): boolean {
+  const bare = arbBareInstrumentCode(code)
+  if (parseArbDatedFutures(bare)) {
+    return false
+  }
+  if (/(?:RUBF|USDF|_TOM)$/i.test(bare)) {
+    return true
+  }
+  return bare === 'IMOEXF' || bare === 'GLDRUBF' || bare === 'SLVRUBF' || bare === 'CNYRUB_TOM'
+}
+
 /** Категория пары. */
 export function resolveArbCategoryId(pair: ArbPair): ArbCategoryId {
   if (ARB_STOCK_PAIRS.some((item) => item.id === pair.id)) {
@@ -1427,7 +1543,59 @@ export function resolveArbCategoryId(pair: ArbPair): ArbCategoryId {
   if (US_STOCK_CEX_PAIR_IDS.has(pair.id)) {
     return 'usStocks'
   }
-  return 'forex'
+  const roots = arbPairLegCodes(pair).map(arbInstrumentRoot)
+  if (roots.some((root) => ARB_METAL_ROOTS.has(root))) {
+    return 'metals'
+  }
+  if (roots.some((root) => ARB_COMMODITY_ROOTS.has(root))) {
+    return 'commodities'
+  }
+  return 'currency'
+}
+
+/**
+ * Совпадающие корни металла для квартального спреда (вечник / датированный).
+ * `GLDRUBF/GL-3.27` — квартальный; `GLDRUBF*31.1/GOLD-*` — направленный.
+ */
+function isArbMetalQuarterlyRoots(leftRoot: string, rightRoot: string): boolean {
+  const roots = new Set([leftRoot, rightRoot])
+  return (
+    (roots.has('GL') && roots.has('GLDRUBF')) ||
+    (roots.has('SILV') && roots.has('SLVRUBF'))
+  )
+}
+
+/**
+ * Тип спреда пары.
+ * Приоритет: тройник → календарь → квартальный → направленный.
+ * Квартальный: SI/USDRUBF, GLDRUBF/GL; направленный: SI/CNY, GLDRUBF×31.1/GOLD, USDRUBF/CNYRUBF.
+ */
+export function resolveArbSpreadTypeId(pair: ArbPair): ArbSpreadTypeId {
+  const codes = arbPairLegCodes(pair)
+  if (codes.length >= 3) {
+    return 'triple'
+  }
+  if (codes.length !== 2) {
+    return 'directional'
+  }
+  const left = parseArbDatedFutures(codes[0]!)
+  const right = parseArbDatedFutures(codes[1]!)
+  if (left && right && left.root === right.root && left.expiry !== right.expiry) {
+    return 'calendar'
+  }
+  const leftPerp = isArbPerpetualOrSpotCode(codes[0]!)
+  const rightPerp = isArbPerpetualOrSpotCode(codes[1]!)
+  if ((left && rightPerp) || (right && leftPerp)) {
+    const leftRoot = arbInstrumentRoot(codes[0]!)
+    const rightRoot = arbInstrumentRoot(codes[1]!)
+    const isMetal =
+      ARB_METAL_ROOTS.has(leftRoot) || ARB_METAL_ROOTS.has(rightRoot)
+    if (isMetal) {
+      return isArbMetalQuarterlyRoots(leftRoot, rightRoot) ? 'quarterly' : 'directional'
+    }
+    return 'quarterly'
+  }
+  return 'directional'
 }
 
 /** Источник пары (биржа / брокер / чистый MOEX). */
@@ -1466,13 +1634,14 @@ export function resolveArbSourceId(pair: ArbPair): ArbSourceId {
 }
 
 /**
- * Пары по включённым источникам и категориям.
- * Default: MOEX + Forex → календарные FORTS / forex без crypto и без акций.
+ * Пары по включённым источникам, категориям и типам спреда.
+ * Default: MOEX + валюта/металлы/сырьё + все типы спреда (без crypto и без акций).
  */
 export function getArbPairsBySelection(
   sources: ReadonlySet<ArbSourceId> | readonly ArbSourceId[],
   categories: ReadonlySet<ArbCategoryId> | readonly ArbCategoryId[],
   availability: boolean | ArbForexAvailability,
+  spreadTypes: ReadonlySet<ArbSpreadTypeId> | readonly ArbSpreadTypeId[] = DEFAULT_ARB_SPREAD_TYPES,
 ): ArbPair[] {
   const avail =
     typeof availability === 'boolean'
@@ -1480,7 +1649,12 @@ export function getArbPairsBySelection(
       : availability
   const enabledSources = sources instanceof Set ? sources : new Set(sources)
   const enabledCategories = categories instanceof Set ? categories : new Set(categories)
-  if (enabledSources.size === 0 || enabledCategories.size === 0) {
+  const enabledSpreadTypes = spreadTypes instanceof Set ? spreadTypes : new Set(spreadTypes)
+  if (
+    enabledSources.size === 0 ||
+    enabledCategories.size === 0 ||
+    enabledSpreadTypes.size === 0
+  ) {
     return []
   }
 
@@ -1492,6 +1666,9 @@ export function getArbPairsBySelection(
         continue
       }
       if (!enabledCategories.has(resolveArbCategoryId(pair))) {
+        continue
+      }
+      if (!enabledSpreadTypes.has(resolveArbSpreadTypeId(pair))) {
         continue
       }
       seen.add(pair.id)
@@ -1557,7 +1734,9 @@ export function getArbPairsByFilters(
     sources.add(id)
   }
   if (categories.size === 0) {
-    categories.add('forex')
+    categories.add('currency')
+    categories.add('metals')
+    categories.add('commodities')
     categories.add('moexStocks')
     categories.add('usStocks')
     categories.add('crypto')

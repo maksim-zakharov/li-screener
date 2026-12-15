@@ -5,14 +5,17 @@ import {
   DEFAULT_ARB_CATEGORIES,
   DEFAULT_ARB_PAIR,
   DEFAULT_ARB_SOURCES,
+  DEFAULT_ARB_SPREAD_TYPES,
   getArbPairs,
   getArbPairsBySelection,
   resolveArbCategoryId,
   resolveArbSourceId,
+  resolveArbSpreadTypeId,
   type ArbCategoryId,
   type ArbForexAvailability,
   type ArbPair,
   type ArbSourceId,
+  type ArbSpreadTypeId,
 } from '@/arbitrages/arb-pairs'
 import { loadArbPositions } from '@/arbitrages/arb-positions'
 import { useArbQuotes } from '@/arbitrages/useArbQuotes'
@@ -78,14 +81,17 @@ export function ArbitragesPage() {
   const [categories, setCategories] = useState<Set<ArbCategoryId>>(
     () => new Set(DEFAULT_ARB_CATEGORIES),
   )
+  const [spreadTypes, setSpreadTypes] = useState<Set<ArbSpreadTypeId>>(
+    () => new Set(DEFAULT_ARB_SPREAD_TYPES),
+  )
   const [searchParams, setSearchParams] = useSearchParams()
   const selected = useMemo(
     () => resolvePairFromQuery(searchParams.get(TICKER_QUERY), forexAvailability),
     [searchParams, forexAvailability],
   )
   const visiblePairs = useMemo(
-    () => getArbPairsBySelection(sources, categories, forexAvailability),
-    [sources, categories, forexAvailability],
+    () => getArbPairsBySelection(sources, categories, forexAvailability, spreadTypes),
+    [sources, categories, forexAvailability, spreadTypes],
   )
   /**
    * Quotes только для открытого списка (+ выбранный спред и тикеры позиций).
@@ -136,10 +142,11 @@ export function ArbitragesPage() {
     )
   }, [searchParams, selected.ticker, setSearchParams])
 
-  /** Deep-link: включаем источник и категорию выбранной пары. */
+  /** Deep-link: включаем источник, категорию и тип спреда выбранной пары. */
   useEffect(() => {
     const neededSource = resolveArbSourceId(selected)
     const neededCategory = resolveArbCategoryId(selected)
+    const neededSpreadType = resolveArbSpreadTypeId(selected)
     setSources((prev) => {
       if (prev.has(neededSource)) {
         return prev
@@ -154,6 +161,14 @@ export function ArbitragesPage() {
       }
       const next = new Set(prev)
       next.add(neededCategory)
+      return next
+    })
+    setSpreadTypes((prev) => {
+      if (prev.has(neededSpreadType)) {
+        return prev
+      }
+      const next = new Set(prev)
+      next.add(neededSpreadType)
       return next
     })
   }, [selected.id])
@@ -173,8 +188,17 @@ export function ArbitragesPage() {
   )
 
   const ensureSelectionVisible = useCallback(
-    (nextSources: Set<ArbSourceId>, nextCategories: Set<ArbCategoryId>) => {
-      const pairs = getArbPairsBySelection(nextSources, nextCategories, forexAvailability)
+    (
+      nextSources: Set<ArbSourceId>,
+      nextCategories: Set<ArbCategoryId>,
+      nextSpreadTypes: Set<ArbSpreadTypeId>,
+    ) => {
+      const pairs = getArbPairsBySelection(
+        nextSources,
+        nextCategories,
+        forexAvailability,
+        nextSpreadTypes,
+      )
       const stillVisible = pairs.some((pair) => pair.ticker === selected.ticker)
       if (!stillVisible && pairs[0]) {
         onSelect(pairs[0])
@@ -186,17 +210,25 @@ export function ArbitragesPage() {
   const onSourcesChange = useCallback(
     (nextSources: Set<ArbSourceId>) => {
       setSources(new Set(nextSources))
-      ensureSelectionVisible(nextSources, categories)
+      ensureSelectionVisible(nextSources, categories, spreadTypes)
     },
-    [categories, ensureSelectionVisible],
+    [categories, spreadTypes, ensureSelectionVisible],
   )
 
   const onCategoriesChange = useCallback(
     (nextCategories: Set<ArbCategoryId>) => {
       setCategories(new Set(nextCategories))
-      ensureSelectionVisible(sources, nextCategories)
+      ensureSelectionVisible(sources, nextCategories, spreadTypes)
     },
-    [sources, ensureSelectionVisible],
+    [sources, spreadTypes, ensureSelectionVisible],
+  )
+
+  const onSpreadTypesChange = useCallback(
+    (nextSpreadTypes: Set<ArbSpreadTypeId>) => {
+      setSpreadTypes(new Set(nextSpreadTypes))
+      ensureSelectionVisible(sources, categories, nextSpreadTypes)
+    },
+    [sources, categories, ensureSelectionVisible],
   )
 
   const onSelectFromTable = useCallback(
@@ -214,8 +246,10 @@ export function ArbitragesPage() {
     selectedTicker: selected.ticker,
     sources,
     categories,
+    spreadTypes,
     onSourcesChange,
     onCategoriesChange,
+    onSpreadTypesChange,
     availability: forexAvailability,
     quotes,
   }

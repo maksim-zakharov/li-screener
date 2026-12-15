@@ -5,6 +5,7 @@ import {
   type ArbForexAvailability,
   type ArbPair,
   type ArbSourceId,
+  type ArbSpreadTypeId,
 } from '@/arbitrages/arb-pairs'
 import {
   formatArbNumber,
@@ -44,10 +45,14 @@ interface ArbitragesListProps {
   sources: ReadonlySet<ArbSourceId>
   /** Включённые категории */
   categories: ReadonlySet<ArbCategoryId>
+  /** Включённые типы спреда */
+  spreadTypes: ReadonlySet<ArbSpreadTypeId>
   /** Смена источников */
   onSourcesChange: (sources: Set<ArbSourceId>) => void
   /** Смена категорий */
   onCategoriesChange: (categories: Set<ArbCategoryId>) => void
+  /** Смена типов спреда */
+  onSpreadTypesChange: (spreadTypes: Set<ArbSpreadTypeId>) => void
   /** Доступность брокеров */
   availability: ArbForexAvailability
   /** Live-котировки (если не переданы — подписка внутри) */
@@ -67,8 +72,10 @@ export function ArbitragesList({
   onSelect,
   sources,
   categories,
+  spreadTypes,
   onSourcesChange,
   onCategoriesChange,
+  onSpreadTypesChange,
   availability,
   quotes: quotesProp,
   showDetails = true,
@@ -291,8 +298,10 @@ export function ArbitragesList({
         onOpenChange={setSettingsOpen}
         sources={sources}
         categories={categories}
+        spreadTypes={spreadTypes}
         onSourcesChange={onSourcesChange}
         onCategoriesChange={onCategoriesChange}
+        onSpreadTypesChange={onSpreadTypesChange}
         availability={availability}
       />
     </aside>
