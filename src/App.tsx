@@ -15,6 +15,7 @@ import { ArbitragesPage } from '@/pages/ArbitragesPage'
 import { BalancesPage } from '@/pages/BalancesPage'
 import { ClustersPage } from '@/pages/ClustersPage'
 import { HomePage } from '@/pages/HomePage'
+import { OiScreenerPage } from '@/pages/OiScreenerPage/OiScreenerPage'
 import { OpenInterestPage } from '@/pages/OpenInterestPage'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 import { useIsMobile } from '@/useIsMobile'
@@ -25,13 +26,22 @@ const BacktestingReplayPage = lazy(() =>
   })),
 )
 
-/** ОИ: только Tauri / Vite DEV и не мобилка. */
+/** ОИ (TV): только Tauri / Vite DEV и не мобилка. */
 function OpenInterestRoute() {
   const isMobile = useIsMobile()
   if (isMobile || !isOiPageEnabled()) {
     return <Navigate to="/" replace />
   }
   return <OpenInterestPage />
+}
+
+/** Скринер ОИ (сетка FUTOI): только Tauri / Vite DEV и не мобилка. */
+function OiScreenerRoute() {
+  const isMobile = useIsMobile()
+  if (isMobile || !isOiPageEnabled()) {
+    return <Navigate to="/" replace />
+  }
+  return <OiScreenerPage />
 }
 
 /** Replay: только Tauri. */
@@ -76,6 +86,7 @@ function App() {
             <Route path="arbitrages" element={<ArbitragesPage />} />
             <Route path="clusters" element={<ClustersPage />} />
             <Route path="oi" element={<OpenInterestRoute />} />
+            <Route path="oi-screener" element={<OiScreenerRoute />} />
             <Route path="balances" element={<BalancesRoute />} />
             <Route path="replay" element={<ReplayRoute />} />
             {/* Старый путь → объединённые «Кластера» */}

@@ -33,6 +33,7 @@ const DEFAULT_NAV_ITEMS: AppHeaderNavItem[] = [
   { to: '/arbitrages', label: 'Арбитражи' },
   { to: '/clusters', label: 'Кластера' },
   { to: '/oi', label: 'ОИ' },
+  { to: '/oi-screener', label: 'Скринер ОИ' },
   { to: '/balances', label: 'Балансы' },
   { to: '/replay', label: 'Replay' },
 ]
@@ -54,7 +55,7 @@ export function AppHeader({ items = DEFAULT_NAV_ITEMS }: AppHeaderProps) {
     const showReplay = isReplayPageEnabled()
     const showBalances = isTauriShell()
     return items.filter((item) => {
-      if (item.to === '/oi') return showOi
+      if (item.to === '/oi' || item.to === '/oi-screener') return showOi
       if (item.to === '/replay') return showReplay
       if (item.to === '/balances') return showBalances
       return true

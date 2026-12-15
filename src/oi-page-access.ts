@@ -1,12 +1,13 @@
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 
 /**
- * Страница ОИ: только Tauri или Vite DEV (не prod web/PWA).
+ * Страница ОИ (скринер): только Tauri.
+ * Vite DEV без Tauri — для локальной вёрстки сетки.
  * Мобилку режет отдельно через `useIsMobile`.
  */
 export function isOiPageEnabled(): boolean {
-  if (import.meta.env.DEV) {
+  if (isTauriShell()) {
     return true
   }
-  return isTauriShell()
+  return import.meta.env.DEV
 }
