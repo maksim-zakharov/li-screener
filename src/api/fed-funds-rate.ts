@@ -130,14 +130,14 @@ async function fetchNyFedPayload(pathWithQuery: string): Promise<unknown> {
     const { unwrapCryptoProxyResponseBody } = await import(
       '@/api/common/unwrap-crypto-proxy-response'
     )
-    const payload = await fetchJson<unknown>({
+    const payload = (await fetchJson({
       path: '/crypto/proxy',
       method: 'POST',
       body: {
         method: 'GET',
         url: directUrl,
       },
-    })
+    })) as unknown
     const unwrapped = unwrapCryptoProxyResponseBody(payload)
     if (typeof unwrapped === 'string') {
       return JSON.parse(unwrapped) as unknown

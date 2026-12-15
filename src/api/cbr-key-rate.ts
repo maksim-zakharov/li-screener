@@ -97,7 +97,7 @@ async function fetchCbrKeyRateXml(): Promise<string> {
   const { unwrapCryptoProxyResponseBody } = await import(
     '@/api/common/unwrap-crypto-proxy-response'
   )
-  const payload = await fetchJson<unknown>({
+  const payload = (await fetchJson({
     path: '/crypto/proxy',
     method: 'POST',
     body: {
@@ -109,7 +109,7 @@ async function fetchCbrKeyRateXml(): Promise<string> {
       },
       body: buildCbrKeyRateSoapEnvelope(),
     },
-  })
+  })) as unknown
   const unwrapped = unwrapCryptoProxyResponseBody(payload)
   return typeof unwrapped === 'string' ? unwrapped : String(unwrapped ?? '')
 }

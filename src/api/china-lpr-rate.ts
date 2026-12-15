@@ -52,14 +52,14 @@ async function fetchChinaLprPayload(): Promise<unknown> {
   const { unwrapCryptoProxyResponseBody } = await import(
     '@/api/common/unwrap-crypto-proxy-response'
   )
-  const raw = await fetchJson<unknown>({
+  const raw = (await fetchJson({
     path: '/crypto/proxy',
     method: 'POST',
     body: {
       method: 'GET',
       url: CHINA_LPR_DIRECT_URL,
     },
-  })
+  })) as unknown
   let payload = unwrapCryptoProxyResponseBody(raw)
   if (typeof payload === 'string') {
     try {
