@@ -87,9 +87,21 @@ export function useChartFairSiOverlay(
     const gen = ++genRef.current
     let cancelled = false
 
+    const readActiveChart = (): ReturnType<IChartingLibraryWidget['activeChart']> | null => {
+      // После chartWidget.remove() / смены маршрута _innerAPI уже null.
+      if (widgetRef.current !== widget) {
+        return null
+      }
+      try {
+        return widget.activeChart()
+      } catch {
+        return null
+      }
+    }
+
     const sync = async () => {
       try {
-        const chartApi = widget.activeChart()
+        const chartApi = readActiveChart()
         if (!chartApi) {
           return
         }
@@ -145,17 +157,24 @@ export function useChartFairSiOverlay(
         if (cancelled || gen !== genRef.current) {
           if (id) {
             try {
-              chartApi.removeEntity(id, { disableUndo: true })
+              const live = readActiveChart()
+              live?.removeEntity(id, { disableUndo: true })
             } catch {
               // ignore
             }
           }
           return
         }
-        removeAllFairOverlays(chartApi, id ?? null)
+        const live = readActiveChart()
+        if (!live) {
+          return
+        }
+        removeAllFairOverlays(live, id ?? null)
         studyIdRef.current = id ?? null
       } catch (err) {
-        console.warn('Fair quarterly Overlay:', err)
+        if (!cancelled) {
+          console.warn('Fair quarterly Overlay:', err)
+        }
       }
     }
 
@@ -163,9 +182,13 @@ export function useChartFairSiOverlay(
 
     return () => {
       cancelled = true
-      const chartApi = widget.activeChart?.()
-      if (chartApi) {
-        removeAllFairOverlays(chartApi)
+      try {
+        const chartApi = readActiveChart()
+        if (chartApi) {
+          removeAllFairOverlays(chartApi)
+        }
+      } catch {
+        // виджет уже снят при уходе с /arbs
       }
       studyIdRef.current = null
     }
