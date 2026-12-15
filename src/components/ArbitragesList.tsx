@@ -131,10 +131,13 @@ export function ArbitragesList({
       if (vb == null) {
         return -1
       }
-      if (va === vb) {
+      /** Потенциал — по |машке|, чтобы ± одинаково высоко при desc. */
+      const sa = sortKey === 'maDelta' ? Math.abs(va) : va
+      const sb = sortKey === 'maDelta' ? Math.abs(vb) : vb
+      if (sa === sb) {
         return a.ticker.localeCompare(b.ticker, 'ru')
       }
-      return (va < vb ? -1 : 1) * dir
+      return (sa < sb ? -1 : 1) * dir
     })
     return list
   }, [bbByTicker, filteredPairs, quotes, sortDir, sortKey])
