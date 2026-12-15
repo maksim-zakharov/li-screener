@@ -1,3 +1,4 @@
+import type { GridSize } from '@/components/GridSizeSelector'
 import {
   DEFAULT_TRADE_CARD_FILTERS,
   normalizeTradeCardFilters,
@@ -15,6 +16,49 @@ export interface TradesWorkspaceItem {
 }
 
 const STORAGE_KEY = 'li-screener-trades-workspace'
+const GRID_SIZE_KEY = 'li-screener-trades-grid-size'
+
+/** Сетка по умолчанию. */
+export const TRADES_DEFAULT_GRID_SIZE: GridSize = { rows: 2, cols: 2 }
+
+/**
+ * Ограничивает размер сетки 1…10.
+ */
+export function clampTradesGridSize(size: GridSize): GridSize {
+  const rows =
+    typeof size.rows === 'number' && Number.isFinite(size.rows)
+      ? Math.min(10, Math.max(1, Math.floor(size.rows)))
+      : TRADES_DEFAULT_GRID_SIZE.rows
+  const cols =
+    typeof size.cols === 'number' && Number.isFinite(size.cols)
+      ? Math.min(10, Math.max(1, Math.floor(size.cols)))
+      : TRADES_DEFAULT_GRID_SIZE.cols
+  return { rows, cols }
+}
+
+/**
+ * Загружает размер сетки карточек.
+ */
+export function loadTradesGridSize(): GridSize {
+  try {
+    const raw = localStorage.getItem(GRID_SIZE_KEY)
+    if (!raw) return { ...TRADES_DEFAULT_GRID_SIZE }
+    const parsed = JSON.parse(raw) as Partial<GridSize>
+    return clampTradesGridSize({
+      rows: typeof parsed.rows === 'number' ? parsed.rows : TRADES_DEFAULT_GRID_SIZE.rows,
+      cols: typeof parsed.cols === 'number' ? parsed.cols : TRADES_DEFAULT_GRID_SIZE.cols,
+    })
+  } catch {
+    return { ...TRADES_DEFAULT_GRID_SIZE }
+  }
+}
+
+/**
+ * Сохраняет размер сетки карточек.
+ */
+export function saveTradesGridSize(size: GridSize): void {
+  localStorage.setItem(GRID_SIZE_KEY, JSON.stringify(clampTradesGridSize(size)))
+}
 
 /**
  * Загружает карточки рабочего пространства из localStorage.

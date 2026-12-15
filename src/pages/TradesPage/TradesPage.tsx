@@ -1,4 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { GridSizeSelectorButton } from '@/components/GridSizeSelectorButton'
+import type { GridSize } from '@/components/GridSizeSelector'
+import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { InstrumentTradesCard } from '@/pages/TradesPage/InstrumentTradesCard'
@@ -9,7 +13,9 @@ import {
 import type { TradeCardFilters } from '@/pages/TradesPage/trade-filters'
 import {
   createDefaultTradeFilters,
+  loadTradesGridSize,
   loadTradesWorkspace,
+  saveTradesGridSize,
   saveTradesWorkspace,
   type TradesWorkspaceItem,
 } from '@/pages/TradesPage/trades-workspace-storage'
@@ -24,11 +30,35 @@ export function TradesPage() {
   const [searchResults, setSearchResults] = useState<MoexInstrumentSearchHit[]>([])
   const [searchLoading, setSearchLoading] = useState(false)
   const [workspace, setWorkspace] = useState<TradesWorkspaceItem[]>(() => loadTradesWorkspace())
+  const [gridSize, setGridSize] = useState<GridSize>(() => loadTradesGridSize())
+  const [page, setPage] = useState(0)
   const searchRequestIdRef = useRef(0)
+
+  const cellCount = Math.max(1, gridSize.rows * gridSize.cols)
+  const pageCount = Math.max(1, Math.ceil(Math.max(workspace.length, 1) / cellCount))
+  const safePage = Math.min(page, pageCount - 1)
+
+  const pageItems = useMemo(() => {
+    const start = safePage * cellCount
+    const slice = workspace.slice(start, start + cellCount)
+    const padded: Array<TradesWorkspaceItem | null> = [...slice]
+    while (padded.length < cellCount) {
+      padded.push(null)
+    }
+    return padded
+  }, [workspace, safePage, cellCount])
 
   useEffect(() => {
     saveTradesWorkspace(workspace)
   }, [workspace])
+
+  useEffect(() => {
+    saveTradesGridSize(gridSize)
+  }, [gridSize])
+
+  useEffect(() => {
+    setPage((prev) => Math.min(prev, Math.max(0, pageCount - 1)))
+  }, [pageCount])
 
   useEffect(() => {
     const query = searchInput.trim()
@@ -114,15 +144,17 @@ export function TradesPage() {
     )
   }
 
+  const handleGridSizeChange = (size: GridSize) => {
+    setGridSize(size)
+    setPage(0)
+  }
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 px-3 pb-3 pt-2">
-      <div className="relative mx-auto w-full max-w-xl shrink-0 space-y-1">
-        <h1 className="text-lg font-semibold tracking-tight">Сделки</h1>
-        <p className="text-sm text-muted-foreground">
-          Поиск по вхождению — выбранный инструмент добавляется карточкой в рабочее пространство.
-        </p>
+      <div className="relative flex w-full shrink-0 items-center gap-3">
+        <h1 className="shrink-0 text-lg font-semibold tracking-tight">Сделки</h1>
         <form
-          className="flex gap-2"
+          className="flex min-w-0 flex-1 gap-2"
           onSubmit={(event) => {
             event.preventDefault()
             addFromInput()
@@ -173,6 +205,41 @@ export function TradesPage() {
             Добавить
           </button>
         </form>
+        {pageCount > 1 ? (
+          <div className="flex shrink-0 items-center gap-1">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={safePage <= 0}
+              aria-label="Предыдущая страница сетки"
+              onClick={() => setPage((p) => Math.max(0, p - 1))}
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </Button>
+            <span className="min-w-[3rem] text-center text-xs tabular-nums text-muted-foreground">
+              {safePage + 1}/{pageCount}
+            </span>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              disabled={safePage >= pageCount - 1}
+              aria-label="Следующая страница сетки"
+              onClick={() => setPage((p) => Math.min(pageCount - 1, p + 1))}
+            >
+              <ChevronRight className="h-4 w-4" />
+            </Button>
+          </div>
+        ) : null}
+        <GridSizeSelectorButton
+          value={gridSize}
+          onSelect={handleGridSizeChange}
+          maxRows={10}
+          maxCols={10}
+          compact
+          triggerClassName="h-10 w-10"
+        />
       </div>
 
       {workspace.length === 0 ? (
@@ -180,18 +247,29 @@ export function TradesPage() {
           Добавьте инструмент — карточка появится здесь
         </div>
       ) : (
-        <div className="grid min-h-0 flex-1 auto-rows-[minmax(18rem,1fr)] grid-cols-1 gap-px overflow-auto md:grid-cols-2 xl:grid-cols-3">
-          {workspace.map((item) => (
-            <div key={item.symbol} className="min-h-[18rem]">
-              <InstrumentTradesCard
-                symbol={item.symbol}
-                title={item.title}
-                filters={item.filters}
-                onFiltersChange={(filters) => updateFilters(item.symbol, filters)}
-                onRemove={removeInstrument}
-              />
-            </div>
-          ))}
+        <div
+          className="grid min-h-0 flex-1 gap-px overflow-hidden"
+          style={{
+            gridTemplateColumns: `repeat(${gridSize.cols}, minmax(0, 1fr))`,
+            gridTemplateRows: `repeat(${gridSize.rows}, minmax(0, 1fr))`,
+          }}
+        >
+          {pageItems.map((item, index) => {
+            if (!item) {
+              return <div key={`empty-${safePage}-${index}`} className="min-h-0" />
+            }
+            return (
+              <div key={item.symbol} className="min-h-0 overflow-hidden">
+                <InstrumentTradesCard
+                  symbol={item.symbol}
+                  title={item.title}
+                  filters={item.filters}
+                  onFiltersChange={(filters) => updateFilters(item.symbol, filters)}
+                  onRemove={removeInstrument}
+                />
+              </div>
+            )
+          })}
         </div>
       )}
     </div>
