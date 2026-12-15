@@ -20,7 +20,6 @@ import {
   applyTapeUpsert,
   mapAlorTradeToPrint,
   splitTradesDayChunksNewestFirst,
-  TRADES_DAY_FETCH_CHUNK_MS,
 } from '@/pages/TradesPage/trades-tape-helpers'
 
 export {
