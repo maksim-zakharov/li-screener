@@ -72,6 +72,11 @@ const ENABLED_FEATURES: TradingTerminalFeatureset[] = [
   /** Рисунки отдельно от layout — saveLineToolsAndGroups / loadLineToolsAndGroups */
   'saveload_separate_drawings_storage',
   'determine_first_data_request_size_using_visible_range' as TradingTerminalFeatureset,
+  /** Symbol Search: сборка спредов A/B/*factor */
+  'show_spread_operators',
+  'allow_arbitrary_symbol_search_input',
+  'hide_exponentiation_spread_operator',
+  'hide_reciprocal_spread_operator',
 ]
 
 /** Нормализация тикера для сравнения (без биржи, upper). */

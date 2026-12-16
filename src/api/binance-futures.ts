@@ -415,3 +415,60 @@ export async function fetchBinanceCandles(opts: {
   }
   return out.sort((a, b) => a.time - b.time)
 }
+
+/** Элемент Symbol Search Binance USDT-M. */
+export interface BinanceSymbolSearchItem {
+  /** Chart-тикер `BINANCE:BTCUSDT` */
+  symbol: string
+  /** Описание */
+  description: string
+}
+
+let cachedExchangeSymbols: BinanceSymbolSearchItem[] | null = null
+
+/**
+ * Symbol Search по exchangeInfo (кэш списка USDT-M).
+ */
+export async function searchBinanceSymbols(query: string): Promise<BinanceSymbolSearchItem[]> {
+  const needle = query.trim().toUpperCase().replace(/^BINANCE:/, '')
+  if (!cachedExchangeSymbols) {
+    try {
+      const response = await fetch(resolveBinanceFapiUrl('/fapi/v1/exchangeInfo'))
+      if (!response.ok) {
+        throw new Error(`Binance exchangeInfo HTTP ${response.status}`)
+      }
+      const raw = (await response.json()) as {
+        symbols?: Array<{ symbol?: string; status?: string; quoteAsset?: string }>
+      }
+      cachedExchangeSymbols = (raw.symbols ?? [])
+        .filter((row) => {
+          const symbol = String(row.symbol ?? '').toUpperCase()
+          const status = String(row.status ?? '').toUpperCase()
+          const quote = String(row.quoteAsset ?? '').toUpperCase()
+          return quote === 'USDT' && symbol.endsWith('USDT') && (!status || status === 'TRADING')
+        })
+        .map((row) => {
+          const symbol = String(row.symbol ?? '')
+            .trim()
+            .toUpperCase()
+          return {
+            symbol: `BINANCE:${symbol}`,
+            description: `${symbol} · Binance USDT-M`,
+          }
+        })
+        .sort((a, b) => a.symbol.localeCompare(b.symbol))
+    } catch (error) {
+      console.warn('Binance Symbol Search:', error)
+      cachedExchangeSymbols = []
+    }
+  }
+  if (!needle) {
+    return cachedExchangeSymbols.slice(0, 100)
+  }
+  return cachedExchangeSymbols
+    .filter(
+      (item) =>
+        item.symbol.includes(needle) || item.description.toUpperCase().includes(needle),
+    )
+    .slice(0, 100)
+}

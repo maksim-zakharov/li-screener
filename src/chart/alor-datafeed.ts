@@ -37,6 +37,7 @@ import {
   fetchBinanceFuturesQuotes,
   isBinanceChartTicker,
   mapTfToBinanceInterval,
+  searchBinanceSymbols,
 } from '@/api/binance-futures'
 import {
   subscribeBinanceKline,
@@ -107,6 +108,11 @@ import {
   MOEX_SPREAD_MULTIPLE,
   parseCompositeTicker as parseCompositeTickerRaw,
 } from '@/chart/alor-spread'
+import {
+  resolveSymbolSearchNeedle,
+  resolveSymbolSearchQuery,
+  resolveSymbolSearchVenue,
+} from '@/chart/symbol-search-query'
 import {
   buildFairQuarterlyBarFromSeries,
   fetchChartFairForeignRateSeries,
@@ -276,11 +282,21 @@ function parseExchangeFilter(exchange: string): string[] {
     .filter(Boolean)
 }
 
-/** Нужен ли поиск по конкретной CEX-бирже (только если биржа выбрана явно). */
-function wantsCexExchangeSearch(exchange: string, venue: string): boolean {
+/**
+ * Нужен ли поиск по конкретной CEX-бирже.
+ * Включаем: фильтр «все» / явная биржа / префикс в query (`BINANCE:BTC`).
+ */
+function wantsCexExchangeSearch(
+  exchange: string,
+  venue: string,
+  queryVenue: string | null = null,
+): boolean {
+  if (queryVenue) {
+    return queryVenue === venue || (venue === 'GATEIO' && queryVenue === 'GATE')
+  }
   const parts = parseExchangeFilter(exchange)
   if (parts.length === 0) {
-    return false
+    return true
   }
   return parts.some((ex) => ex === venue || (venue === 'GATEIO' && ex === 'GATE'))
 }
@@ -1261,20 +1277,25 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     onResult: SearchSymbolsCallback,
   ): Promise<void> {
     try {
-      const query = bareSymbol(userInput.split('/')[0] ?? userInput)
+      const query = resolveSymbolSearchQuery(userInput)
+      const queryVenue = resolveSymbolSearchVenue(query)
+      const searchNeedle = resolveSymbolSearchNeedle(query)
       const fxOnly = wantsFxproOnly(exchange)
       const cexOnly = wantsCexOnly(exchange)
       const includeFxpro =
         wantsFxproSearch(exchange) &&
-        (symbolType === '' || symbolType === 'forex' || symbolType === 'spot')
-      const includeCexFutures = symbolType === '' || symbolType === 'futures'
+        (symbolType === '' || symbolType === 'forex' || symbolType === 'spot') &&
+        (queryVenue == null || queryVenue === 'FXPRO')
+      const includeCexFutures =
+        (symbolType === '' || symbolType === 'futures') &&
+        (queryVenue == null || CEX_SEARCH_EXCHANGES.has(queryVenue))
 
       const seen = new Set<string>()
       const mapped: SearchSymbolResultItem[] = []
 
       if (includeFxpro) {
         try {
-          const fxRows = await searchFxproSymbols(query)
+          const fxRows = await searchFxproSymbols(searchNeedle || query)
           for (const row of fxRows) {
             if (seen.has(row.symbol)) {
               continue
@@ -1303,7 +1324,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             return
           }
           try {
-            const rows = await search(query)
+            const rows = await search(searchNeedle)
             for (const row of rows) {
               if (seen.has(row.symbol)) {
                 continue
@@ -1321,15 +1342,29 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             console.warn(`${venue} Symbol Search:`, error)
           }
         }
-        await pushCex('ASTER', wantsCexExchangeSearch(exchange, 'ASTER'), searchAsterSymbols)
-        await pushCex('BYBIT', wantsCexExchangeSearch(exchange, 'BYBIT'), searchBybitSymbols)
-        await pushCex('GATEIO', wantsCexExchangeSearch(exchange, 'GATEIO'), searchGateSymbols)
-        // Binance search через exchangeInfo — опционально через aster-style; BN уже в парах.
-        // Для единообразия TV-листа: если выбран BINANCE — ищем Aster/Bybit pattern нет;
-        // оставляем ASTER/BYBIT/GATEIO как в плане.
+        await pushCex(
+          'BINANCE',
+          wantsCexExchangeSearch(exchange, 'BINANCE', queryVenue),
+          searchBinanceSymbols,
+        )
+        await pushCex(
+          'ASTER',
+          wantsCexExchangeSearch(exchange, 'ASTER', queryVenue),
+          searchAsterSymbols,
+        )
+        await pushCex(
+          'BYBIT',
+          wantsCexExchangeSearch(exchange, 'BYBIT', queryVenue),
+          searchBybitSymbols,
+        )
+        await pushCex(
+          'GATEIO',
+          wantsCexExchangeSearch(exchange, 'GATEIO', queryVenue),
+          searchGateSymbols,
+        )
       }
 
-      if (fxOnly || cexOnly) {
+      if (fxOnly || cexOnly || (queryVenue != null && CEX_SEARCH_EXCHANGES.has(queryVenue))) {
         onResult(mapped)
         return
       }

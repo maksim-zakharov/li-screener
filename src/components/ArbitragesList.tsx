@@ -1,21 +1,10 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useEffect, useMemo, useState } from 'react'
 import { Plus, Search, Settings2, Star, Trash2 } from 'lucide-react'
-import {
-  applyCompositeLegSymbol,
-  resolveCompositeLegEdit,
-} from '@/arbitrages/arb-custom-spread-input'
-import {
-  buildArbLegCatalog,
-  filterArbLegCatalog,
-  looksLikeExternalArbLegQuery,
-} from '@/arbitrages/arb-leg-catalog'
 import {
   loadArbListFavorites,
   saveArbListFavorites,
 } from '@/arbitrages/arb-list-favorites-storage'
 import {
-  getArbPairs,
   type ArbCategoryId,
   type ArbForexAvailability,
   type ArbPair,
@@ -29,18 +18,10 @@ import {
 } from '@/arbitrages/arb-quote'
 import { useArbBbDelta } from '@/arbitrages/useArbBbDelta'
 import { useArbQuotes } from '@/arbitrages/useArbQuotes'
+import { ArbInstrumentSearchDialog } from '@/components/ArbInstrumentSearchDialog'
 import { ArbListSettingsDialog } from '@/components/ArbListSettingsDialog'
 import { ArbSpreadDetailsCard } from '@/components/ArbSpreadDetailsCard'
 import { Button } from '@/components/ui/button'
-import {
-  Dialog,
-  DialogBody,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Tabs } from '@/components/ui/tabs'
 import {
@@ -53,10 +34,6 @@ import {
 } from '@/components/ui/table'
 import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
 import { cn } from '@/lib/utils'
-import {
-  searchMoexInstrumentsByContains,
-  type MoexInstrumentSearchHit,
-} from '@/pages/TradesPage/search-moex-instruments'
 import { useIsMobile } from '@/useIsMobile'
 
 /** Колонки сортировки списка. */
@@ -65,15 +42,6 @@ type SortKey = 'ticker' | 'last' | 'changePercent' | 'bbDelta' | 'maDelta'
 type SortDir = 'asc' | 'desc'
 /** Вкладка списка: все спреды / избранное. */
 type ListTab = 'spreads' | 'favorites'
-/** Подсказка автокомплита в диалоге добавления. */
-type AddSuggestion =
-  | { kind: 'spread'; ticker: string; subtitle: string }
-  | { kind: 'leg'; symbol: string; subtitle: string }
-
-/** Debounce поиска MOEX в диалоге кастомного спреда. */
-const ADD_SEARCH_DEBOUNCE_MS = 300
-/** Лимит подсказок спредов / ног. */
-const ADD_SUGGESTION_LIMIT = 8
 
 interface ArbitragesListProps {
   /** Пары в списке */
@@ -137,20 +105,8 @@ export function ArbitragesList({
   const [favoriteTickers, setFavoriteTickers] = useState<string[]>(() => loadArbListFavorites())
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [addOpen, setAddOpen] = useState(false)
-  const [addTicker, setAddTicker] = useState('')
-  const [addError, setAddError] = useState<string | null>(null)
-  const [legHits, setLegHits] = useState<MoexInstrumentSearchHit[]>([])
-  const [legSearchLoading, setLegSearchLoading] = useState(false)
-  const [suggestIndex, setSuggestIndex] = useState(-1)
-  const [suggestRect, setSuggestRect] = useState<{
-    top: number
-    left: number
-    width: number
-  } | null>(null)
   const [sortKey, setSortKey] = useState<SortKey>('maDelta')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
-  const legSearchRequestIdRef = useRef(0)
-  const addInputRef = useRef<HTMLInputElement | null>(null)
   const quotesFromHook = useArbQuotes(quotesProp ? [] : pairs)
   const quotes = quotesProp ?? quotesFromHook
   const bbByTicker = useArbBbDelta(pairs, quotes)
@@ -162,165 +118,10 @@ export function ArbitragesList({
     () => customTickers ?? new Set<string>(),
     [customTickers],
   )
-  const addLegEdit = useMemo(() => resolveCompositeLegEdit(addTicker), [addTicker])
-  const catalogPairs = useMemo(() => getArbPairs(availability), [availability])
-  const legCatalog = useMemo(() => buildArbLegCatalog(catalogPairs), [catalogPairs])
-  const spreadSuggestions = useMemo(() => {
-    const q = addTicker.trim().toLowerCase()
-    if (q.length < 1) {
-      return [] as Extract<AddSuggestion, { kind: 'spread' }>[]
-    }
-    const out: Extract<AddSuggestion, { kind: 'spread' }>[] = []
-    const seen = new Set<string>()
-    for (const pair of catalogPairs) {
-      const ticker = pair.ticker
-      if (seen.has(ticker)) {
-        continue
-      }
-      const haystack = `${ticker} ${pair.label} ${pair.description}`.toLowerCase()
-      if (!haystack.includes(q)) {
-        continue
-      }
-      seen.add(ticker)
-      out.push({
-        kind: 'spread',
-        ticker,
-        subtitle: pair.description || pair.label,
-      })
-      if (out.length >= ADD_SUGGESTION_LIMIT) {
-        break
-      }
-    }
-    return out
-  }, [addTicker, catalogPairs])
-  const venueLegSuggestions = useMemo(() => {
-    const needle = addLegEdit.searchQuery
-    if (needle.trim().length < 1) {
-      return [] as Extract<AddSuggestion, { kind: 'leg' }>[]
-    }
-    return filterArbLegCatalog(legCatalog, needle, ADD_SUGGESTION_LIMIT, {
-      externalOnly: true,
-    }).map(
-      (entry): Extract<AddSuggestion, { kind: 'leg' }> => ({
-        kind: 'leg',
-        symbol: entry.code,
-        subtitle: entry.venue,
-      }),
-    )
-  }, [addLegEdit.searchQuery, legCatalog])
-  const moexLegSuggestions = useMemo(() => {
-    const needle = addLegEdit.searchQuery.toLowerCase()
-    if (needle.length < 1) {
-      return [] as Extract<AddSuggestion, { kind: 'leg' }>[]
-    }
-    const venueCodes = new Set(
-      venueLegSuggestions.map((item) => item.symbol.toUpperCase()),
-    )
-    return legHits
-      .slice(0, ADD_SUGGESTION_LIMIT)
-      .filter((hit) => !venueCodes.has(hit.symbol.toUpperCase()))
-      .map(
-        (hit): Extract<AddSuggestion, { kind: 'leg' }> => ({
-          kind: 'leg',
-          symbol: hit.symbol,
-          subtitle: `${hit.shortname}${hit.type ? ` · ${hit.type}` : ''} · MOEX`,
-        }),
-      )
-  }, [addLegEdit.searchQuery, legHits, venueLegSuggestions])
-  const addSuggestions = useMemo(
-    (): AddSuggestion[] => [
-      ...spreadSuggestions,
-      ...venueLegSuggestions,
-      ...moexLegSuggestions,
-    ],
-    [spreadSuggestions, venueLegSuggestions, moexLegSuggestions],
-  )
-  const showAddSuggestions =
-    addOpen &&
-    addLegEdit.searchQuery.length > 0 &&
-    (legSearchLoading || addSuggestions.length > 0)
 
   useEffect(() => {
     saveArbListFavorites(favoriteTickers)
   }, [favoriteTickers])
-
-  useEffect(() => {
-    if (!addOpen) {
-      setLegHits([])
-      setLegSearchLoading(false)
-      setSuggestIndex(-1)
-      return
-    }
-    const query = addLegEdit.searchQuery
-    if (query.length < 1) {
-      setLegHits([])
-      setLegSearchLoading(false)
-      setSuggestIndex(-1)
-      return
-    }
-    if (looksLikeExternalArbLegQuery(query)) {
-      setLegHits([])
-      setLegSearchLoading(false)
-      return
-    }
-    setLegSearchLoading(true)
-    const requestId = ++legSearchRequestIdRef.current
-    const timer = window.setTimeout(() => {
-      void searchMoexInstrumentsByContains(query, 24)
-        .then((rows) => {
-          if (requestId !== legSearchRequestIdRef.current) {
-            return
-          }
-          setLegHits(rows)
-        })
-        .catch(() => {
-          if (requestId !== legSearchRequestIdRef.current) {
-            return
-          }
-          setLegHits([])
-        })
-        .finally(() => {
-          if (requestId !== legSearchRequestIdRef.current) {
-            return
-          }
-          setLegSearchLoading(false)
-        })
-    }, ADD_SEARCH_DEBOUNCE_MS)
-    return () => {
-      window.clearTimeout(timer)
-    }
-  }, [addOpen, addLegEdit.searchQuery])
-
-  useEffect(() => {
-    setSuggestIndex(-1)
-  }, [addTicker, addOpen])
-
-  useLayoutEffect(() => {
-    if (!showAddSuggestions) {
-      setSuggestRect(null)
-      return
-    }
-    const updateRect = () => {
-      const el = addInputRef.current
-      if (!el) {
-        setSuggestRect(null)
-        return
-      }
-      const rect = el.getBoundingClientRect()
-      setSuggestRect({
-        top: rect.bottom + 4,
-        left: rect.left,
-        width: rect.width,
-      })
-    }
-    updateRect()
-    window.addEventListener('resize', updateRect)
-    window.addEventListener('scroll', updateRect, true)
-    return () => {
-      window.removeEventListener('resize', updateRect)
-      window.removeEventListener('scroll', updateRect, true)
-    }
-  }, [showAddSuggestions, addTicker, addSuggestions.length, legSearchLoading])
 
   const filteredPairs = useMemo(() => {
     const q = query.trim().toLowerCase()
@@ -397,42 +198,6 @@ export function ArbitragesList({
     setFavoriteTickers((prev) => prev.filter((item) => item !== ticker))
   }
 
-  const resetAddDialog = () => {
-    setAddTicker('')
-    setAddError(null)
-    setLegHits([])
-    setLegSearchLoading(false)
-    setSuggestIndex(-1)
-  }
-
-  const applyAddSuggestion = (suggestion: AddSuggestion) => {
-    if (suggestion.kind === 'spread') {
-      setAddTicker(suggestion.ticker)
-    } else {
-      setAddTicker(applyCompositeLegSymbol(addTicker, suggestion.symbol))
-    }
-    setAddError(null)
-    setSuggestIndex(-1)
-  }
-
-  const submitAddCustom = () => {
-    if (!onAddCustom) {
-      return
-    }
-    const trimmed = addTicker.trim()
-    if (!trimmed) {
-      setAddError('Введите тикер спреда')
-      return
-    }
-    const error = onAddCustom(trimmed)
-    if (error) {
-      setAddError(error)
-      return
-    }
-    resetAddDialog()
-    setAddOpen(false)
-  }
-
   const emptyMessage =
     isFavoritesTab && favoriteTickers.length === 0 && !query.trim()
       ? 'Нет избранных'
@@ -469,10 +234,7 @@ export function ArbitragesList({
                 variant="secondary"
                 aria-label="Добавить спред"
                 title="Добавить спред"
-                onClick={() => {
-                  setAddError(null)
-                  setAddOpen(true)
-                }}
+                onClick={() => setAddOpen(true)}
               >
                 <Plus className="size-4" />
               </Button>
@@ -680,220 +442,14 @@ export function ArbitragesList({
         availability={availability}
       />
 
-      <Dialog
-        open={addOpen}
-        onOpenChange={(open) => {
-          setAddOpen(open)
-          if (!open) {
-            resetAddDialog()
-          }
-        }}
-      >
-        <DialogContent
-          className="sm:max-w-md"
-          onPointerDownOutside={(event) => {
-            const target = event.target
-            if (target instanceof Element && target.closest('[data-arb-add-suggestions]')) {
-              event.preventDefault()
-            }
-          }}
-          onInteractOutside={(event) => {
-            const target = event.target
-            if (target instanceof Element && target.closest('[data-arb-add-suggestions]')) {
-              event.preventDefault()
-            }
-          }}
-          onFocusOutside={(event) => {
-            const target = event.target
-            if (target instanceof Element && target.closest('[data-arb-add-suggestions]')) {
-              event.preventDefault()
-            }
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>Добавить спред</DialogTitle>
-            <DialogDescription>
-              Тикер композита: ноги через /, множитель через * — например SI-12.26/EU-12.26,
-              GOLD-12.26/BINANCE:XAUUSDT. Подсказки — спреды, CEX/forex и MOEX.
-            </DialogDescription>
-          </DialogHeader>
-          <DialogBody className="flex flex-col gap-3">
-            <Input
-              ref={addInputRef}
-              value={addTicker}
-              onChange={(event) => {
-                setAddTicker(event.target.value)
-                if (addError) {
-                  setAddError(null)
-                }
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'ArrowDown' && addSuggestions.length > 0) {
-                  event.preventDefault()
-                  setSuggestIndex((prev) =>
-                    prev < addSuggestions.length - 1 ? prev + 1 : 0,
-                  )
-                  return
-                }
-                if (event.key === 'ArrowUp' && addSuggestions.length > 0) {
-                  event.preventDefault()
-                  setSuggestIndex((prev) =>
-                    prev <= 0 ? addSuggestions.length - 1 : prev - 1,
-                  )
-                  return
-                }
-                if (event.key === 'Escape' && showAddSuggestions) {
-                  event.preventDefault()
-                  setSuggestIndex(-1)
-                  setLegHits([])
-                  return
-                }
-                if (event.key === 'Enter') {
-                  event.preventDefault()
-                  if (suggestIndex >= 0 && addSuggestions[suggestIndex]) {
-                    applyAddSuggestion(addSuggestions[suggestIndex]!)
-                    return
-                  }
-                  submitAddCustom()
-                }
-              }}
-              placeholder="SI-12.26/CNY-12.26"
-              aria-label="Тикер спреда"
-              aria-invalid={addError != null}
-              aria-autocomplete="list"
-              aria-expanded={showAddSuggestions}
-              autoComplete="off"
-              autoFocus
-            />
-            {addError ? (
-              <p className="text-sm text-destructive" role="alert">
-                {addError}
-              </p>
-            ) : null}
-            <DialogFooter className="pt-1">
-              <Button type="button" variant="secondary" onClick={() => setAddOpen(false)}>
-                Отмена
-              </Button>
-              <Button type="button" onClick={submitAddCustom}>
-                Добавить
-              </Button>
-            </DialogFooter>
-          </DialogBody>
-        </DialogContent>
-      </Dialog>
-
-      {showAddSuggestions && suggestRect
-        ? createPortal(
-            <div
-              data-arb-add-suggestions=""
-              className="fixed z-[80] max-h-64 overflow-auto rounded border border-border bg-popover shadow-md"
-              style={{
-                top: suggestRect.top,
-                left: suggestRect.left,
-                width: suggestRect.width,
-              }}
-              role="listbox"
-              aria-label="Подсказки тикеров"
-            >
-              {legSearchLoading ? (
-                <div className="px-3 py-2 text-xs text-muted-foreground">Поиск…</div>
-              ) : null}
-              {spreadSuggestions.length > 0 ? (
-                <div className="px-3 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                  Спреды
-                </div>
-              ) : null}
-              {spreadSuggestions.map((suggestion, index) => {
-                const active = index === suggestIndex
-                return (
-                  <button
-                    key={`spread:${suggestion.ticker}`}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    className={cn(
-                      'flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm hover:bg-accent',
-                      'focus-visible:bg-accent focus-visible:outline-none',
-                      active && 'bg-accent',
-                    )}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => applyAddSuggestion(suggestion)}
-                  >
-                    <span className="font-medium tabular-nums">{suggestion.ticker}</span>
-                    {suggestion.subtitle ? (
-                      <span className="truncate text-xs text-muted-foreground">
-                        {suggestion.subtitle}
-                      </span>
-                    ) : null}
-                  </button>
-                )
-              })}
-              {venueLegSuggestions.length > 0 ? (
-                <div className="px-3 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                  Площадки
-                </div>
-              ) : null}
-              {venueLegSuggestions.map((suggestion, index) => {
-                const flatIndex = spreadSuggestions.length + index
-                const active = flatIndex === suggestIndex
-                return (
-                  <button
-                    key={`venue:${suggestion.symbol}`}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    className={cn(
-                      'flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm hover:bg-accent',
-                      'focus-visible:bg-accent focus-visible:outline-none',
-                      active && 'bg-accent',
-                    )}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => applyAddSuggestion(suggestion)}
-                  >
-                    <span className="font-medium tabular-nums">{suggestion.symbol}</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {suggestion.subtitle}
-                    </span>
-                  </button>
-                )
-              })}
-              {moexLegSuggestions.length > 0 ? (
-                <div className="px-3 pt-2 pb-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                  MOEX
-                </div>
-              ) : null}
-              {moexLegSuggestions.map((suggestion, index) => {
-                const flatIndex =
-                  spreadSuggestions.length + venueLegSuggestions.length + index
-                const active = flatIndex === suggestIndex
-                return (
-                  <button
-                    key={`moex:${suggestion.symbol}`}
-                    type="button"
-                    role="option"
-                    aria-selected={active}
-                    className={cn(
-                      'flex w-full flex-col gap-0.5 px-3 py-2 text-left text-sm hover:bg-accent',
-                      'focus-visible:bg-accent focus-visible:outline-none',
-                      active && 'bg-accent',
-                    )}
-                    onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => applyAddSuggestion(suggestion)}
-                  >
-                    <span className="font-medium tabular-nums">{suggestion.symbol}</span>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {suggestion.subtitle}
-                    </span>
-                  </button>
-                )
-              })}
-              {!legSearchLoading && addSuggestions.length === 0 ? (
-                <div className="px-3 py-2 text-xs text-muted-foreground">Ничего не найдено</div>
-              ) : null}
-            </div>,
-            document.body,
-          )
-        : null}
+      {onAddCustom ? (
+        <ArbInstrumentSearchDialog
+          open={addOpen}
+          onOpenChange={setAddOpen}
+          availability={availability}
+          onAddCustom={onAddCustom}
+        />
+      ) : null}
     </aside>
   )
 }
