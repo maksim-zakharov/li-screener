@@ -14,6 +14,29 @@ export interface ArbQuoteRow {
 }
 
 /**
+ * Lookup котировки ноги без учёта регистра (`Si-12.26` vs `SI-12.26`).
+ */
+export function lookupQuoteByCode(
+  quotesByCode: ReadonlyMap<string, AlorSymbol | null | undefined>,
+  code: string,
+): AlorSymbol | null | undefined {
+  const direct = quotesByCode.get(code)
+  if (direct != null) {
+    return direct
+  }
+  const needle = code.trim().toUpperCase()
+  if (!needle) {
+    return undefined
+  }
+  for (const [key, value] of quotesByCode) {
+    if (key.trim().toUpperCase() === needle) {
+      return value
+    }
+  }
+  return quotesByCode.get(code)
+}
+
+/**
  * last / prev_close из Alor Symbol.
  */
 export function extractLegPrices(quote: AlorSymbol | null | undefined): {
@@ -53,7 +76,7 @@ export function buildCompositeQuoteRow(
   }
 
   const priced = legs.map((leg) => {
-    const prices = extractLegPrices(quotesByCode.get(leg.code))
+    const prices = extractLegPrices(lookupQuoteByCode(quotesByCode, leg.code))
     return {
       last: scalePrice(prices.last, leg),
       prevClose: scalePrice(prices.prevClose, leg),

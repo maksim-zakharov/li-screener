@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-fetch-moex-iss"
+description = "Разрешает запросы к iss.moex.com (ГО / объём / SWAPRATE) через Rust"
+commands.allow = ["fetch_moex_iss"]

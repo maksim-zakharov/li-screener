@@ -1,8 +1,8 @@
 /** Индикативный фандинг вечных MOEX с ISS (FORTS marketdata.SWAPRATE): *RUBF + именованные перпы. */
 
+import { fetchMoexIssJson } from '@/arbitrages/moex-iss-url'
 import { isMoexNamedPerpetualTicker } from '@/ClusterChart/cluster-chart-tickers'
 
-const MOEX_ISS_ORIGIN = 'https://iss.moex.com'
 const CACHE_TTL_MS = 60_000
 
 /**
@@ -143,13 +143,13 @@ export function calcArbPositionExpectedFundingRub(
   return total
 }
 
-function buildSwaprateUrl(ticker: string): string {
+function buildSwapratePath(ticker: string): string {
   const params = new URLSearchParams({
     'iss.meta': 'off',
     'iss.only': 'marketdata',
     'marketdata.columns': 'SECID,SWAPRATE',
   })
-  return `${MOEX_ISS_ORIGIN}/iss/engines/futures/markets/forts/securities/${encodeURIComponent(ticker)}.json?${params.toString()}`
+  return `/iss/engines/futures/markets/forts/securities/${encodeURIComponent(ticker)}.json?${params.toString()}`
 }
 
 function parseSwaprate(payload: MoexIssMarketdataPayload): number | null {
@@ -184,11 +184,7 @@ async function fetchOne(ticker: string): Promise<CacheEntry> {
   }
 
   const task = (async (): Promise<CacheEntry> => {
-    const res = await fetch(buildSwaprateUrl(key), { credentials: 'omit', mode: 'cors' })
-    if (!res.ok) {
-      throw new Error(`MOEX ISS HTTP ${res.status}`)
-    }
-    const payload = (await res.json()) as MoexIssMarketdataPayload
+    const payload = await fetchMoexIssJson<MoexIssMarketdataPayload>(buildSwapratePath(key))
     const raw = parseSwaprate(payload)
     const perLot = raw == null ? null : resolveMoexRubfFundingPerLot(key, raw)
     const entry: CacheEntry = { perLot, raw, expiresAt: Date.now() + CACHE_TTL_MS }

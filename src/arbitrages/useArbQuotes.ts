@@ -179,6 +179,11 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
         }
         for (const [code, row] of snapshot) {
           legs.set(code, row)
+          /** Alor иногда отдаёт `Si-12.26` — дублируем upper для lookup пары. */
+          const upper = code.trim().toUpperCase()
+          if (upper && upper !== code) {
+            legs.set(upper, row)
+          }
         }
         emitAll()
       } catch (error) {

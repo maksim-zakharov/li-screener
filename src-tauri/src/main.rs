@@ -16,6 +16,7 @@ use tauri::Manager;
 struct CtraderSessionPath(Mutex<PathBuf>);
 
 const MOEX_OI_PREFIX: &str = "https://apim.moex.com/";
+const MOEX_ISS_PREFIX: &str = "https://iss.moex.com/";
 const SW_PURGE_MARKER: &str = ".sw-purged-v1";
 
 /**
@@ -71,6 +72,37 @@ async fn fetch_moex_oi(url: String, token: String) -> Result<String, String> {
     if !status.is_success() {
         let preview: String = body.chars().take(240).collect();
         return Err(format!("OI-сервис HTTP {}: {preview}", status.as_u16()));
+    }
+    Ok(body)
+}
+
+/**
+ * Публичный ISS (ГО / объём / SWAPRATE) — без CORS WebView и без stale SW на *.json.
+ */
+#[tauri::command]
+async fn fetch_moex_iss(url: String) -> Result<String, String> {
+    if !url.starts_with(MOEX_ISS_PREFIX) {
+        return Err("Разрешены только запросы к iss.moex.com".into());
+    }
+    let client = reqwest::Client::builder()
+        .danger_accept_invalid_certs(true)
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| format!("HTTP-клиент: {e}"))?;
+    let response = client
+        .get(&url)
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("ISS-запрос: {e}"))?;
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .map_err(|e| format!("ISS-тело: {e}"))?;
+    if !status.is_success() {
+        let preview: String = body.chars().take(240).collect();
+        return Err(format!("ISS HTTP {}: {preview}", status.as_u16()));
     }
     Ok(body)
 }
@@ -272,6 +304,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             fetch_moex_oi,
+            fetch_moex_iss,
             get_replay_api_base,
             get_ctrader_api_base,
             get_cassandra_api_base,

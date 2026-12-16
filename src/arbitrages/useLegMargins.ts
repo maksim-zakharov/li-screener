@@ -1,14 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { isExternalArbLegCode } from '@/arbitrages/arb-leg-catalog'
 import { resolveExternalLegVolumesRub } from '@/arbitrages/arb-external-leg-volume'
-import {
-  fetchMoexIssFortsCatalog,
-  normalizeIssShortname,
-} from '@/arbitrages/moex-iss-margin'
+import { fetchAlorMoexLegMetricsByCode } from '@/arbitrages/alor-moex-leg-metrics'
 
 /**
  * ГО и объём контракта (₽) по кодам ног.
- * MOEX — ISS; crypto/forex — lastUsd × курс ЦБ USD/RUB.
+ * MOEX — Alor Security + Quotes; crypto/forex — lastUsd × курс ЦБ USD/RUB.
  */
 export function useLegMargins(codes: string[]): {
   /** code → ГО ₽ */
@@ -43,10 +40,10 @@ export function useLegMargins(codes: string[]): {
       try {
         const moexCodes = codes.filter((code) => !isExternalArbLegCode(code))
         const externalCodes = codes.filter((code) => isExternalArbLegCode(code))
-        const [catalog, externalVolumes] = await Promise.all([
+        const [alorMetrics, externalVolumes] = await Promise.all([
           moexCodes.length > 0
-            ? fetchMoexIssFortsCatalog()
-            : Promise.resolve(null),
+            ? fetchAlorMoexLegMetricsByCode(moexCodes)
+            : Promise.resolve({} as Record<string, { volumeRub: number | null; marginRub: number | null }>),
           externalCodes.length > 0
             ? resolveExternalLegVolumesRub(externalCodes)
             : Promise.resolve({} as Record<string, number | null>),
@@ -62,9 +59,9 @@ export function useLegMargins(codes: string[]): {
             nextVolume[code] = externalVolumes[code] ?? null
             continue
           }
-          const norm = normalizeIssShortname(code)
-          nextMargin[code] = catalog?.marginByKey.get(norm) ?? null
-          nextVolume[code] = catalog?.volumeByKey.get(norm) ?? null
+          const metrics = alorMetrics[code]
+          nextMargin[code] = metrics?.marginRub ?? null
+          nextVolume[code] = metrics?.volumeRub ?? null
         }
         setMarginByCode(nextMargin)
         setVolumeByCode(nextVolume)

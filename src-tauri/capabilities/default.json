@@ -15,6 +15,7 @@
     "core:window:allow-start-dragging",
     "core:window:allow-set-title",
     "allow-fetch-moex-oi",
+    "allow-fetch-moex-iss",
     "allow-get-replay-api-base",
     "allow-get-ctrader-api-base",
     "allow-get-cassandra-api-base",

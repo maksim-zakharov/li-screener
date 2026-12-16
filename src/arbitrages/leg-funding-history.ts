@@ -27,7 +27,7 @@ import {
   isMoexSwaprateFundingTicker,
   resolveMoexRubfFundingPerLot,
 } from '@/arbitrages/moex-rubf-funding'
-import { isTauriShell } from '@/tauri/is-tauri-shell'
+import { fetchMoexIssJson } from '@/arbitrages/moex-iss-url'
 
 /** Таймфреймы мини-графика фандинга. */
 export const LEG_FUNDING_CHART_TFS = ['1H', '4H', '1D', '1W'] as const
@@ -56,7 +56,6 @@ export interface LegFundingHistorySpec {
   source: 'moex' | 'binance' | 'bybit' | 'aster' | 'gate' | 'hyperliquid'
 }
 
-const MOEX_ISS_ORIGIN = 'https://iss.moex.com'
 const MOEX_ISS_INTERVAL_HOUR = 60
 const MOEX_ISS_INTERVAL_DAY = 24
 
@@ -179,14 +178,6 @@ export async function fetchLegFundingHistory(
   }
 }
 
-function resolveMoexIssUrl(pathAndQuery: string): string {
-  // Tauri — прямой ISS (как ГО/SWAPRATE); Vite-прокси только в браузерном DEV.
-  if (isTauriShell() || !import.meta.env.DEV) {
-    return `${MOEX_ISS_ORIGIN}${pathAndQuery}`
-  }
-  return `/moex-iss${pathAndQuery}`
-}
-
 async function fetchMoexFundingHistory(
   code: string,
   fromMs: number,
@@ -227,14 +218,9 @@ async function fetchMoexIssSwaprateCandles(
       till,
       start: String(start),
     })
-    const res = await fetch(resolveMoexIssUrl(`${path}?${params.toString()}`), {
-      credentials: 'omit',
-      mode: 'cors',
-    })
-    if (!res.ok) {
-      throw new Error(`MOEX ISS HTTP ${res.status}`)
-    }
-    const payload = (await res.json()) as { candles?: { data?: unknown[][] } }
+    const payload = await fetchMoexIssJson<{ candles?: { data?: unknown[][] } }>(
+      `${path}?${params.toString()}`,
+    )
     const rows = payload.candles?.data ?? []
     if (rows.length === 0) {
       break

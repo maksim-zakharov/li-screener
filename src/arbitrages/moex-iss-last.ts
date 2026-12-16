@@ -1,6 +1,7 @@
 /** LAST фьючерса FORTS с MOEX ISS (GOLD/SILV/ED в тройниках). */
 
-const MOEX_ISS_ORIGIN = 'https://iss.moex.com'
+import { fetchMoexIssJson } from '@/arbitrages/moex-iss-url'
+
 const CACHE_TTL_MS = 30_000
 
 /** Alor SHORTNAME root → ISS SECID root. */
@@ -57,13 +58,13 @@ export function resolveIssFuturesSecid(symbol: string): string {
   return `${root}${letter}${year % 10}`
 }
 
-function buildUrl(ticker: string): string {
+function buildPath(ticker: string): string {
   const params = new URLSearchParams({
     'iss.meta': 'off',
     'iss.only': 'marketdata',
     'marketdata.columns': 'SECID,LAST',
   })
-  return `${MOEX_ISS_ORIGIN}/iss/engines/futures/markets/forts/securities/${encodeURIComponent(ticker)}.json?${params.toString()}`
+  return `/iss/engines/futures/markets/forts/securities/${encodeURIComponent(ticker)}.json?${params.toString()}`
 }
 
 function parseLast(payload: MoexIssMarketdataPayload): number | null {
@@ -104,11 +105,7 @@ export async function fetchMoexIssLast(symbol: string): Promise<number | null> {
   }
 
   const task = (async (): Promise<CacheEntry> => {
-    const res = await fetch(buildUrl(key), { credentials: 'omit', mode: 'cors' })
-    if (!res.ok) {
-      throw new Error(`MOEX ISS HTTP ${res.status}`)
-    }
-    const payload = (await res.json()) as MoexIssMarketdataPayload
+    const payload = await fetchMoexIssJson<MoexIssMarketdataPayload>(buildPath(key))
     const last = parseLast(payload)
     const entry: CacheEntry = { last, expiresAt: Date.now() + CACHE_TTL_MS }
     cache.set(key, entry)

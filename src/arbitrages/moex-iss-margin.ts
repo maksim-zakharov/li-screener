@@ -1,8 +1,8 @@
 /** Каталог ГО + объём контракта FORTS с ISS (кэш + single-flight). */
 
+import { fetchMoexIssJson } from '@/arbitrages/moex-iss-url'
 import { MOEX_SPREAD_MULTIPLE } from '@/chart/alor-spread'
 
-const MOEX_ISS_ORIGIN = 'https://iss.moex.com'
 const CACHE_TTL_MS = 5 * 60_000
 
 interface MoexIssSecuritiesTablePayload {
@@ -28,13 +28,13 @@ export function normalizeIssShortname(symbol: string): string {
   return symbol.replace(/^MOEX:/i, '').trim().toUpperCase()
 }
 
-function buildIssUrl(): string {
+function buildIssPath(): string {
   const params = new URLSearchParams({
     'iss.meta': 'off',
     'iss.only': 'securities',
     'securities.columns': 'SECID,SHORTNAME,INITIALMARGIN,PREVSETTLEPRICE,MINSTEP,STEPPRICE',
   })
-  return `${MOEX_ISS_ORIGIN}/iss/engines/futures/markets/forts/securities.json?${params.toString()}`
+  return `/iss/engines/futures/markets/forts/securities.json?${params.toString()}`
 }
 
 function putKey(map: Map<string, number>, raw: string, value: number): void {
@@ -103,12 +103,8 @@ export async function fetchMoexIssFortsCatalog(): Promise<MoexIssFortsCatalog> {
     return inflight
   }
 
-  inflight = fetch(buildIssUrl(), { credentials: 'omit', mode: 'cors' })
-    .then(async (res) => {
-      if (!res.ok) {
-        throw new Error(`MOEX ISS HTTP ${res.status}`)
-      }
-      const payload = (await res.json()) as MoexIssSecuritiesTablePayload
+  inflight = fetchMoexIssJson<MoexIssSecuritiesTablePayload>(buildIssPath())
+    .then((payload) => {
       const catalog = parseCatalog(payload)
       if (catalog.marginByKey.size === 0) {
         throw new Error('MOEX ISS: пустой каталог ГО')
