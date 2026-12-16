@@ -1882,3 +1882,51 @@ export function resolveLegLots(pair: ArbPair, baseLots: number): number[] {
 export function arbPairLegCodes(pair: ArbPair): string[] {
   return parseCompositeTicker(pair.ticker)?.map((leg) => leg.code) ?? []
 }
+
+/**
+ * Нормализует тикер кастомного спреда: trim частей вокруг `/`.
+ */
+export function normalizeCustomArbTicker(raw: string): string {
+  return raw
+    .split('/')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join('/')
+}
+
+/**
+ * Собирает ArbPair из произвольного композитного тикера.
+ * Лотности: известные тройники (металл / ED / UCNY / FXPRO CNH) — как builtin;
+ * иначе 1:1 по числу ног.
+ */
+export function tickerToCustomArbPair(raw: string): ArbPair | null {
+  const ticker = normalizeCustomArbTicker(raw)
+  if (!ticker) {
+    return null
+  }
+  const legs = parseCompositeTicker(ticker)
+  if (!legs || legs.length < 2) {
+    return null
+  }
+  const codes = legs.map((leg) => leg.code)
+  const description = 'Кастомный'
+
+  if (isEdFxTriple(codes)) {
+    return edFxTriplePair(ticker, description)
+  }
+  if (isUcnyFxTriple(codes)) {
+    return ucnyFxTriplePair(ticker, description)
+  }
+  if (isFxproCnhTriple(codes)) {
+    return fxproCnhTriplePair(ticker, description)
+  }
+  if (
+    codes.length >= 3 &&
+    resolveMetalTripleKind(codes) != null &&
+    resolveMetalFuturesCode(codes) != null
+  ) {
+    return metalTriplePair(ticker, description)
+  }
+
+  return ratioPair(ticker, Array(legs.length).fill(1), 1, description)
+}

@@ -8,12 +8,19 @@ import {
   resolveArbCategoryId,
   resolveArbSourceId,
   resolveArbSpreadTypeId,
+  tickerToCustomArbPair,
   type ArbCategoryId,
   type ArbForexAvailability,
   type ArbPair,
   type ArbSourceId,
   type ArbSpreadTypeId,
 } from '@/arbitrages/arb-pairs'
+import {
+  addArbListCustom,
+  loadArbListCustom,
+  removeArbListCustom,
+  saveArbListCustom,
+} from '@/arbitrages/arb-list-custom-storage'
 import {
   loadArbListSelection,
   saveArbListSelection,
@@ -54,12 +61,37 @@ function resolveForexAvailability(): ArbForexAvailability {
 }
 
 /**
+ * Мержит builtin и кастомные пары; при совпадении ticker побеждает custom.
+ */
+function mergeArbPairs(
+  builtin: readonly ArbPair[],
+  custom: readonly ArbPair[],
+): ArbPair[] {
+  const byTicker = new Map<string, ArbPair>()
+  for (const pair of builtin) {
+    byTicker.set(pair.ticker, pair)
+  }
+  for (const pair of custom) {
+    byTicker.set(pair.ticker, pair)
+  }
+  return [...byTicker.values()]
+}
+
+/**
  * Пара по ticker/id из query; неизвестный → default.
  */
-function resolvePairFromQuery(raw: string | null, availability: ArbForexAvailability): ArbPair {
+function resolvePairFromQuery(
+  raw: string | null,
+  availability: ArbForexAvailability,
+  customPairs: readonly ArbPair[],
+): ArbPair {
   const value = raw?.trim()
   if (!value) {
     return DEFAULT_ARB_PAIR
+  }
+  const customHit = customPairs.find((pair) => pair.ticker === value || pair.id === value)
+  if (customHit) {
+    return customHit
   }
   const all = getArbPairs(availability)
   return all.find((pair) => pair.ticker === value || pair.id === value) ?? DEFAULT_ARB_PAIR
@@ -74,7 +106,22 @@ export function ArbitragesPage() {
   const [forexAvailability, setForexAvailability] = useState<ArbForexAvailability>(
     () => resolveForexAvailability(),
   )
-  const allPairs = useMemo(() => getArbPairs(forexAvailability), [forexAvailability])
+  const [customTickers, setCustomTickers] = useState<string[]>(() => loadArbListCustom())
+  const customPairs = useMemo(() => {
+    const out: ArbPair[] = []
+    for (const ticker of customTickers) {
+      const pair = tickerToCustomArbPair(ticker)
+      if (pair) {
+        out.push(pair)
+      }
+    }
+    return out
+  }, [customTickers])
+  const customTickerSet = useMemo(() => new Set(customTickers), [customTickers])
+  const allPairs = useMemo(
+    () => mergeArbPairs(getArbPairs(forexAvailability), customPairs),
+    [forexAvailability, customPairs],
+  )
   const [mobileTab, setMobileTab] = useState<ArbMobileTab>('chart')
   const [sources, setSources] = useState<Set<ArbSourceId>>(() => loadArbListSelection().sources)
   const [categories, setCategories] = useState<Set<ArbCategoryId>>(
@@ -85,12 +132,16 @@ export function ArbitragesPage() {
   )
   const [searchParams, setSearchParams] = useSearchParams()
   const selected = useMemo(
-    () => resolvePairFromQuery(searchParams.get(TICKER_QUERY), forexAvailability),
-    [searchParams, forexAvailability],
+    () => resolvePairFromQuery(searchParams.get(TICKER_QUERY), forexAvailability, customPairs),
+    [searchParams, forexAvailability, customPairs],
   )
   const visiblePairs = useMemo(
-    () => getArbPairsBySelection(sources, categories, forexAvailability, spreadTypes),
-    [sources, categories, forexAvailability, spreadTypes],
+    () =>
+      mergeArbPairs(
+        getArbPairsBySelection(sources, categories, forexAvailability, spreadTypes),
+        customPairs,
+      ),
+    [sources, categories, forexAvailability, spreadTypes, customPairs],
   )
   /**
    * Quotes только для открытого списка (+ выбранный спред и тикеры позиций).
@@ -129,6 +180,11 @@ export function ArbitragesPage() {
   useEffect(() => {
     saveArbListSelection({ sources, categories, spreadTypes })
   }, [sources, categories, spreadTypes])
+
+  /** Persist кастомных спредов. */
+  useEffect(() => {
+    saveArbListCustom(customTickers)
+  }, [customTickers])
 
   /** Нет/битый ticker в query → пишем актуальный (replace). */
   useEffect(() => {
@@ -197,6 +253,9 @@ export function ArbitragesPage() {
       nextCategories: Set<ArbCategoryId>,
       nextSpreadTypes: Set<ArbSpreadTypeId>,
     ) => {
+      if (customTickerSet.has(selected.ticker)) {
+        return
+      }
       const pairs = getArbPairsBySelection(
         nextSources,
         nextCategories,
@@ -208,7 +267,45 @@ export function ArbitragesPage() {
         onSelect(pairs[0])
       }
     },
-    [forexAvailability, onSelect, selected.ticker],
+    [customTickerSet, forexAvailability, onSelect, selected.ticker],
+  )
+
+  const onAddCustom = useCallback(
+    (ticker: string): string | null => {
+      const pair = tickerToCustomArbPair(ticker)
+      if (!pair) {
+        return 'Нужны минимум две ноги через /'
+      }
+      if (customTickerSet.has(pair.ticker)) {
+        return 'Такой спред уже добавлен'
+      }
+      setCustomTickers((prev) => addArbListCustom(prev, pair.ticker))
+      onSelect(pair)
+      return null
+    },
+    [customTickerSet, onSelect],
+  )
+
+  const onRemoveCustom = useCallback(
+    (ticker: string) => {
+      setCustomTickers((prev) => removeArbListCustom(prev, ticker))
+      if (selected.ticker === ticker) {
+        const nextVisible = mergeArbPairs(
+          getArbPairsBySelection(sources, categories, forexAvailability, spreadTypes),
+          customPairs.filter((pair) => pair.ticker !== ticker),
+        )
+        onSelect(nextVisible[0] ?? DEFAULT_ARB_PAIR)
+      }
+    },
+    [
+      categories,
+      customPairs,
+      forexAvailability,
+      onSelect,
+      selected.ticker,
+      sources,
+      spreadTypes,
+    ],
   )
 
   const onSourcesChange = useCallback(
@@ -256,6 +353,9 @@ export function ArbitragesPage() {
     onSpreadTypesChange,
     availability: forexAvailability,
     quotes,
+    customTickers: customTickerSet,
+    onAddCustom,
+    onRemoveCustom,
   }
 
   if (isMobile) {
