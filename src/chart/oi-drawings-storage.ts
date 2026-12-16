@@ -1,4 +1,5 @@
 import type { LineToolsAndGroupsState } from '@/assets/charting_library'
+import { isValidLineToolSource } from '@/chart/chart-save-load-adapter'
 
 /** localStorage: рисунки страницы ОИ по тикеру. */
 const OI_DRAWINGS_PREFIX = 'li-screener.oi.drawings:'
@@ -31,7 +32,7 @@ export function serializeOiDrawingsState(state: LineToolsAndGroupsState): Persis
   const groups: [string, unknown][] = []
   if (state.sources) {
     for (const [id, value] of state.sources.entries()) {
-      if (value != null) {
+      if (isValidLineToolSource(value)) {
         sources.push([String(id), value])
       }
     }
@@ -60,7 +61,7 @@ export function deserializeOiDrawingsState(
   const sources = new Map<string, unknown>()
   const groups = new Map<string, unknown>()
   for (const [id, value] of raw.sources ?? []) {
-    if (value != null) {
+    if (isValidLineToolSource(value)) {
       sources.set(String(id), value)
     }
   }

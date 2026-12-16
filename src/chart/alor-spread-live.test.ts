@@ -3,6 +3,7 @@ import type { Bar } from '@/assets/charting_library'
 import {
   mergeCompositeLiveBars,
   mergeCompositeLiveBarsRelaxed,
+  nextTimeForEmptyCompositeMerge,
   parseCompositeTicker,
 } from '@/chart/alor-spread'
 
@@ -41,5 +42,22 @@ describe('mergeCompositeLiveBarsRelaxed', () => {
     expect(out).not.toBeNull()
     expect(out!.time).toBe(t0 + step)
     expect(out!.close).toBeCloseTo((110 / 50) * 100, 5)
+  })
+})
+
+describe('nextTimeForEmptyCompositeMerge', () => {
+  it('не отдаёт nextTime, если одна нога пустая (до листинга CEX)', () => {
+    expect(
+      nextTimeForEmptyCompositeMerge([[bar(1_700_000_000_000, 1)], []]),
+    ).toBeUndefined()
+  })
+
+  it('если обе пустые — undefined', () => {
+    expect(nextTimeForEmptyCompositeMerge([[], []])).toBeUndefined()
+  })
+
+  it('если обе с данными — nextTime в ms', () => {
+    const t = 1_700_000_000_000
+    expect(nextTimeForEmptyCompositeMerge([[bar(t, 1)], [bar(t + 1000, 1)]])).toBe(t)
   })
 })

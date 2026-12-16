@@ -575,9 +575,10 @@ export function mergeCompositeHistory(
 }
 
 /**
- * Самый ранний time (sec) среди историй — для nextTime при пустом merge.
+ * Самый ранний time (ms) среди историй.
+ * Datafeed API: `nextTime` — Unix ms (как `Bar.time`).
  */
-export function earliestBarTimeSec(histories: Bar[][]): number | undefined {
+export function earliestBarTimeMs(histories: Bar[][]): number | undefined {
   let minMs: number | undefined
   for (const bars of histories) {
     for (const bar of bars) {
@@ -586,7 +587,27 @@ export function earliestBarTimeSec(histories: Bar[][]): number | undefined {
       }
     }
   }
-  return minMs != null ? Math.floor(minMs / 1000) : undefined
+  return minMs
+}
+
+/** @deprecated используйте earliestBarTimeMs (nextTime в ms). */
+export function earliestBarTimeSec(histories: Bar[][]): number | undefined {
+  const ms = earliestBarTimeMs(histories)
+  return ms != null ? Math.floor(ms / 1000) : undefined
+}
+
+/**
+ * nextTime (ms) при пустом merge спреда.
+ * Если одна нога пустая (CEX до листинга), а другая нет — не отдаём earliest MOEX,
+ * иначе TV уходит влево и спамит пустые kline.
+ */
+export function nextTimeForEmptyCompositeMerge(histories: Bar[][]): number | undefined {
+  const anyEmpty = histories.some((bars) => bars.length === 0)
+  const anyData = histories.some((bars) => bars.length > 0)
+  if (anyEmpty && anyData) {
+    return undefined
+  }
+  return earliestBarTimeMs(histories)
 }
 
 /**

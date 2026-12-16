@@ -86,16 +86,68 @@ function lineToolsKey(
   return `${prefix}${layout}:${chartId}${sym ? `:${sym}` : ''}`
 }
 
+/**
+ * Валидный LineToolState для TV `_applyLineToolsAndGroupsDTO`:
+ * там `sources.forEach(e => e && r.add(e.state.type))` — при `state === null` падает.
+ */
+export function isValidLineToolSource(value: unknown): boolean {
+  if (value == null || typeof value !== 'object') {
+    return false
+  }
+  const state = (value as { state?: unknown }).state
+  if (state == null || typeof state !== 'object') {
+    return false
+  }
+  const type = (state as { type?: unknown }).type
+  return typeof type === 'string' && type.length > 0
+}
+
+/**
+ * Map источников только с валидным `state.type`.
+ * Tombstone / битый state нельзя отдавать в _applyLineToolsAndGroupsDTO.
+ */
+export function mapLineToolSourceEntries(
+  entries: Iterable<[string, unknown]> | null | undefined,
+): Map<string, unknown> {
+  const map = new Map<string, unknown>()
+  if (!entries) {
+    return map
+  }
+  for (const [id, value] of entries) {
+    if (isValidLineToolSource(value)) {
+      map.set(String(id), value)
+    }
+  }
+  return map
+}
+
+/** Map групп без null (у групп нет state.type). */
+export function mapLineToolGroupEntries(
+  entries: Iterable<[string, unknown]> | null | undefined,
+): Map<string, unknown> {
+  const map = new Map<string, unknown>()
+  if (!entries) {
+    return map
+  }
+  for (const [id, value] of entries) {
+    if (value != null) {
+      map.set(String(id), value)
+    }
+  }
+  return map
+}
+
 /** Мержит инкремент TV (null = удалить) в уже сохранённый снимок. */
-function mergePersistedLineTools(
+export function mergePersistedLineTools(
   prev: PersistedLineTools | null,
   state: LineToolsAndGroupsState,
 ): PersistedLineTools {
-  const sources = new Map<string, unknown>(prev?.sources ?? [])
-  const groups = new Map<string, unknown>(prev?.groups ?? [])
+  // prev мог содержать null / state:null из старых сохранений — сразу выкидываем.
+  const sources = mapLineToolSourceEntries(prev?.sources)
+  const groups = mapLineToolGroupEntries(prev?.groups)
   if (state.sources) {
     for (const [id, value] of state.sources.entries()) {
-      if (value == null) {
+      if (value == null || !isValidLineToolSource(value)) {
         sources.delete(String(id))
       } else {
         sources.set(String(id), value)
@@ -118,18 +170,15 @@ function mergePersistedLineTools(
   }
 }
 
-function deserializeLineTools(raw: PersistedLineTools | null): Partial<LineToolsAndGroupsState> | null {
+/** Десериализует снимок для TV; битые sources не попадают в Map. */
+export function deserializeLineTools(
+  raw: PersistedLineTools | null,
+): Partial<LineToolsAndGroupsState> | null {
   if (!raw) {
     return null
   }
-  const sources = new Map<string, unknown>()
-  const groups = new Map<string, unknown>()
-  for (const [id, value] of raw.sources ?? []) {
-    sources.set(String(id), value)
-  }
-  for (const [id, value] of raw.groups ?? []) {
-    groups.set(String(id), value)
-  }
+  const sources = mapLineToolSourceEntries(raw.sources)
+  const groups = mapLineToolGroupEntries(raw.groups)
   if (sources.size === 0 && groups.size === 0) {
     return null
   }
@@ -275,9 +324,20 @@ export function createLocalChartSaveLoadAdapter(namespace?: string): IExternalSa
       for (const key of candidateKeys) {
         const raw = readJson<PersistedLineTools | null>(key, null)
         const state = deserializeLineTools(raw)
-        if (state) {
-          return state
+        if (!state) {
+          continue
         }
+        // Лечим битый снимок (null entry / state:null) — иначе TV снова упадёт на .type.
+        const hadCorruptSource = (raw?.sources ?? []).some(([, value]) => !isValidLineToolSource(value))
+        const hadNullGroup = (raw?.groups ?? []).some(([, value]) => value == null)
+        if (hadCorruptSource || hadNullGroup) {
+          writeJson(key, {
+            symbol: raw?.symbol,
+            sources: [...(state.sources?.entries() ?? [])],
+            groups: [...(state.groups?.entries() ?? [])],
+          } satisfies PersistedLineTools)
+        }
+        return state
       }
       return null
     },

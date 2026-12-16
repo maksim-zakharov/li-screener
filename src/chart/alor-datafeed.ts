@@ -102,9 +102,10 @@ import {
 import { buildCompositeQuoteRow } from '@/arbitrages/arb-quote'
 import { mapAlorSymbolToQuote } from '@/chart/alor-quotes'
 import {
-  earliestBarTimeSec,
+  earliestBarTimeMs,
   mergeCompositeHistory,
   mergeCompositeLiveBarsRelaxed,
+  nextTimeForEmptyCompositeMerge,
   MOEX_SPREAD_MULTIPLE,
   parseCompositeTicker as parseCompositeTickerRaw,
 } from '@/chart/alor-spread'
@@ -252,6 +253,55 @@ export function clampHistoryFromSec(
   }
   const minFrom = toSec - maxBars * step
   return Math.max(0, Math.max(fromSec, minFrom))
+}
+
+/**
+ * TV: countBack приоритетнее from — тянем хвост до `to`, не короче countBack.
+ */
+export function historyFromSecForCountBack(
+  fromSec: number,
+  toSec: number,
+  tf: string,
+  countBack: number,
+): number {
+  const step = alorTfToSeconds(tf)
+  if (!(countBack > 0) || step <= 0) {
+    return Math.max(0, fromSec)
+  }
+  return Math.max(0, Math.min(fromSec, toSec - countBack * step))
+}
+
+/**
+ * Отбор баров под PeriodParams: `to` exclusive, countBack важнее from.
+ * @see https://www.tradingview.com/charting-library-docs/latest/connecting_data/datafeed-api/required-methods/#correct-amount-of-data
+ */
+export function selectBarsForTvPeriod(
+  bars: Bar[],
+  fromSec: number,
+  toSec: number,
+  countBack: number,
+): Bar[] {
+  const toMs = toSec * 1000
+  const fromMs = fromSec * 1000
+  const sorted = bars
+    .filter((bar) => Number.isFinite(bar.time) && bar.time < toMs)
+    .sort((a, b) => a.time - b.time)
+  if (sorted.length === 0) {
+    return []
+  }
+  if (!(countBack > 0)) {
+    return sorted.filter((bar) => bar.time >= fromMs)
+  }
+  const inRange = sorted.filter((bar) => bar.time >= fromMs)
+  // В [from,to) уже ≥ countBack — отдаём весь диапазон (не режем по countBack).
+  if (inRange.length >= countBack) {
+    return inRange
+  }
+  // В диапазоне мало — добиваем барами левее from до countBack.
+  if (sorted.length > countBack) {
+    return sorted.slice(sorted.length - countBack)
+  }
+  return sorted
 }
 
 /** Лимит одной страницы для спреда (Binance ≈1500). */
@@ -2337,6 +2387,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         fromSec: pageFrom,
         toSec,
       })
+      // TV PeriodParams.to — exclusive.
       const toMs = toSec * 1000
       return candles
         .map((bar) => ({
@@ -2347,7 +2398,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           close: bar.close,
           volume: bar.volume,
         }))
-        .filter((bar) => Number.isFinite(bar.time) && bar.time <= toMs)
+        .filter((bar) => Number.isFinite(bar.time) && bar.time < toMs)
         .sort((a, b) => a.time - b.time)
     }
 
@@ -2371,7 +2422,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           close: bar.close,
           volume: bar.volume,
         }))
-        .filter((bar) => Number.isFinite(bar.time) && bar.time <= toMs)
+        .filter((bar) => Number.isFinite(bar.time) && bar.time < toMs)
         .sort((a, b) => a.time - b.time)
     }
 
@@ -2511,7 +2562,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           volume: Number(candle.volume ?? 0),
         }
       })
-      .filter((bar) => Number.isFinite(bar.time) && bar.time <= toMs)
+      .filter((bar) => Number.isFinite(bar.time) && bar.time < toMs)
       .sort((a, b) => a.time - b.time)
   }
 
@@ -2532,8 +2583,9 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const exchange = resolveExchange(symbolInfo.ticker || symbolInfo.name, symbolInfo.exchange || 'MOEX')
       const fromSec = Math.max(effectiveParams.from, 0)
       const toSec = Math.max(effectiveParams.to, 1)
+      const countBack = Math.max(0, effectiveParams.countBack ?? 0)
       const tf = mapResolutionToAlorTf(resolution)
-      const fromMs = fromSec * 1000
+      const needFrom = historyFromSecForCountBack(fromSec, toSec, tf, countBack)
       const fairAlias = parseChartFairQuarterlyAlias(symbol)
       const legs = parseComposite(symbol)
 
@@ -2552,7 +2604,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           fairAlias.spotCode,
           exchange,
           tf,
-          fromSec,
+          needFrom,
           toSec,
         ).catch((err) => {
           console.warn(`Fair quarterly history ${fairAlias.spotCode}:`, err)
@@ -2568,11 +2620,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           ),
         )
         if (bars.length === 0) {
-          nextTime = earliestBarTimeSec([spotHistory])
+          nextTime = earliestBarTimeMs([spotHistory])
         }
       } else if (legs) {
         const pageFrom = clampHistoryFromSec(
-          fromSec,
+          needFrom,
           toSec,
           tf,
           COMPOSITE_HISTORY_PAGE_BARS,
@@ -2592,25 +2644,22 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         )
         bars = mergeCompositeHistory(histories, legs, symbol)
         if (bars.length === 0) {
-          nextTime = earliestBarTimeSec(histories)
+          // Пустая CEX-нога до листинга → без nextTime (не крутить влево по MOEX).
+          nextTime = nextTimeForEmptyCompositeMerge(histories)
           console.warn(
             `Alor spread ${symbol}: legs=${histories.map((h) => h.length).join('/')} merged=0 from=${pageFrom}`,
           )
         }
       } else {
-        bars = await this.fetchHistoryBars(symbol, exchange, tf, fromSec, toSec)
+        // CEX внутри fetchHistoryBars сам clamp'ит страницу.
+        bars = await this.fetchHistoryBars(symbol, exchange, tf, needFrom, toSec)
       }
 
-      let filtered = bars
-      if (!effectiveParams.firstDataRequest) {
-        filtered = bars.filter((bar) => bar.time >= fromMs)
-      }
+      const filtered = selectBarsForTvPeriod(bars, fromSec, toSec, countBack)
 
       if (filtered.length === 0) {
-        onResult([], {
-          noData: true,
-          nextTime: nextTime ?? (fromSec > 0 ? fromSec : undefined),
-        })
+        // nextTime только в ms; без fallback=from — иначе цикл на пустом окне.
+        onResult([], nextTime != null ? { noData: true, nextTime } : { noData: true })
         return
       }
 
