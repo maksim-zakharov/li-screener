@@ -148,6 +148,13 @@ export default defineConfig({
         secure: true,
         rewrite: (p) => p.replace(/^\/cbr-api/, ''),
       },
+      /** ЦБ USD/RUB daily_json — объём crypto/forex ног в ₽ */
+      '/cbr-xml-daily': {
+        target: 'https://www.cbr-xml-daily.ru',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/cbr-xml-daily/, ''),
+      },
       /** NY Fed EFFR/SOFR — ставка USD для fair SI/USDRUBF */
       '/nyfed-api': {
         target: 'https://markets.newyorkfed.org',
