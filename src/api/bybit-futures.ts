@@ -264,7 +264,17 @@ export interface BybitCandleBar {
 }
 
 /**
+ * TV `PeriodParams.to` exclusive → Bybit `end` (ms), без дубля граничной свечи.
+ * Как smartmoney `fetchKlinesPages`: `endMs = oldestMs - 1`.
+ */
+export function bybitKlineExclusiveEndMs(toSec: number): number {
+  return Math.max(0, Math.floor(toSec) * 1000 - 1)
+}
+
+/**
  * История kline linear.
+ * Пагинация от `end` назад (без `start`) — иначе при start+end Bybit
+ * отдаёт хвост окна, а следующий getBars с inclusive end дублирует бар.
  */
 export async function fetchBybitCandles(opts: {
   symbol: string
@@ -276,53 +286,81 @@ export async function fetchBybitCandles(opts: {
   if (!symbol) {
     return []
   }
-  const qs = new URLSearchParams({
-    category: 'linear',
-    symbol,
-    interval: opts.interval,
-    start: String(Math.max(0, opts.fromSec) * 1000),
-    end: String(Math.max(opts.fromSec + 1, opts.toSec) * 1000),
-    limit: '1000',
-  })
-  const response = await fetch(`${resolveBybitApiUrl('/v5/market/kline')}?${qs}`)
-  if (!response.ok) {
-    throw new Error(`Bybit kline HTTP ${response.status}`)
-  }
-  const body = (await response.json()) as {
-    retCode?: number
-    result?: { list?: unknown[] }
-  }
-  if (body.retCode != null && body.retCode !== 0) {
-    throw new Error(`Bybit kline retCode ${body.retCode}`)
-  }
-  const rows = body.result?.list
-  if (!Array.isArray(rows)) {
-    return []
-  }
-  const out: BybitCandleBar[] = []
-  for (const row of rows) {
-    if (!Array.isArray(row) || row.length < 6) {
-      continue
+  const fromSec = Math.max(0, Math.floor(opts.fromSec))
+  const toSec = Math.max(fromSec + 1, Math.floor(opts.toSec))
+  const startMsLimit = fromSec * 1000
+  let endMs = bybitKlineExclusiveEndMs(toSec)
+  const merged = new Map<number, BybitCandleBar>()
+  /** Как smartmoney fetchKlinesPages: добираем [from, to) страницами по 1000. */
+  const maxPages = 40
+
+  for (let page = 0; page < maxPages; page += 1) {
+    if (endMs < startMsLimit) {
+      break
     }
-    const tMs = Number(row[0])
-    const open = Number(row[1])
-    const high = Number(row[2])
-    const low = Number(row[3])
-    const close = Number(row[4])
-    const volume = Number(row[5] ?? 0)
-    if (!(tMs > 0) || ![open, high, low, close].every(Number.isFinite)) {
-      continue
-    }
-    out.push({
-      time: Math.floor(tMs / 1000),
-      open,
-      high,
-      low,
-      close,
-      volume: Number.isFinite(volume) ? volume : 0,
+    const qs = new URLSearchParams({
+      category: 'linear',
+      symbol,
+      interval: opts.interval,
+      end: String(endMs),
+      limit: '1000',
     })
+    const response = await fetch(`${resolveBybitApiUrl('/v5/market/kline')}?${qs}`)
+    if (!response.ok) {
+      throw new Error(`Bybit kline HTTP ${response.status}`)
+    }
+    const body = (await response.json()) as {
+      retCode?: number
+      result?: { list?: unknown[] }
+    }
+    if (body.retCode != null && body.retCode !== 0) {
+      throw new Error(`Bybit kline retCode ${body.retCode}`)
+    }
+    const rows = body.result?.list
+    if (!Array.isArray(rows) || rows.length === 0) {
+      break
+    }
+
+    let oldestMs = Number.POSITIVE_INFINITY
+    for (const row of rows) {
+      if (!Array.isArray(row) || row.length < 6) {
+        continue
+      }
+      const tMs = Number(row[0])
+      const open = Number(row[1])
+      const high = Number(row[2])
+      const low = Number(row[3])
+      const close = Number(row[4])
+      const volume = Number(row[5] ?? 0)
+      if (!(tMs > 0) || ![open, high, low, close].every(Number.isFinite)) {
+        continue
+      }
+      oldestMs = Math.min(oldestMs, tMs)
+      const timeSec = Math.floor(tMs / 1000)
+      // TV: [from, to)
+      if (timeSec < fromSec || timeSec >= toSec) {
+        continue
+      }
+      merged.set(timeSec, {
+        time: timeSec,
+        open,
+        high,
+        low,
+        close,
+        volume: Number.isFinite(volume) ? volume : 0,
+      })
+    }
+
+    if (!(oldestMs < Number.POSITIVE_INFINITY)) {
+      break
+    }
+    if (oldestMs <= startMsLimit || rows.length < 1000) {
+      break
+    }
+    endMs = oldestMs - 1
   }
-  return out.sort((a, b) => a.time - b.time)
+
+  return Array.from(merged.values()).sort((a, b) => a.time - b.time)
 }
 
 let cachedInstruments: BybitSymbolSearchItem[] | null = null

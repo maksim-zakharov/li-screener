@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { Bar } from '@/assets/charting_library'
 import {
+  isExternalCompositeLegCode,
+  mergeCompositeHistory,
   mergeCompositeLiveBars,
   mergeCompositeLiveBarsRelaxed,
+  mergeSpreadHistory,
+  mergeSpreadHistoryForwardFill,
   nextTimeForEmptyCompositeMerge,
   parseCompositeTicker,
 } from '@/chart/alor-spread'
@@ -59,5 +63,51 @@ describe('nextTimeForEmptyCompositeMerge', () => {
   it('если обе с данными — nextTime в ms', () => {
     const t = 1_700_000_000_000
     expect(nextTimeForEmptyCompositeMerge([[bar(t, 1)], [bar(t + 1000, 1)]])).toBe(t)
+  })
+})
+
+describe('mergeSpreadHistoryForwardFill', () => {
+  it('дописывает дыру на правой ноге last close', () => {
+    const t0 = 1_700_000_000_000
+    const t1 = t0 + 300_000
+    const left = [bar(t0, 100), bar(t1, 110)]
+    const right = [bar(t0, 50)]
+    const exact = mergeSpreadHistory(left, right, 100)
+    expect(exact).toHaveLength(1)
+    const filled = mergeSpreadHistoryForwardFill(left, right, 100)
+    expect(filled).toHaveLength(2)
+    expect(filled[1]!.time).toBe(t1)
+    expect(filled[1]!.close).toBeCloseTo((110 / 50) * 100, 5)
+  })
+
+  it('до появления левой ноги правые бары пропускает', () => {
+    const t0 = 1_700_000_000_000
+    const filled = mergeSpreadHistoryForwardFill(
+      [bar(t0 + 600_000, 100)],
+      [bar(t0, 40), bar(t0 + 300_000, 45), bar(t0 + 600_000, 50)],
+      100,
+    )
+    expect(filled).toHaveLength(1)
+    expect(filled[0]!.time).toBe(t0 + 600_000)
+    expect(filled[0]!.close).toBeCloseTo((100 / 50) * 100, 5)
+  })
+})
+
+describe('mergeCompositeHistory + external', () => {
+  it('BYBIT-нога включает forward-fill', () => {
+    expect(isExternalCompositeLegCode('BYBIT:XPTUSDT')).toBe(true)
+    expect(isExternalCompositeLegCode('PLT-12.26')).toBe(false)
+    const legs = parseCompositeTicker('PLT-12.26/BYBIT:XPTUSDT')!
+    const t0 = 1_700_000_000_000
+    const t1 = t0 + 300_000
+    const merged = mergeCompositeHistory(
+      [
+        [bar(t0, 100), bar(t1, 110)],
+        [bar(t0, 50)],
+      ],
+      legs,
+      'PLT-12.26/BYBIT:XPTUSDT',
+    )
+    expect(merged).toHaveLength(2)
   })
 })

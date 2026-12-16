@@ -49,10 +49,10 @@ describe('historyFromSecForCountBack', () => {
     expect(historyFromSecForCountBack(from, to, '900', 300)).toBe(to - 300 * 900)
   })
 
-  it('не сужает already-wide from', () => {
+  it('countBack важнее wide from — сужает к хвосту', () => {
     const to = 1_700_000_000
     const from = to - 500 * 900
-    expect(historyFromSecForCountBack(from, to, '900', 300)).toBe(from)
+    expect(historyFromSecForCountBack(from, to, '900', 300)).toBe(to - 300 * 900)
   })
 })
 

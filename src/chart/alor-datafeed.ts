@@ -256,7 +256,8 @@ export function clampHistoryFromSec(
 }
 
 /**
- * TV: countBack приоритетнее from — тянем хвост до `to`, не короче countBack.
+ * TV: countBack приоритетнее from — всегда хвост `to − countBack×tf`.
+ * Раньше wide `from` не сужался → Bybit упирался в clamp/maxPages и TV ставил noData.
  */
 export function historyFromSecForCountBack(
   fromSec: number,
@@ -268,7 +269,7 @@ export function historyFromSecForCountBack(
   if (!(countBack > 0) || step <= 0) {
     return Math.max(0, fromSec)
   }
-  return Math.max(0, Math.min(fromSec, toSec - countBack * step))
+  return Math.max(0, toSec - countBack * step)
 }
 
 /**
@@ -304,8 +305,11 @@ export function selectBarsForTvPeriod(
   return sorted
 }
 
-/** Лимит одной страницы для спреда (Binance ≈1500). */
-const COMPOSITE_HISTORY_PAGE_BARS = 1000
+/**
+ * Safety-cap окна спреда, когда countBack=0 (Binance startTime иначе уезжает влево).
+ * При countBack>0 берём needFrom без обрезания — иначе Bybit/1m стопорит пагинацию.
+ */
+const COMPOSITE_HISTORY_PAGE_BARS = 5000
 
 /**
  * Число знаков после запятой у шага цены (как smartmoney `getPrecision`).
@@ -2466,12 +2470,12 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       if (!cexSymbol || !interval) {
         return []
       }
-      const pageFrom = clampHistoryFromSec(fromSec, toSec, tf, 1000)
+      // Без clamp: Bybit отдаёт от end назад; clamp+countBack>1000 → TV думает, что история кончилась.
       return mapCexBars(
         await fetchBybitCandles({
           symbol: cexSymbol,
           interval,
-          fromSec: pageFrom,
+          fromSec,
           toSec,
         }),
       )
@@ -2623,12 +2627,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           nextTime = earliestBarTimeMs([spotHistory])
         }
       } else if (legs) {
-        const pageFrom = clampHistoryFromSec(
-          needFrom,
-          toSec,
-          tf,
-          COMPOSITE_HISTORY_PAGE_BARS,
-        )
+        // countBack>0: needFrom уже = to−countBack×tf — не clamp'ить (Bybit multi-page).
+        const pageFrom =
+          countBack > 0
+            ? needFrom
+            : clampHistoryFromSec(needFrom, toSec, tf, COMPOSITE_HISTORY_PAGE_BARS)
         if (legs.some((leg) => isAlorLegCode(leg.code))) {
           await ensureAlorAccessToken().catch((err) => {
             console.warn(`Alor spread warmup ${symbol}:`, err)
@@ -2642,7 +2645,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             }),
           ),
         )
-        bars = mergeCompositeHistory(histories, legs, symbol)
+        bars = mergeCompositeHistory(histories, legs, symbol, alorTfToSeconds(tf))
         if (bars.length === 0) {
           // Пустая CEX-нога до листинга → без nextTime (не крутить влево по MOEX).
           nextTime = nextTimeForEmptyCompositeMerge(histories)
@@ -2651,7 +2654,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           )
         }
       } else {
-        // CEX внутри fetchHistoryBars сам clamp'ит страницу.
+        // Bybit: multi-page на needFrom; Binance/Aster внутри всё ещё clamp'ят startTime.
         bars = await this.fetchHistoryBars(symbol, exchange, tf, needFrom, toSec)
       }
 
@@ -2668,7 +2671,9 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         this.lastBarTimeMs.set(this.barKey(symbol, resolution), last.time)
       }
 
-      onResult(filtered, { noData: false })
+      // TV: bars < countBack ⇒ история слева кончилась (иначе clamp=1000 при countBack=2000 стопорил скролл).
+      const historyEnded = countBack > 0 && filtered.length < countBack
+      onResult(filtered, { noData: historyEnded })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
       onError(message)

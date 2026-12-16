@@ -545,31 +545,124 @@ export function mergeSpreadHistory(
   return out
 }
 
+/** Плоская свеча по last close (forward-fill отсутствующей ноги). */
+function flatBarAtTime(last: Bar, time: number): Bar {
+  return {
+    time,
+    open: last.close,
+    high: last.close,
+    low: last.close,
+    close: last.close,
+    volume: 0,
+  }
+}
+
+/**
+ * Нога с внешней площадкой (`BYBIT:…`, `BINANCE:…`, forex) — не MOEX/SPBX.
+ */
+export function isExternalCompositeLegCode(code: string): boolean {
+  const trimmed = code.trim()
+  const colon = trimmed.indexOf(':')
+  if (colon <= 0) {
+    return false
+  }
+  const ex = trimmed.slice(0, colon).toUpperCase()
+  return ex !== 'MOEX' && ex !== 'SPBX' && ex !== 'SPB'
+}
+
+/**
+ * Union timestamps + forward-fill last close (как smartmoney alignCandlesWithForwardFill).
+ * Нужно для MOEX↔CEX: точное пересечение даёт дыры на листании.
+ */
+export function mergeSpreadHistoryForwardFill(
+  leftBars: Bar[],
+  rightBars: Bar[],
+  multiple = MOEX_SPREAD_MULTIPLE,
+): Bar[] {
+  if (leftBars.length === 0 || rightBars.length === 0) {
+    return []
+  }
+  const leftByTime = new Map(leftBars.map((bar) => [bar.time, bar]))
+  const rightByTime = new Map(rightBars.map((bar) => [bar.time, bar]))
+  const allTimes = [...new Set([...leftByTime.keys(), ...rightByTime.keys()])].sort(
+    (a, b) => a - b,
+  )
+  const out: Bar[] = []
+  let lastLeft: Bar | null = null
+  let lastRight: Bar | null = null
+  for (const time of allTimes) {
+    const leftAt = leftByTime.get(time)
+    const rightAt = rightByTime.get(time)
+    if (leftAt) {
+      lastLeft = leftAt
+    }
+    if (rightAt) {
+      lastRight = rightAt
+    }
+    if (!lastLeft || !lastRight) {
+      continue
+    }
+    const spread = ratioSpreadBar(
+      leftAt ?? flatBarAtTime(lastLeft, time),
+      rightAt ?? flatBarAtTime(lastRight, time),
+      multiple,
+    )
+    if (spread) {
+      out.push(spread)
+    }
+  }
+  return out
+}
+
+/**
+ * Выравнивает time баров на сетку ТФ (ms), чтобы MOEX и Bybit сходились в merge.
+ */
+export function alignBarsToTf(bars: Bar[], tfSec: number): Bar[] {
+  if (!(tfSec > 0) || bars.length === 0) {
+    return bars
+  }
+  const stepMs = tfSec * 1000
+  const byTime = new Map<number, Bar>()
+  for (const bar of bars) {
+    if (!Number.isFinite(bar.time)) {
+      continue
+    }
+    const time = Math.floor(bar.time / stepMs) * stepMs
+    byTime.set(time, { ...bar, time })
+  }
+  return [...byTime.values()].sort((a, b) => a.time - b.time)
+}
+
 /**
  * N-ногие истории: scale ног → left-assoc (L/R)×step
  * (GOLD/XAU/SILV/XAG — парные базисы).
+ * С внешней ногой — forward-fill; иначе точное пересечение.
  */
 export function mergeCompositeHistory(
   histories: Bar[][],
   legs: CompositeLeg[],
   ticker?: string,
+  tfSec = 0,
 ): Bar[] {
   if (legs.length < 2 || histories.length !== legs.length) {
     return []
   }
+  const useForwardFill = legs.some((leg) => isExternalCompositeLegCode(leg.code))
+  const mergePair = useForwardFill ? mergeSpreadHistoryForwardFill : mergeSpreadHistory
   const scaled = histories.map((bars, idx) => {
     const leg = legs[idx]!
-    return bars.map((bar) => scaleLegBar(bar, leg.factor, leg.divisor))
+    const aligned = alignBarsToTf(bars, tfSec)
+    return aligned.map((bar) => scaleLegBar(bar, leg.factor, leg.divisor))
   })
   if (isGoldSilverBasisFourLeg(legs) && scaled.length === 4) {
-    const goldBasis = mergeSpreadHistory(scaled[0]!, scaled[1]!, 1)
-    const silverBasis = mergeSpreadHistory(scaled[2]!, scaled[3]!, 1)
-    return mergeSpreadHistory(goldBasis, silverBasis, MOEX_SPREAD_MULTIPLE)
+    const goldBasis = mergePair(scaled[0]!, scaled[1]!, 1)
+    const silverBasis = mergePair(scaled[2]!, scaled[3]!, 1)
+    return mergePair(goldBasis, silverBasis, MOEX_SPREAD_MULTIPLE)
   }
   const steps = compositeStepMultiples(legs.length, ticker)
   let merged = scaled[0]!
   for (let i = 1; i < scaled.length; i++) {
-    merged = mergeSpreadHistory(merged, scaled[i]!, steps[i - 1] ?? MOEX_SPREAD_MULTIPLE)
+    merged = mergePair(merged, scaled[i]!, steps[i - 1] ?? MOEX_SPREAD_MULTIPLE)
   }
   return merged
 }
