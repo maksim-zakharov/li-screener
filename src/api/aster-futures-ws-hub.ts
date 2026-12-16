@@ -110,10 +110,22 @@ function ensureConnected(): void {
   ws.onmessage = (ev) => {
     try {
       const message = JSON.parse(String(ev.data)) as Record<string, unknown>
-      if (message.result === null || typeof message.id === 'number') {
+      /** Как Binance/Aster fstream + smartmoney: ACK и JSON ping. */
+      if (message.result === null && message.id != null) {
+        return
+      }
+      if (typeof message.code === 'number' && message.msg) {
+        return
+      }
+      if (message.ping != null) {
+        send({ pong: message.ping })
         return
       }
       const payload = (message.data ?? message) as Record<string, unknown>
+      if (payload.ping != null) {
+        send({ pong: payload.ping })
+        return
+      }
       const event = String(payload.e ?? '')
       if (event === 'markPriceUpdate' || (payload.s && payload.p && !payload.k)) {
         handleMarkPrice(payload)

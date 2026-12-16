@@ -104,7 +104,7 @@ import { mapAlorSymbolToQuote } from '@/chart/alor-quotes'
 import {
   earliestBarTimeSec,
   mergeCompositeHistory,
-  mergeCompositeLiveBars,
+  mergeCompositeLiveBarsRelaxed,
   MOEX_SPREAD_MULTIPLE,
   parseCompositeTicker as parseCompositeTickerRaw,
 } from '@/chart/alor-spread'
@@ -214,6 +214,48 @@ export function mapResolutionToAlorTf(resolution: ResolutionString): string {
   }
   return (Number(resolution) * 60).toString()
 }
+
+/**
+ * Alor tf → длительность бара в секундах (`3600` → 3600, `D` → 86400).
+ */
+export function alorTfToSeconds(tf: string): number {
+  const key = String(tf).trim()
+  if (key === 'D' || key === '1D') {
+    return 86_400
+  }
+  if (key === 'W' || key === '1W') {
+    return 604_800
+  }
+  if (key === 'M' || key === '1M') {
+    return 2_592_000
+  }
+  if (key === 'Y' || key === '1Y') {
+    return 31_536_000
+  }
+  const n = Number(key)
+  return Number.isFinite(n) && n > 0 ? n : 0
+}
+
+/**
+ * Подрезает `from` к хвосту окна (Binance отдаёт страницу от startTime).
+ * Как на фронте: без этого первый getBars CEX/MOEX часто с merge=0.
+ */
+export function clampHistoryFromSec(
+  fromSec: number,
+  toSec: number,
+  tf: string,
+  maxBars: number,
+): number {
+  const step = alorTfToSeconds(tf)
+  if (step <= 0 || maxBars <= 0) {
+    return Math.max(0, fromSec)
+  }
+  const minFrom = toSec - maxBars * step
+  return Math.max(0, Math.max(fromSec, minFrom))
+}
+
+/** Лимит одной страницы для спреда (Binance ≈1500). */
+const COMPOSITE_HISTORY_PAGE_BARS = 1000
 
 /**
  * Число знаков после запятой у шага цены (как smartmoney `getPrecision`).
@@ -2166,12 +2208,18 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const legs = parseComposite(symbol)
       if (legs) {
         const lastBars: Array<Bar | null> = legs.map(() => null)
+        const tfSec = alorTfToSeconds(tf)
 
         const emitSpread = () => {
           if (subState.cancelled || lastBars.some((b) => !b)) {
             return
           }
-          const spread = mergeCompositeLiveBars(lastBars as Bar[], legs, symbol)
+          const spread = mergeCompositeLiveBarsRelaxed(
+            lastBars as Bar[],
+            legs,
+            symbol,
+            tfSec,
+          )
           if (!spread) {
             return
           }
@@ -2181,6 +2229,32 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           }
           this.lastBarTimeMs.set(key, spread.time)
           onTick(spread)
+        }
+
+        /**
+         * Сид последних баров с REST: иначе ждём первый WS Alor,
+         * а тики Binance до него отбрасываются → «WS не работает».
+         */
+        const nowSec = Math.floor(Date.now() / 1000)
+        const seedFrom = Math.max(
+          0,
+          nowSec - Math.max(tfSec * 5, 300),
+        )
+        const seeds = await Promise.all(
+          legs.map((leg) =>
+            this.fetchHistoryBars(leg.code, exchange, tf, seedFrom, nowSec).catch(
+              () => [] as Bar[],
+            ),
+          ),
+        )
+        if (!subState.cancelled) {
+          for (let i = 0; i < legs.length; i++) {
+            const seed = seeds[i]
+            if (seed && seed.length > 0) {
+              lastBars[i] = seed[seed.length - 1]!
+            }
+          }
+          emitSpread()
         }
 
         const unsubs = await Promise.all(
@@ -2256,10 +2330,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       if (!coin || !interval) {
         return []
       }
+      const pageFrom = clampHistoryFromSec(fromSec, toSec, tf, 1500)
       const candles = await fetchHyperliquidCandles({
         coin,
         interval,
-        fromSec,
+        fromSec: pageFrom,
         toSec,
       })
       const toMs = toSec * 1000
@@ -2306,11 +2381,12 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       if (!bnSymbol || !interval) {
         return []
       }
+      const pageFrom = clampHistoryFromSec(fromSec, toSec, tf, 1500)
       return mapCexBars(
         await fetchBinanceCandles({
           symbol: bnSymbol,
           interval,
-          fromSec,
+          fromSec: pageFrom,
           toSec,
         }),
       )
@@ -2322,11 +2398,12 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       if (!cexSymbol || !interval) {
         return []
       }
+      const pageFrom = clampHistoryFromSec(fromSec, toSec, tf, 1500)
       return mapCexBars(
         await fetchAsterCandles({
           symbol: cexSymbol,
           interval,
-          fromSec,
+          fromSec: pageFrom,
           toSec,
         }),
       )
@@ -2338,11 +2415,12 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       if (!cexSymbol || !interval) {
         return []
       }
+      const pageFrom = clampHistoryFromSec(fromSec, toSec, tf, 1000)
       return mapCexBars(
         await fetchBybitCandles({
           symbol: cexSymbol,
           interval,
-          fromSec,
+          fromSec: pageFrom,
           toSec,
         }),
       )
@@ -2354,11 +2432,12 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       if (!cexSymbol || !interval) {
         return []
       }
+      const pageFrom = clampHistoryFromSec(fromSec, toSec, tf, 1000)
       return mapCexBars(
         await fetchGateCandles({
           symbol: cexSymbol,
           interval,
-          fromSec,
+          fromSec: pageFrom,
           toSec,
         }),
       )
@@ -2492,9 +2571,20 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           nextTime = earliestBarTimeSec([spotHistory])
         }
       } else if (legs) {
+        const pageFrom = clampHistoryFromSec(
+          fromSec,
+          toSec,
+          tf,
+          COMPOSITE_HISTORY_PAGE_BARS,
+        )
+        if (legs.some((leg) => isAlorLegCode(leg.code))) {
+          await ensureAlorAccessToken().catch((err) => {
+            console.warn(`Alor spread warmup ${symbol}:`, err)
+          })
+        }
         const histories = await Promise.all(
           legs.map((leg) =>
-            this.fetchHistoryBars(leg.code, exchange, tf, fromSec, toSec).catch((err) => {
+            this.fetchHistoryBars(leg.code, exchange, tf, pageFrom, toSec).catch((err) => {
               console.warn(`Alor history ${leg.code}:`, err)
               return [] as Bar[]
             }),
@@ -2504,7 +2594,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         if (bars.length === 0) {
           nextTime = earliestBarTimeSec(histories)
           console.warn(
-            `Alor spread ${symbol}: legs=${histories.map((h) => h.length).join('/')} merged=0`,
+            `Alor spread ${symbol}: legs=${histories.map((h) => h.length).join('/')} merged=0 from=${pageFrom}`,
           )
         }
       } else {

@@ -4,6 +4,7 @@
 
 const GATE_WS_URL = 'wss://fx-ws.gateio.ws/v4/ws/usdt'
 const RECONNECT_MS = 2_000
+const PING_MS = 20_000
 
 /** Котировка last. */
 export interface GateWsQuote {
@@ -42,6 +43,7 @@ interface ChannelRoom<T> {
 
 let ws: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+let pingTimer: ReturnType<typeof setInterval> | null = null
 let intentionalClose = false
 
 const quoteRooms = new Map<string, ChannelRoom<GateWsQuote>>()
@@ -51,6 +53,13 @@ function clearReconnect(): void {
   if (reconnectTimer != null) {
     clearTimeout(reconnectTimer)
     reconnectTimer = null
+  }
+}
+
+function clearPing(): void {
+  if (pingTimer != null) {
+    clearInterval(pingTimer)
+    pingTimer = null
   }
 }
 
@@ -108,6 +117,13 @@ function ensureConnected(): void {
   }
 
   ws.onopen = () => {
+    clearPing()
+    pingTimer = setInterval(() => {
+      send({
+        time: Math.floor(Date.now() / 1000),
+        channel: 'futures.ping',
+      })
+    }, PING_MS)
     for (const room of allRooms()) {
       subscribeRoom(room)
     }
@@ -118,6 +134,9 @@ function ensureConnected(): void {
       const message = JSON.parse(String(ev.data)) as Record<string, unknown>
       const channel = String(message.channel ?? '')
       const event = String(message.event ?? '')
+      if (channel === 'futures.pong' || channel.endsWith('.pong')) {
+        return
+      }
       if (event === 'subscribe' || event === 'unsubscribe') {
         return
       }
@@ -138,6 +157,7 @@ function ensureConnected(): void {
   }
 
   ws.onclose = () => {
+    clearPing()
     ws = null
     if (!intentionalClose && (quoteRooms.size > 0 || candleRooms.size > 0)) {
       scheduleReconnect()
@@ -159,6 +179,7 @@ function maybeCloseIdle(): void {
   }
   intentionalClose = true
   clearReconnect()
+  clearPing()
   if (ws) {
     try {
       ws.close()

@@ -604,6 +604,54 @@ export function mergeCompositeLiveBars(
   if (legBars.some((b) => b.time !== t0)) {
     return null
   }
+  return foldLiveCompositeBars(legBars, legs, ticker)
+}
+
+/**
+ * Live-спред как на smartmoney-client (`candleAtTimeOrFlat` / forex forward-fill):
+ * при совпадении time — полный OHLC merge; если CEX ушёл вперёд — плоская
+ * свеча по last close отстающей ноги на `max(time)`.
+ */
+export function mergeCompositeLiveBarsRelaxed(
+  legBars: Bar[],
+  legs: CompositeLeg[],
+  ticker?: string,
+  tfSec = 0,
+): Bar | null {
+  if (legBars.length !== legs.length || legBars.length < 2) {
+    return null
+  }
+  const stepMs = tfSec > 0 ? tfSec * 1000 : 0
+  const aligned = legBars.map((bar) => ({
+    ...bar,
+    time: stepMs > 0 ? Math.floor(bar.time / stepMs) * stepMs : bar.time,
+  }))
+  const exact = mergeCompositeLiveBars(aligned, legs, ticker)
+  if (exact) {
+    return exact
+  }
+  const time = Math.max(...aligned.map((bar) => bar.time))
+  /** Как `candleAtTimeOrFlat` на фронте: актуальная нога целиком, отстающая — flat close. */
+  const asOf: Bar[] = aligned.map((bar) =>
+    bar.time === time
+      ? { ...bar, time }
+      : {
+          time,
+          open: bar.close,
+          high: bar.close,
+          low: bar.close,
+          close: bar.close,
+          volume: 0,
+        },
+  )
+  return foldLiveCompositeBars(asOf, legs, ticker)
+}
+
+function foldLiveCompositeBars(
+  legBars: Bar[],
+  legs: CompositeLeg[],
+  ticker?: string,
+): Bar | null {
   const scaled = legBars.map((bar, idx) => scaleLegBar(bar, legs[idx]!.factor, legs[idx]!.divisor))
   if (isGoldSilverBasisFourLeg(legs) && scaled.length === 4) {
     const goldBasis = ratioSpreadBar(scaled[0]!, scaled[1]!, 1)
