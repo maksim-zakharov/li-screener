@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   computeFairQuarterlySpreadValue,
   computeFairQuarterlySpreadValueAt,
+  isChartFairQuarterlyAlias,
   parseChartFairQuarterlyAlias,
   resolveChartFairQuarterlyOverlay,
 } from './chart-fair-quarterly'
@@ -49,7 +50,7 @@ describe('chart-fair-quarterly', () => {
     expect(resolveChartFairQuarterlyOverlay('SLVRUBF/SLVRUB_TOM')).toBeNull()
   })
 
-  it('тройник GLDRUBF×oz/SI|USDRUBF/GOLD — только r_RUB (USD сокращается), спот TOM', () => {
+  it('тройник GLDRUBF×oz/SI/GOLD — fair; с USDRUBF — без fair (BB)', () => {
     expect(resolveChartFairQuarterlyOverlay('GLDRUBF*31.1/SI-3.27/GOLD-3.27')).toMatchObject({
       compareTicker: 'GLDRUBF_fair_SI-3.27_GOLD-3.27',
       futuresCode: 'SI-3.27',
@@ -66,17 +67,16 @@ describe('chart-fair-quarterly', () => {
       foreignRate: 'NONE',
       invertChartOrder: true,
     })
-    expect(resolveChartFairQuarterlyOverlay('GLDRUBF*31.1/USDRUBF/GOLD-3.27')).toMatchObject({
-      compareTicker: 'GLDRUBF_fair_USDRUBF_GOLD-3.27',
-      futuresCode: 'GOLD-3.27',
-      foreignRate: 'NONE',
-      invertChartOrder: true,
-    })
+    expect(resolveChartFairQuarterlyOverlay('GLDRUBF*31.1/USDRUBF/GOLD-3.27')).toBeNull()
+    expect(resolveChartFairQuarterlyOverlay('GLDRUBF*31.1/USDRUBF/GOLD-6.27')).toBeNull()
+    expect(parseChartFairQuarterlyAlias('GLDRUBF_fair_USDRUBF_GOLD-6.27')).toBeNull()
+    expect(isChartFairQuarterlyAlias('GLDRUBF_fair_USDRUBF_GOLD-6.27')).toBe(true)
     expect(resolveChartFairQuarterlyOverlay('SLVRUBF*31.1/SI-3.27/SILV-3.27')).toMatchObject({
       spotCode: 'SLVRUB_TOM',
       foreignRate: 'NONE',
       invertChartOrder: true,
     })
+    expect(resolveChartFairQuarterlyOverlay('SLVRUBF*31.1/USDRUBF/SILV-3.27')).toBeNull()
   })
 
   it('тройник: fair = 100/(1+r_RUB·τ), растёт к 100', () => {

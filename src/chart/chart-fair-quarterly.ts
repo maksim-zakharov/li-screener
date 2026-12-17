@@ -110,14 +110,20 @@ const CHART_FUTURES_SPOT_RE =
 const CHART_PERP_FUTURES_RE =
   /^(?:(GLDRUBF)\/(GL)|(SLVRUBF)\/(SL))-(\d{1,2}\.\d{2})$/i
 /**
- * Тройник ₽-металл ×oz / FX / $-металл:
+ * Тройник с датированным SI (не USDRUBF):
  * `GLDRUBF*31.1/SI-3.27/GOLD-3.27`, `GLDRUBF*31.1035/SI-3.27/GD-3.27`.
  */
 const CHART_METAL_TRIPLE_RE =
-  /^(GLDRUBF|SLVRUBF)\*\d+(?:\.\d+)?\/(SI-(\d{1,2}\.\d{2})|USDRUBF)\/(GOLD|GD|SILV)-(\d{1,2}\.\d{2})$/i
+  /^(GLDRUBF|SLVRUBF)\*\d+(?:\.\d+)?\/SI-(\d{1,2}\.\d{2})\/(GOLD|GD|SILV)-(\d{1,2}\.\d{2})$/i
 /** Slash-free: `GLDRUBF_fair_SI-3.27_GOLD-3.27`. */
 const FAIR_METAL_TRIPLE_ALIAS_RE =
-  /^(GLDRUBF|SLVRUBF)_FAIR_(SI-(\d{1,2}\.\d{2})|USDRUBF)_(GOLD|SILV)-(\d{1,2}\.\d{2})$/i
+  /^(GLDRUBF|SLVRUBF)_FAIR_SI-(\d{1,2}\.\d{2})_(GOLD|SILV)-(\d{1,2}\.\d{2})$/i
+/**
+ * Устаревший алиас тройника с USDRUBF — только снос Overlay из layout, без данных.
+ * `GLDRUBF_fair_USDRUBF_GOLD-6.27`
+ */
+const LEGACY_FAIR_METAL_TRIPLE_USDRUBF_ALIAS_RE =
+  /^(GLDRUBF|SLVRUBF)_FAIR_USDRUBF_(GOLD|SILV)-(\d{1,2}\.\d{2})$/i
 
 /** GOLD/GD → GOLD; SILV без изменений. */
 function normalizeMetalFuturesRoot(root: string): 'GOLD' | 'SILV' | null {
@@ -132,21 +138,20 @@ function normalizeMetalFuturesRoot(root: string): 'GOLD' | 'SILV' | null {
 }
 
 /**
- * Fair тройника GLDRUBF×oz / SI|USDRUBF / GOLD (и серебро).
+ * Fair тройника GLDRUBF×oz / SI-* / GOLD (и серебро). Без USDRUBF — там BB.
  *
  * Синтетика ₽/г = GOLD × (SI/1000) / oz. В SI — (1+r_RUB)/(1+r_USD), в GOLD — (1+r_USD);
- * вместе ≈ (1+r_RUB), USD сокращается. Вечник ≈ спот → R_fair = 1/(1+r_RUB·τ).
- * На графике ×100 и вечник слева → 100/(1+r_RUB·τ), растёт к 100 (см. put-call.com/triples).
+ * вместе ≈ (1+r_RUB). Вечник ≈ спот → R_fair = 1/(1+r_RUB·τ) → на графике 100/(1+r_RUB·τ).
  */
 function buildMetalTripleOverlay(
   perpetualCode: string,
   metalRoot: string,
   metalExpiry: string,
-  siExpiry: string | null,
+  siExpiry: string,
 ): ChartFairQuarterlyOverlay | null {
   const perp = perpetualCode.toUpperCase()
   const metal = normalizeMetalFuturesRoot(metalRoot)
-  if (!metal) {
+  if (!metal || !siExpiry) {
     return null
   }
   if (perp === 'GLDRUBF' && metal !== 'GOLD') {
@@ -159,12 +164,11 @@ function buildMetalTripleOverlay(
     return null
   }
   const metalCode = `${metal}-${metalExpiry}`
-  const futuresCode = siExpiry ? `SI-${siExpiry}` : metalCode
-  const fxLabel = siExpiry ? `SI-${siExpiry}` : 'USDRUBF'
+  const futuresCode = `SI-${siExpiry}`
   const fairSpot = perp === 'GLDRUBF' ? 'GLDRUB_TOM' : 'SLVRUB_TOM'
   return {
-    compareTicker: `${perp}_fair_${fxLabel}_${metalCode}`,
-    compareLabel: `Fair ${perp}/${fxLabel}/${metalCode}`,
+    compareTicker: `${perp}_fair_${futuresCode}_${metalCode}`,
+    compareLabel: `Fair ${perp}/${futuresCode}/${metalCode}`,
     futuresCode,
     spotCode: fairSpot,
     chartSpotCode: perp,
@@ -222,12 +226,12 @@ function buildOverlay(
 export function resolveChartFairQuarterlyOverlay(ticker: string): ChartFairQuarterlyOverlay | null {
   const bare = ticker.trim().replace(/^MOEX:/i, '')
   const metalTriple = CHART_METAL_TRIPLE_RE.exec(bare)
-  if (metalTriple?.[1] && metalTriple[4] && metalTriple[5]) {
+  if (metalTriple?.[1] && metalTriple[2] && metalTriple[3] && metalTriple[4]) {
     return buildMetalTripleOverlay(
       metalTriple[1],
+      metalTriple[3],
       metalTriple[4],
-      metalTriple[5],
-      metalTriple[3] ?? null,
+      metalTriple[2],
     )
   }
   const perpFutures = CHART_PERP_FUTURES_RE.exec(bare)
@@ -257,12 +261,12 @@ export function resolveChartFairQuarterlyOverlay(ticker: string): ChartFairQuart
 export function parseChartFairQuarterlyAlias(symbol: string): ChartFairQuarterlyOverlay | null {
   const bare = symbol.trim().replace(/^MOEX:/i, '')
   const metalTriple = FAIR_METAL_TRIPLE_ALIAS_RE.exec(bare)
-  if (metalTriple?.[1] && metalTriple[4] && metalTriple[5]) {
+  if (metalTriple?.[1] && metalTriple[2] && metalTriple[3] && metalTriple[4]) {
     return buildMetalTripleOverlay(
       metalTriple[1],
+      metalTriple[3],
       metalTriple[4],
-      metalTriple[5],
-      metalTriple[3] ?? null,
+      metalTriple[2],
     )
   }
   const match = FAIR_ALIAS_RE.exec(bare)
@@ -273,8 +277,12 @@ export function parseChartFairQuarterlyAlias(symbol: string): ChartFairQuarterly
   return spec ? buildOverlay(spec, match[2]) : null
 }
 
-/** true, если тикер — fair-алиас квартального спреда. */
+/** true, если тикер — fair-алиас (в т.ч. устаревший USDRUBF-тройник для сноса Overlay). */
 export function isChartFairQuarterlyAlias(symbol: string): boolean {
+  const bare = symbol.trim().replace(/^MOEX:/i, '')
+  if (LEGACY_FAIR_METAL_TRIPLE_USDRUBF_ALIAS_RE.test(bare)) {
+    return true
+  }
   return parseChartFairQuarterlyAlias(symbol) != null
 }
 

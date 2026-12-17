@@ -3,6 +3,11 @@ import {
   ARB_BB_HISTORY_REFRESH_MS,
   fetchArbBbBands,
 } from '@/arbitrages/arb-bb-history'
+import {
+  fetchArbGldrubfFairValues,
+  resolveFairPotentialDelta,
+  resolveGldrubfFairOverlay,
+} from '@/arbitrages/arb-fair-potential'
 import type { ArbPair } from '@/arbitrages/arb-pairs'
 import type { ArbQuoteRow } from '@/arbitrages/arb-quote'
 import {
@@ -25,14 +30,20 @@ import { arbPairLegCodes } from '@/arbitrages/arb-pairs'
 export interface ArbBbDeltaRow {
   /** Последняя полоса по закрытым 15m */
   band: BollingerBand | null
-  /** Дельта % к upper/lower от live last (от middle); null внутри полос */
+  /**
+   * Δ BB15m: к полосам BB, либо к fair (GLDRUBF) — (last−fair)/fair·100.
+   */
   delta: number | null
-  /** Потенциал: дельта % к машке (middle) */
+  /** Потенциал: к машке BB или к fair (GLDRUBF) */
   maDelta: number | null
+  /** База Δ/потенциала: BB или fair */
+  potentialKind: 'bb' | 'fair'
+  /** Значение fair, если Δ/потенциал от справедливой */
+  fairValue: number | null
 }
 
 /**
- * BB(200, 2) 15m по спреду: история раз в 15 мин, дельта — от live quotes.
+ * BB(200, 2) 15m по спреду; для GLDRUBF — Δ и потенциал к справедливой.
  */
 export function useArbBbDelta(
   pairs: ArbPair[],
@@ -40,10 +51,12 @@ export function useArbBbDelta(
 ): Record<string, ArbBbDeltaRow> {
   const tickersKey = useMemo(() => pairs.map((p) => p.ticker).join('|'), [pairs])
   const [bandsByTicker, setBandsByTicker] = useState<Record<string, BollingerBand | null>>({})
+  const [fairByTicker, setFairByTicker] = useState<Record<string, number | null>>({})
 
   useEffect(() => {
     if (pairs.length === 0) {
       setBandsByTicker({})
+      setFairByTicker({})
       return
     }
     const needsAlor = pairs.some((pair) =>
@@ -61,6 +74,7 @@ export function useArbBbDelta(
     )
     if (needsAlor && !getAlorRefreshToken()) {
       setBandsByTicker({})
+      setFairByTicker({})
       return
     }
 
@@ -69,12 +83,16 @@ export function useArbBbDelta(
 
     const load = async () => {
       try {
-        const next = await fetchArbBbBands(pairs)
+        const [bands, fair] = await Promise.all([
+          fetchArbBbBands(pairs),
+          fetchArbGldrubfFairValues(pairs),
+        ])
         if (!cancelled) {
-          setBandsByTicker(next)
+          setBandsByTicker(bands)
+          setFairByTicker(fair)
         }
       } catch (error) {
-        console.warn('BB15m refresh:', error)
+        console.warn('BB15m / fair potential refresh:', error)
       }
     }
 
@@ -97,12 +115,21 @@ export function useArbBbDelta(
     for (const pair of pairs) {
       const band = bandsByTicker[pair.ticker] ?? null
       const last = quotes[pair.ticker]?.last ?? null
+      const fairOverlay = resolveGldrubfFairOverlay(pair.ticker)
+      const fairValue =
+        fairOverlay != null ? (fairByTicker[pair.ticker] ?? null) : null
+      const useFair = fairOverlay != null && fairValue != null && fairValue > 0
+      const fairDelta = useFair
+        ? resolveFairPotentialDelta(last, fairValue)
+        : null
       out[pair.ticker] = {
         band,
-        delta: resolveBollingerDelta(last, band),
-        maDelta: resolveBollingerMaDelta(last, band),
+        delta: useFair ? fairDelta : resolveBollingerDelta(last, band),
+        maDelta: useFair ? fairDelta : resolveBollingerMaDelta(last, band),
+        potentialKind: useFair ? 'fair' : 'bb',
+        fairValue: useFair ? fairValue : null,
       }
     }
     return out
-  }, [bandsByTicker, pairs, quotes])
+  }, [bandsByTicker, fairByTicker, pairs, quotes])
 }

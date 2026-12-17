@@ -412,8 +412,9 @@ export function ArbitragesList({
                     <QuoteCells
                       quote={quote}
                       bbDelta={bb?.delta ?? null}
-                      bbTitle={formatBbTitle(bb?.band ?? null)}
+                      bbTitle={formatBbDeltaTitle(bb)}
                       maDelta={bb?.maDelta ?? null}
+                      maTitle={formatPotentialTitle(bb)}
                     />
                   </TableRow>
                 )
@@ -511,17 +512,60 @@ function formatBbTitle(
   return `BB15m mid ${formatArbNumber(band.middle, 3)} · hi ${formatArbNumber(band.upper, 3)} · lo ${formatArbNumber(band.lower, 3)}`
 }
 
+function formatFairRefTitle(prefix: string, fairValue: number): string {
+  return `${prefix} к справедливой ${formatArbNumber(fairValue, 3)}`
+}
+
+function formatBbDeltaTitle(
+  bb:
+    | {
+        potentialKind: 'bb' | 'fair'
+        fairValue: number | null
+        band: { middle: number; upper: number; lower: number } | null
+      }
+    | undefined,
+): string | undefined {
+  if (!bb) {
+    return undefined
+  }
+  if (bb.potentialKind === 'fair' && bb.fairValue != null) {
+    return formatFairRefTitle('Δ', bb.fairValue)
+  }
+  return formatBbTitle(bb.band)
+}
+
+function formatPotentialTitle(
+  bb:
+    | {
+        potentialKind: 'bb' | 'fair'
+        fairValue: number | null
+        band: { middle: number; upper: number; lower: number } | null
+      }
+    | undefined,
+): string | undefined {
+  if (!bb) {
+    return undefined
+  }
+  if (bb.potentialKind === 'fair' && bb.fairValue != null) {
+    return formatFairRefTitle('Потенциал', bb.fairValue)
+  }
+  return formatBbTitle(bb.band)
+}
+
 function QuoteCells({
   quote,
   bbDelta,
   bbTitle,
   maDelta,
+  maTitle,
 }: {
   quote: ArbQuoteRow | undefined
   bbDelta: number | null
   bbTitle?: string
-  /** Дельта % к машке BB */
+  /** Дельта % к машке BB или к fair */
   maDelta: number | null
+  /** Подсказка потенциала */
+  maTitle?: string
 }) {
   const last = quote?.last ?? null
   const changePercent = quote?.changePercent ?? null
@@ -540,7 +584,7 @@ function QuoteCells({
       <TableCell className={cn('text-right tabular-nums', bbClass)} title={bbTitle}>
         {formatArbPercent(bbDelta, 2)}
       </TableCell>
-      <TableCell className={cn('text-right tabular-nums', maClass)} title={bbTitle}>
+      <TableCell className={cn('text-right tabular-nums', maClass)} title={maTitle}>
         {formatArbPercent(maDelta, 2)}
       </TableCell>
     </>

@@ -883,7 +883,7 @@ export function ArbSpreadDetailsCard({
           {!fairApplicable ? (
             <div className="py-4 text-center text-xs text-muted-foreground">
               Справедливая и ставки — для SI/USDRUBF…, GLDRUBF/GL-*, SLVRUBF/SL-* и
-              тройников GLDRUBF×oz/SI|USDRUBF/GOLD (carry ≈ ставка ЦБ)
+              тройников GLDRUBF×oz/SI/GOLD (не USDRUBF)
             </div>
           ) : fairLoading && fairInfo == null ? (
             <div className="py-4 text-center text-xs text-muted-foreground">Загрузка ставок…</div>
