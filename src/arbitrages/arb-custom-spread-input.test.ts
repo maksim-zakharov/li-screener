@@ -14,8 +14,8 @@ describe('resolveCompositeLegEdit', () => {
   })
 
   it('после / ищет только текущую ногу', () => {
-    expect(resolveCompositeLegEdit('SI-12.26/EU')).toEqual({
-      prefix: 'SI-12.26/',
+    expect(resolveCompositeLegEdit('SI-3.27/EU')).toEqual({
+      prefix: 'SI-3.27/',
       legRaw: 'EU',
       searchQuery: 'EU',
     })
@@ -32,11 +32,11 @@ describe('resolveCompositeLegEdit', () => {
 
 describe('applyCompositeLegSymbol', () => {
   it('заменяет первую ногу', () => {
-    expect(applyCompositeLegSymbol('SI', 'SI-12.26')).toBe('SI-12.26')
+    expect(applyCompositeLegSymbol('SI', 'SI-3.27')).toBe('SI-3.27')
   })
 
   it('заменяет текущую ногу после /', () => {
-    expect(applyCompositeLegSymbol('SI-12.26/EU', 'EU-12.26')).toBe('SI-12.26/EU-12.26')
+    expect(applyCompositeLegSymbol('SI-3.27/EU', 'EU-3.27')).toBe('SI-3.27/EU-3.27')
   })
 
   it('сохраняет *factor', () => {

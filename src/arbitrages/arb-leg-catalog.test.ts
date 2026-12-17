@@ -22,11 +22,11 @@ function pair(ticker: string): ArbPair {
 
 describe('arb-leg-catalog', () => {
   const catalog = buildArbLegCatalog([
-    pair('GOLD-12.26/BINANCE:XAUUSDT'),
-    pair('GOLD-12.26/BYBIT:XAUUSDT'),
+    pair('GOLD-3.27/BINANCE:XAUUSDT'),
+    pair('GOLD-3.27/BYBIT:XAUUSDT'),
     pair('BTCUSDF/HYPERLIQUID:xyz:BTC'),
-    pair('SI-12.26/FXPRO:USDCNH'),
-    pair('SI-12.26/EU-12.26'),
+    pair('SI-3.27/FXPRO:USDCNH'),
+    pair('SI-3.27/EU-3.27'),
   ])
 
   it('собирает уникальные ноги с venue', () => {
@@ -34,14 +34,14 @@ describe('arb-leg-catalog', () => {
       'BINANCE:XAUUSDT',
       'BTCUSDF',
       'BYBIT:XAUUSDT',
-      'EU-12.26',
+      'EU-3.27',
       'FXPRO:USDCNH',
-      'GOLD-12.26',
+      'GOLD-3.27',
       'HYPERLIQUID:xyz:BTC',
-      'SI-12.26',
+      'SI-3.27',
     ])
     expect(resolveArbLegVenueLabel('BINANCE:XAUUSDT')).toBe('Binance')
-    expect(resolveArbLegVenueLabel('SI-12.26')).toBe('MOEX')
+    expect(resolveArbLegVenueLabel('SI-3.27')).toBe('MOEX')
   })
 
   it('фильтрует CEX по bare и префиксу', () => {
@@ -60,7 +60,7 @@ describe('arb-leg-catalog', () => {
     expect(bareArbLegCode('BINANCE:XAUUSDT')).toBe('XAUUSDT')
     expect(bareArbLegCode('HYPERLIQUID:xyz:GOLD')).toBe('xyz:GOLD')
     expect(isExternalArbLegCode('BYBIT:BTCUSDT')).toBe(true)
-    expect(isExternalArbLegCode('SI-12.26')).toBe(false)
+    expect(isExternalArbLegCode('SI-3.27')).toBe(false)
     expect(looksLikeExternalArbLegQuery('BINANCE:')).toBe(true)
     expect(looksLikeExternalArbLegQuery('XAUUSDT')).toBe(true)
     expect(looksLikeExternalArbLegQuery('SI-12')).toBe(false)

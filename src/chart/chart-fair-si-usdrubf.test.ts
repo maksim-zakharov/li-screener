@@ -9,27 +9,27 @@ import { buildFairRateSeries } from './fair-rate-series'
 
 describe('chart-fair-quarterly', () => {
   it('резолвит SI / EU / CNY квартальные спреды', () => {
-    expect(resolveChartFairQuarterlyOverlay('SI-12.26/USDRUBF')).toMatchObject({
-      compareTicker: 'SI-12.26_fair_USDRUBF',
-      futuresCode: 'SI-12.26',
+    expect(resolveChartFairQuarterlyOverlay('SI-3.27/USDRUBF')).toMatchObject({
+      compareTicker: 'SI-3.27_fair_USDRUBF',
+      futuresCode: 'SI-3.27',
       spotCode: 'USDRUBF',
       foreignRate: 'USD',
     })
-    expect(resolveChartFairQuarterlyOverlay('EU-3.27/EURRUBF')).toMatchObject({
-      compareTicker: 'EU-3.27_fair_EURRUBF',
+    expect(resolveChartFairQuarterlyOverlay('EU-6.27/EURRUBF')).toMatchObject({
+      compareTicker: 'EU-6.27_fair_EURRUBF',
       foreignRate: 'EUR',
     })
-    expect(resolveChartFairQuarterlyOverlay('CNY-12.26/CNYRUBF')).toMatchObject({
-      compareTicker: 'CNY-12.26_fair_CNYRUBF',
+    expect(resolveChartFairQuarterlyOverlay('CNY-3.27/CNYRUBF')).toMatchObject({
+      compareTicker: 'CNY-3.27_fair_CNYRUBF',
       foreignRate: 'CNY',
     })
-    expect(resolveChartFairQuarterlyOverlay('SI-12.26/CNYRUBF')).toBeNull()
-    expect(resolveChartFairQuarterlyOverlay('EU-12.26/CNY-12.26')).toBeNull()
+    expect(resolveChartFairQuarterlyOverlay('SI-3.27/CNYRUBF')).toBeNull()
+    expect(resolveChartFairQuarterlyOverlay('EU-3.27/CNY-3.27')).toBeNull()
   })
 
   it('парсит slash-free алиасы', () => {
-    expect(parseChartFairQuarterlyAlias('EU-12.26_fair_EURRUBF')?.spotCode).toBe('EURRUBF')
-    expect(parseChartFairQuarterlyAlias('CNY-3.27_fair_CNYRUBF')?.foreignRate).toBe('CNY')
+    expect(parseChartFairQuarterlyAlias('EU-3.27_fair_EURRUBF')?.spotCode).toBe('EURRUBF')
+    expect(parseChartFairQuarterlyAlias('CNY-6.27_fair_CNYRUBF')?.foreignRate).toBe('CNY')
   })
 
   it('у экспирации fair ≈ 100; до — (1+r_RUB·τ)/(1+r_f·τ)', () => {

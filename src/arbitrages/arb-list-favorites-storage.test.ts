@@ -32,8 +32,8 @@ describe('arb-list-favorites-storage', () => {
   })
 
   it('сохраняет и читает без дублей', () => {
-    saveArbListFavorites(['SI-12.26/USDRUBF', ' EU-12.26/EURRUBF ', 'SI-12.26/USDRUBF'])
-    expect(loadArbListFavorites()).toEqual(['SI-12.26/USDRUBF', 'EU-12.26/EURRUBF'])
+    saveArbListFavorites(['SI-3.27/USDRUBF', ' EU-3.27/EURRUBF ', 'SI-3.27/USDRUBF'])
+    expect(loadArbListFavorites()).toEqual(['SI-3.27/USDRUBF', 'EU-3.27/EURRUBF'])
   })
 
   it('битый JSON → []', () => {

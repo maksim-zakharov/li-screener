@@ -77,7 +77,7 @@ export function resolveMetalTripleKind(codes: readonly string[]): MetalTripleKin
   return null
 }
 
-/** Тикер фьючерса металла из ног (GOLD-12.26 / SILV-12.26). */
+/** Тикер фьючерса металла из ног (GOLD-3.27 / SILV-3.27). */
 export function resolveMetalFuturesCode(codes: readonly string[]): string | null {
   return codes.find((c) => /^GOLD-/i.test(c) || /^SILV-/i.test(c)) ?? null
 }
@@ -145,12 +145,12 @@ function isCnyFxLeg(code: string): boolean {
   return code === 'CNYRUBF' || /^CNY-\d/i.test(code)
 }
 
-/** Тикер ED из ног (ED-12.26 / ED-3.27). */
+/** Тикер ED из ног (ED-3.27 / ED-6.27). */
 export function resolveEdFuturesCode(codes: readonly string[]): string | null {
   return codes.find((c) => /^ED-\d/i.test(c)) ?? null
 }
 
-/** Тикер UCNY из ног (UCNY-12.26). */
+/** Тикер UCNY из ног (UCNY-3.27). */
 export function resolveUcnyFuturesCode(codes: readonly string[]): string | null {
   return codes.find((c) => /^UCNY-\d/i.test(c)) ?? null
 }
@@ -450,32 +450,32 @@ function buildForexBrokerPairs(broker: ArbForexBrokerPrefix, label: string): Arb
 
   if (mask.xau) {
     out.push(
-      forexBrokerMoexPair(broker, 'GOLD-12.26', mask.xau, `GOLD · FORTS / ${label}`),
       forexBrokerMoexPair(broker, 'GOLD-3.27', mask.xau, `GOLD · FORTS / ${label}`),
+      forexBrokerMoexPair(broker, 'GOLD-6.27', mask.xau, `GOLD · FORTS / ${label}`),
     )
   }
   if (mask.xag) {
     out.push(
-      forexBrokerMoexPair(broker, 'SILV-12.26', mask.xag, `SILV · FORTS / ${label}`),
       forexBrokerMoexPair(broker, 'SILV-3.27', mask.xag, `SILV · FORTS / ${label}`),
+      forexBrokerMoexPair(broker, 'SILV-6.27', mask.xag, `SILV · FORTS / ${label}`),
     )
   }
   if (mask.xau && mask.xag) {
     out.push(
-      forexBrokerGoldSilverBasisPair(broker, '12.26', mask.xau, mask.xag),
       forexBrokerGoldSilverBasisPair(broker, '3.27', mask.xau, mask.xag),
+      forexBrokerGoldSilverBasisPair(broker, '6.27', mask.xau, mask.xag),
     )
   }
   if (mask.xpt) {
     out.push(
-      forexBrokerMoexPair(broker, 'PLT-12.26', mask.xpt, `PLT · FORTS / ${label}`),
       forexBrokerMoexPair(broker, 'PLT-3.27', mask.xpt, `PLT · FORTS / ${label}`),
+      forexBrokerMoexPair(broker, 'PLT-6.27', mask.xpt, `PLT · FORTS / ${label}`),
     )
   }
   if (mask.xpd) {
     out.push(
-      forexBrokerMoexPair(broker, 'PLD-12.26', mask.xpd, `PLD · FORTS / ${label}`),
       forexBrokerMoexPair(broker, 'PLD-3.27', mask.xpd, `PLD · FORTS / ${label}`),
+      forexBrokerMoexPair(broker, 'PLD-6.27', mask.xpd, `PLD · FORTS / ${label}`),
     )
   }
   // BR: текущий + следующий FORTS (ISS LASTTRADEDATE: BR-1.27 / BR-2.27)
@@ -495,22 +495,22 @@ function buildForexBrokerPairs(broker: ArbForexBrokerPrefix, label: string): Arb
 
   if (mask.usdRub) {
     out.push(
-      calendarPair(`SI-12.26/${broker}:${mask.usdRub}`, `SI · ${label} ${mask.usdRub}`),
       calendarPair(`SI-3.27/${broker}:${mask.usdRub}`, `SI · ${label} ${mask.usdRub}`),
+      calendarPair(`SI-6.27/${broker}:${mask.usdRub}`, `SI · ${label} ${mask.usdRub}`),
       calendarPair(`USDRUBF/${broker}:${mask.usdRub}`, `USDRUBF · ${label} ${mask.usdRub}`),
     )
   }
   if (mask.eurRub) {
     out.push(
-      calendarPair(`EU-12.26/${broker}:${mask.eurRub}`, `EU · ${label} ${mask.eurRub}`),
       calendarPair(`EU-3.27/${broker}:${mask.eurRub}`, `EU · ${label} ${mask.eurRub}`),
+      calendarPair(`EU-6.27/${broker}:${mask.eurRub}`, `EU · ${label} ${mask.eurRub}`),
       calendarPair(`EURRUBF/${broker}:${mask.eurRub}`, `EURRUBF · ${label} ${mask.eurRub}`),
     )
   }
   if (mask.cnyRub) {
     out.push(
-      calendarPair(`CNY-12.26/${broker}:${mask.cnyRub}`, `CNY · ${label} ${mask.cnyRub}`),
       calendarPair(`CNY-3.27/${broker}:${mask.cnyRub}`, `CNY · ${label} ${mask.cnyRub}`),
+      calendarPair(`CNY-6.27/${broker}:${mask.cnyRub}`, `CNY · ${label} ${mask.cnyRub}`),
       calendarPair(`CNYRUBF/${broker}:${mask.cnyRub}`, `CNYRUBF · ${label} ${mask.cnyRub}`),
       calendarPair(`CNYRUB_TOM/${broker}:${mask.cnyRub}`, `CNYRUB_TOM · ${label} ${mask.cnyRub}`),
     )
@@ -519,11 +519,11 @@ function buildForexBrokerPairs(broker: ArbForexBrokerPrefix, label: string): Arb
   if (mask.usdCnh) {
     out.push(
       fxproCnhTriplePair(
-        `SI-12.26/CNY-12.26/${broker}:${mask.usdCnh}`,
+        `SI-3.27/CNY-3.27/${broker}:${mask.usdCnh}`,
         `SI/CNY · ${label} ${mask.usdCnh}`,
       ),
       fxproCnhTriplePair(
-        `SI-3.27/CNY-3.27/${broker}:${mask.usdCnh}`,
+        `SI-6.27/CNY-6.27/${broker}:${mask.usdCnh}`,
         `SI/CNY · ${label} ${mask.usdCnh}`,
       ),
     )
@@ -531,11 +531,11 @@ function buildForexBrokerPairs(broker: ArbForexBrokerPrefix, label: string): Arb
   if (mask.eurCnh) {
     out.push(
       fxproCnhTriplePair(
-        `EU-12.26/CNY-12.26/${broker}:${mask.eurCnh}`,
+        `EU-3.27/CNY-3.27/${broker}:${mask.eurCnh}`,
         `EU/CNY · ${label} ${mask.eurCnh}`,
       ),
       fxproCnhTriplePair(
-        `EU-3.27/CNY-3.27/${broker}:${mask.eurCnh}`,
+        `EU-6.27/CNY-6.27/${broker}:${mask.eurCnh}`,
         `EU/CNY · ${label} ${mask.eurCnh}`,
       ),
     )
@@ -692,7 +692,7 @@ const TRADEFI_CEX_LOTS_BY_MOEX_ROOT: Readonly<
   NASD: { lotRatios: [100, 1], defaultBaseLots: 100 },
 }
 
-/** Корень FORTS из контракта: `GOLD-12.26` → `GOLD`. */
+/** Корень FORTS из контракта: `GOLD-3.27` → `GOLD`. */
 function moexRootFromContract(moex: string): string {
   const m = /^([A-Za-z]+)/.exec(moex.trim())
   return (m?.[1] ?? moex).toUpperCase()
@@ -1028,34 +1028,34 @@ const US_STOCK_MOEX_CEX_PAIRS = buildUsStockMoexCexPairs()
 
 /**
  * Пара акция TQBR / фьючерс (1:1).
- * По умолчанию фьюч = `{stock}-12.26`; исключения: SBER→SBRF, GAZP→GAZR, MTSS→MTSI, SNGS→SNGR, NVTK→NOTKM, PLZL→PLZLM, TRNFP→TRNF, CHMF→CHMFM.
+ * По умолчанию фьюч = `{stock}-3.27`; исключения: SBER→SBRF, GAZP→GAZR, MTSS→MTSI, SNGS→SNGR, NVTK→NOTKM, PLZL→PLZLM, TRNFP→TRNF, CHMF→CHMFM.
  */
 function stockFuturePair(stock: string, futureRoot = stock): ArbPair {
-  return calendarPair(`${stock}/${futureRoot}-12.26`, `${stock} · акция / фьючерс`)
+  return calendarPair(`${stock}/${futureRoot}-3.27`, `${stock} · акция / фьючерс`)
 }
 
 /**
  * Форекс / металлы / валютные календарные спреды FORTS.
  */
 export const ARB_FOREX_PAIRS: ArbPair[] = [
-  calendarPair('GOLD-12.26/GOLD-3.27'),
-  calendarPair('SILV-12.26/SILV-3.27'),
+  calendarPair('GOLD-3.27/GOLD-6.27'),
+  calendarPair('SILV-3.27/SILV-6.27'),
   // BR: текущий + следующий (BR-1.27 last 2027-01-04, BR-2.27 last 2027-02-01)
   calendarPair('BR-1.27/BR-2.27'),
   // NG: текущий + следующий (NG-12.26 last 2026-12-29, NG-1.27 last 2027-01-27)
   calendarPair('NG-12.26/NG-1.27'),
-  calendarPair('ED-12.26/ED-3.27'),
-  calendarPair('SI-12.26/SI-3.27'),
-  calendarPair('EU-12.26/EU-3.27'),
-  calendarPair('CNY-12.26/CNY-3.27'),
-  calendarPair('CNY-12.26/CNYRUBF'),
+  calendarPair('ED-3.27/ED-6.27'),
+  calendarPair('SI-3.27/SI-6.27'),
+  calendarPair('EU-3.27/EU-6.27'),
+  calendarPair('CNY-3.27/CNY-6.27'),
   calendarPair('CNY-3.27/CNYRUBF'),
-  calendarPair('SI-12.26/USDRUBF'),
+  calendarPair('CNY-6.27/CNYRUBF'),
   calendarPair('SI-3.27/USDRUBF'),
-  calendarPair('EU-12.26/EURRUBF'),
+  calendarPair('SI-6.27/USDRUBF'),
   calendarPair('EU-3.27/EURRUBF'),
-  calendarPair('MIX-12.26/IMOEXF'),
-  // Crypto-вечники vs текущий + следующий датированный (ISS: *-12.26 / *-1.27)
+  calendarPair('EU-6.27/EURRUBF'),
+  calendarPair('MIX-3.27/IMOEXF'),
+  // Crypto-вечники vs текущий + следующий датированный (ISS: *-3.27 / *-1.27)
   calendarPair('BTCUSDF/BTC-12.26'),
   calendarPair('BTCUSDF/BTC-1.27'),
   calendarPair('ETHUSDF/ETH-12.26'),
@@ -1066,47 +1066,47 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   calendarPair('XRPUSDF/XRP-1.27'),
   calendarPair('TRXUSDF/TRX-12.26'),
   calendarPair('TRXUSDF/TRX-1.27'),
-  siCnyFxPair('SI-12.26/CNY-12.26'),
   siCnyFxPair('SI-3.27/CNY-3.27'),
-  siCnyFxPair('SI-12.26/CNY-3.27'),
-  siCnyFxPair('SI-3.27/CNY-12.26'),
-  siCnyFxPair('EU-12.26/CNY-12.26'),
+  siCnyFxPair('SI-6.27/CNY-6.27'),
+  siCnyFxPair('SI-3.27/CNY-6.27'),
+  siCnyFxPair('SI-6.27/CNY-3.27'),
   siCnyFxPair('EU-3.27/CNY-3.27'),
-  siCnyFxPair('EU-12.26/CNY-3.27'),
-  siCnyFxPair('EU-3.27/CNY-12.26'),
+  siCnyFxPair('EU-6.27/CNY-6.27'),
+  siCnyFxPair('EU-3.27/CNY-6.27'),
+  siCnyFxPair('EU-6.27/CNY-3.27'),
   fxCnyrubfPair('USDRUBF/CNYRUBF'),
   fxCnyrubfPair('EURRUBF/CNYRUBF'),
-  edFxTriplePair('EURRUBF/USDRUBF/ED-12.26'),
   edFxTriplePair('EURRUBF/USDRUBF/ED-3.27'),
-  edFxTriplePair('EURRUBF/SI-12.26/ED-12.26'),
+  edFxTriplePair('EURRUBF/USDRUBF/ED-6.27'),
   edFxTriplePair('EURRUBF/SI-3.27/ED-3.27'),
-  edFxTriplePair('EU-12.26/USDRUBF/ED-12.26'),
+  edFxTriplePair('EURRUBF/SI-6.27/ED-6.27'),
   edFxTriplePair('EU-3.27/USDRUBF/ED-3.27'),
-  edFxTriplePair('EU-12.26/SI-12.26/ED-12.26'),
+  edFxTriplePair('EU-6.27/USDRUBF/ED-6.27'),
   edFxTriplePair('EU-3.27/SI-3.27/ED-3.27'),
-  ucnyFxTriplePair('SI-12.26/CNYRUBF/UCNY-12.26'),
+  edFxTriplePair('EU-6.27/SI-6.27/ED-6.27'),
   ucnyFxTriplePair('SI-3.27/CNYRUBF/UCNY-3.27'),
-  ucnyFxTriplePair('SI-12.26/CNY-12.26/UCNY-12.26'),
+  ucnyFxTriplePair('SI-6.27/CNYRUBF/UCNY-6.27'),
   ucnyFxTriplePair('SI-3.27/CNY-3.27/UCNY-3.27'),
-  ucnyFxTriplePair('USDRUBF/CNY-12.26/UCNY-12.26'),
+  ucnyFxTriplePair('SI-6.27/CNY-6.27/UCNY-6.27'),
   ucnyFxTriplePair('USDRUBF/CNY-3.27/UCNY-3.27'),
-  calendarPair('GLDRUBF/GL-12.26'),
+  ucnyFxTriplePair('USDRUBF/CNY-6.27/UCNY-6.27'),
   calendarPair('GLDRUBF/GL-3.27'),
+  calendarPair('GLDRUBF/GL-6.27'),
   /** GLDRUBF×oz / GOLD: лотности как ноги GLD-тройника (311 г / 10 GOLD). */
-  ratioPair('GLDRUBF*31.1/GOLD-12.26', [GOLD_TRIPLE_GRAMS, GOLD_TRIPLE_METAL_LOTS], GOLD_TRIPLE_GRAMS),
   ratioPair('GLDRUBF*31.1/GOLD-3.27', [GOLD_TRIPLE_GRAMS, GOLD_TRIPLE_METAL_LOTS], GOLD_TRIPLE_GRAMS),
-  metalTriplePair('GLDRUBF*31.1/USDRUBF/GOLD-12.26'),
-  metalTriplePair('GLDRUBF*31.1/SI-12.26/GOLD-12.26'),
+  ratioPair('GLDRUBF*31.1/GOLD-6.27', [GOLD_TRIPLE_GRAMS, GOLD_TRIPLE_METAL_LOTS], GOLD_TRIPLE_GRAMS),
   metalTriplePair('GLDRUBF*31.1/USDRUBF/GOLD-3.27'),
   metalTriplePair('GLDRUBF*31.1/SI-3.27/GOLD-3.27'),
-  metalTriplePair('SLVRUBF*31.1/USDRUBF/SILV-12.26'),
+  metalTriplePair('GLDRUBF*31.1/USDRUBF/GOLD-6.27'),
+  metalTriplePair('GLDRUBF*31.1/SI-6.27/GOLD-6.27'),
   metalTriplePair('SLVRUBF*31.1/USDRUBF/SILV-3.27'),
-  metalTriplePair('SLVRUBF*31.1/SI-12.26/SILV-12.26'),
+  metalTriplePair('SLVRUBF*31.1/USDRUBF/SILV-6.27'),
   metalTriplePair('SLVRUBF*31.1/SI-3.27/SILV-3.27'),
+  metalTriplePair('SLVRUBF*31.1/SI-6.27/SILV-6.27'),
 ]
 
 /**
- * Акции TQBR vs квартальные фьючерсы `{ticker}-12.26`.
+ * Акции TQBR vs квартальные фьючерсы `{ticker}-3.27`.
  */
 export const ARB_STOCK_PAIRS: ArbPair[] = [
   stockFuturePair('SBER', 'SBRF'),
@@ -1159,21 +1159,21 @@ export const ARB_STOCK_PAIRS: ArbPair[] = [
  */
 export const ARB_HL_PAIRS: ArbPair[] = [
   // По тикеру: текущий + следующий (MOEX is_traded на 2026-12-05).
-  hlMoexPair('GOLD-12.26', 'xyz:GOLD', 'GOLD · FORTS / HL'),
   hlMoexPair('GOLD-3.27', 'xyz:GOLD', 'GOLD · FORTS / HL'),
-  hlMoexPair('SILV-12.26', 'xyz:SILVER', 'SILV · FORTS / HL'),
+  hlMoexPair('GOLD-6.27', 'xyz:GOLD', 'GOLD · FORTS / HL'),
   hlMoexPair('SILV-3.27', 'xyz:SILVER', 'SILV · FORTS / HL'),
-  cexGoldSilverBasisPair('12.26', 'HYPERLIQUID:xyz:GOLD', 'HYPERLIQUID:xyz:SILVER', 'HL'),
+  hlMoexPair('SILV-6.27', 'xyz:SILVER', 'SILV · FORTS / HL'),
   cexGoldSilverBasisPair('3.27', 'HYPERLIQUID:xyz:GOLD', 'HYPERLIQUID:xyz:SILVER', 'HL'),
-  hlMoexPair('PLT-12.26', 'xyz:PLATINUM', 'PLT · FORTS / HL'),
+  cexGoldSilverBasisPair('6.27', 'HYPERLIQUID:xyz:GOLD', 'HYPERLIQUID:xyz:SILVER', 'HL'),
   hlMoexPair('PLT-3.27', 'xyz:PLATINUM', 'PLT · FORTS / HL'),
-  hlMoexPair('PLD-12.26', 'xyz:PALLADIUM', 'PLD · FORTS / HL'),
+  hlMoexPair('PLT-6.27', 'xyz:PLATINUM', 'PLT · FORTS / HL'),
   hlMoexPair('PLD-3.27', 'xyz:PALLADIUM', 'PLD · FORTS / HL'),
-  hlMoexPair('NASD-12.26', 'xyz:XYZ100', 'NASD · FORTS / HL'),
+  hlMoexPair('PLD-6.27', 'xyz:PALLADIUM', 'PLD · FORTS / HL'),
   hlMoexPair('NASD-3.27', 'xyz:XYZ100', 'NASD · FORTS / HL'),
-  hlMoexPair('ED-12.26', 'xyz:EUR', 'ED · FORTS / HL'),
+  hlMoexPair('NASD-6.27', 'xyz:XYZ100', 'NASD · FORTS / HL'),
   hlMoexPair('ED-3.27', 'xyz:EUR', 'ED · FORTS / HL'),
-  // BR-11.26 / BR-12.26 сняты с торгов → 1.27 + 2.27
+  hlMoexPair('ED-6.27', 'xyz:EUR', 'ED · FORTS / HL'),
+  // BR-11.26 / BR-3.27 сняты с торгов → 1.27 + 2.27
   hlMoexPair('BR-1.27', 'xyz:BRENTOIL', 'BR · FORTS / HL'),
   hlMoexPair('BR-2.27', 'xyz:BRENTOIL', 'BR · FORTS / HL'),
   // NG-10.26 / NG-11.26 эксп. → 12.26 + 1.27
@@ -1187,16 +1187,16 @@ export const ARB_HL_PAIRS: ArbPair[] = [
  * MOEX ↔ Binance USDT-M (те же контракты, что HL; без NASD/ED — нет BN-ноги в TradeFi).
  */
 export const ARB_BN_PAIRS: ArbPair[] = [
-  bnMoexPair('GOLD-12.26', 'XAUUSDT', 'GOLD · FORTS / BN'),
   bnMoexPair('GOLD-3.27', 'XAUUSDT', 'GOLD · FORTS / BN'),
-  bnMoexPair('SILV-12.26', 'XAGUSDT', 'SILV · FORTS / BN'),
+  bnMoexPair('GOLD-6.27', 'XAUUSDT', 'GOLD · FORTS / BN'),
   bnMoexPair('SILV-3.27', 'XAGUSDT', 'SILV · FORTS / BN'),
-  cexGoldSilverBasisPair('12.26', 'BINANCE:XAUUSDT', 'BINANCE:XAGUSDT', 'BN'),
+  bnMoexPair('SILV-6.27', 'XAGUSDT', 'SILV · FORTS / BN'),
   cexGoldSilverBasisPair('3.27', 'BINANCE:XAUUSDT', 'BINANCE:XAGUSDT', 'BN'),
-  bnMoexPair('PLT-12.26', 'XPTUSDT', 'PLT · FORTS / BN'),
+  cexGoldSilverBasisPair('6.27', 'BINANCE:XAUUSDT', 'BINANCE:XAGUSDT', 'BN'),
   bnMoexPair('PLT-3.27', 'XPTUSDT', 'PLT · FORTS / BN'),
-  bnMoexPair('PLD-12.26', 'XPDUSDT', 'PLD · FORTS / BN'),
+  bnMoexPair('PLT-6.27', 'XPTUSDT', 'PLT · FORTS / BN'),
   bnMoexPair('PLD-3.27', 'XPDUSDT', 'PLD · FORTS / BN'),
+  bnMoexPair('PLD-6.27', 'XPDUSDT', 'PLD · FORTS / BN'),
   bnMoexPair('BR-1.27', 'BZUSDT', 'BR · FORTS / BN'),
   bnMoexPair('BR-2.27', 'BZUSDT', 'BR · FORTS / BN'),
   bnMoexPair('NG-12.26', 'NATGASUSDT', 'NG · FORTS / BN'),
@@ -1209,16 +1209,16 @@ export const ARB_BN_PAIRS: ArbPair[] = [
  * MOEX ↔ Aster USDT-M (тот же набор, что BN).
  */
 export const ARB_ASTER_PAIRS: ArbPair[] = [
-  asterMoexPair('GOLD-12.26', 'XAUUSDT', 'GOLD · FORTS / Aster'),
   asterMoexPair('GOLD-3.27', 'XAUUSDT', 'GOLD · FORTS / Aster'),
-  asterMoexPair('SILV-12.26', 'XAGUSDT', 'SILV · FORTS / Aster'),
+  asterMoexPair('GOLD-6.27', 'XAUUSDT', 'GOLD · FORTS / Aster'),
   asterMoexPair('SILV-3.27', 'XAGUSDT', 'SILV · FORTS / Aster'),
-  cexGoldSilverBasisPair('12.26', 'ASTER:XAUUSDT', 'ASTER:XAGUSDT', 'Aster'),
+  asterMoexPair('SILV-6.27', 'XAGUSDT', 'SILV · FORTS / Aster'),
   cexGoldSilverBasisPair('3.27', 'ASTER:XAUUSDT', 'ASTER:XAGUSDT', 'Aster'),
-  asterMoexPair('PLT-12.26', 'XPTUSDT', 'PLT · FORTS / Aster'),
+  cexGoldSilverBasisPair('6.27', 'ASTER:XAUUSDT', 'ASTER:XAGUSDT', 'Aster'),
   asterMoexPair('PLT-3.27', 'XPTUSDT', 'PLT · FORTS / Aster'),
-  asterMoexPair('PLD-12.26', 'XPDUSDT', 'PLD · FORTS / Aster'),
+  asterMoexPair('PLT-6.27', 'XPTUSDT', 'PLT · FORTS / Aster'),
   asterMoexPair('PLD-3.27', 'XPDUSDT', 'PLD · FORTS / Aster'),
+  asterMoexPair('PLD-6.27', 'XPDUSDT', 'PLD · FORTS / Aster'),
   asterMoexPair('BR-1.27', 'BZUSDT', 'BR · FORTS / Aster'),
   asterMoexPair('BR-2.27', 'BZUSDT', 'BR · FORTS / Aster'),
   asterMoexPair('NG-12.26', 'NATGASUSDT', 'NG · FORTS / Aster'),
@@ -1231,18 +1231,18 @@ export const ARB_ASTER_PAIRS: ArbPair[] = [
  * MOEX ↔ Bybit linear (BN + ED/EURUSDUSDT).
  */
 export const ARB_BYBIT_PAIRS: ArbPair[] = [
-  bybitMoexPair('GOLD-12.26', 'XAUUSDT', 'GOLD · FORTS / Bybit'),
   bybitMoexPair('GOLD-3.27', 'XAUUSDT', 'GOLD · FORTS / Bybit'),
-  bybitMoexPair('SILV-12.26', 'XAGUSDT', 'SILV · FORTS / Bybit'),
+  bybitMoexPair('GOLD-6.27', 'XAUUSDT', 'GOLD · FORTS / Bybit'),
   bybitMoexPair('SILV-3.27', 'XAGUSDT', 'SILV · FORTS / Bybit'),
-  cexGoldSilverBasisPair('12.26', 'BYBIT:XAUUSDT', 'BYBIT:XAGUSDT', 'Bybit'),
+  bybitMoexPair('SILV-6.27', 'XAGUSDT', 'SILV · FORTS / Bybit'),
   cexGoldSilverBasisPair('3.27', 'BYBIT:XAUUSDT', 'BYBIT:XAGUSDT', 'Bybit'),
-  bybitMoexPair('PLT-12.26', 'XPTUSDT', 'PLT · FORTS / Bybit'),
+  cexGoldSilverBasisPair('6.27', 'BYBIT:XAUUSDT', 'BYBIT:XAGUSDT', 'Bybit'),
   bybitMoexPair('PLT-3.27', 'XPTUSDT', 'PLT · FORTS / Bybit'),
-  bybitMoexPair('PLD-12.26', 'XPDUSDT', 'PLD · FORTS / Bybit'),
+  bybitMoexPair('PLT-6.27', 'XPTUSDT', 'PLT · FORTS / Bybit'),
   bybitMoexPair('PLD-3.27', 'XPDUSDT', 'PLD · FORTS / Bybit'),
-  bybitMoexPair('ED-12.26', 'EURUSDUSDT', 'ED · FORTS / Bybit'),
+  bybitMoexPair('PLD-6.27', 'XPDUSDT', 'PLD · FORTS / Bybit'),
   bybitMoexPair('ED-3.27', 'EURUSDUSDT', 'ED · FORTS / Bybit'),
+  bybitMoexPair('ED-6.27', 'EURUSDUSDT', 'ED · FORTS / Bybit'),
   bybitMoexPair('BR-1.27', 'BZUSDT', 'BR · FORTS / Bybit'),
   bybitMoexPair('BR-2.27', 'BZUSDT', 'BR · FORTS / Bybit'),
   bybitMoexPair('NG-12.26', 'NATGASUSDT', 'NG · FORTS / Bybit'),
@@ -1255,16 +1255,16 @@ export const ARB_BYBIT_PAIRS: ArbPair[] = [
  * MOEX ↔ Gate USDT-M (underscore-символы).
  */
 export const ARB_GATE_PAIRS: ArbPair[] = [
-  gateMoexPair('GOLD-12.26', 'XAU_USDT', 'GOLD · FORTS / Gate'),
   gateMoexPair('GOLD-3.27', 'XAU_USDT', 'GOLD · FORTS / Gate'),
-  gateMoexPair('SILV-12.26', 'XAG_USDT', 'SILV · FORTS / Gate'),
+  gateMoexPair('GOLD-6.27', 'XAU_USDT', 'GOLD · FORTS / Gate'),
   gateMoexPair('SILV-3.27', 'XAG_USDT', 'SILV · FORTS / Gate'),
-  cexGoldSilverBasisPair('12.26', 'GATEIO:XAU_USDT', 'GATEIO:XAG_USDT', 'Gate'),
+  gateMoexPair('SILV-6.27', 'XAG_USDT', 'SILV · FORTS / Gate'),
   cexGoldSilverBasisPair('3.27', 'GATEIO:XAU_USDT', 'GATEIO:XAG_USDT', 'Gate'),
-  gateMoexPair('PLT-12.26', 'XPT_USDT', 'PLT · FORTS / Gate'),
+  cexGoldSilverBasisPair('6.27', 'GATEIO:XAU_USDT', 'GATEIO:XAG_USDT', 'Gate'),
   gateMoexPair('PLT-3.27', 'XPT_USDT', 'PLT · FORTS / Gate'),
-  gateMoexPair('PLD-12.26', 'XPD_USDT', 'PLD · FORTS / Gate'),
+  gateMoexPair('PLT-6.27', 'XPT_USDT', 'PLT · FORTS / Gate'),
   gateMoexPair('PLD-3.27', 'XPD_USDT', 'PLD · FORTS / Gate'),
+  gateMoexPair('PLD-6.27', 'XPD_USDT', 'PLD · FORTS / Gate'),
   gateMoexPair('BR-1.27', 'BZ_USDT', 'BR · FORTS / Gate'),
   gateMoexPair('BR-2.27', 'BZ_USDT', 'BR · FORTS / Gate'),
   gateMoexPair('NG-12.26', 'NATGAS_USDT', 'NG · FORTS / Gate'),
@@ -1360,7 +1360,7 @@ export const DEFAULT_ARB_CATEGORIES: readonly ArbCategoryId[] = [
 
 /**
  * Тип спреда (подкатегория).
- * Календарный: ROOT-12.26/ROOT-3.27; квартальный: ROOT-12.26/RUBF;
+ * Календарный: ROOT-3.27/ROOT-6.27; квартальный: ROOT-3.27/RUBF;
  * направленный: SI/CNY и прочие кроссы; тройник: ≥3 ног MOEX;
  * хедж: MOEX ↔ forex-брокер (FXPRO / Alfa / BCS / Vantage / Gerchik), только Tauri.
  */
@@ -1547,7 +1547,7 @@ function arbBareInstrumentCode(code: string): string {
 }
 
 /**
- * Корень инструмента из кода ноги: `GOLD-12.26` → `GOLD`, `xyz:GOLD` → `GOLD`.
+ * Корень инструмента из кода ноги: `GOLD-3.27` → `GOLD`, `xyz:GOLD` → `GOLD`.
  */
 function arbInstrumentRoot(code: string): string {
   const raw = arbBareInstrumentCode(code)
@@ -1559,7 +1559,7 @@ function arbInstrumentRoot(code: string): string {
 }
 
 /**
- * Датированный фьючерс: `GOLD-12.26` / `BR-1.27`.
+ * Датированный фьючерс: `GOLD-3.27` / `BR-1.27`.
  */
 function parseArbDatedFutures(code: string): { root: string; expiry: string } | null {
   const bare = arbBareInstrumentCode(code)
@@ -1607,7 +1607,7 @@ export function resolveArbCategoryId(pair: ArbPair): ArbCategoryId {
 
 /**
  * Совпадающие корни металла для квартального спреда (вечник / датированный).
- * `GLDRUBF/GL-3.27` — квартальный; `GLDRUBF*31.1/GOLD-*` — направленный.
+ * `GLDRUBF/GL-6.27` — квартальный; `GLDRUBF*31.1/GOLD-*` — направленный.
  */
 function isArbMetalQuarterlyRoots(leftRoot: string, rightRoot: string): boolean {
   const roots = new Set([leftRoot, rightRoot])

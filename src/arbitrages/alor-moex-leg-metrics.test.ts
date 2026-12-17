@@ -10,7 +10,7 @@ import {
 describe('alor-moex-leg-metrics', () => {
   it('bareMoexLegCode снимает MOEX:', () => {
     expect(bareMoexLegCode('MOEX:USDRUBF')).toBe('USDRUBF')
-    expect(bareMoexLegCode('SI-12.26')).toBe('SI-12.26')
+    expect(bareMoexLegCode('SI-3.27')).toBe('SI-3.27')
   })
 
   it('парсит minstep/pricestep и считает объём', () => {

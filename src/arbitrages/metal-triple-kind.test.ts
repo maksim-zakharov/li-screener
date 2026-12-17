@@ -4,23 +4,23 @@ import { resolveMetalTripleKind } from '@/arbitrages/arb-pairs'
 describe('resolveMetalTripleKind', () => {
   it('тройник GLDRUBF / FX / GOLD → gold', () => {
     expect(
-      resolveMetalTripleKind(['GLDRUBF', 'SI-12.26', 'GOLD-12.26']),
+      resolveMetalTripleKind(['GLDRUBF', 'SI-3.27', 'GOLD-3.27']),
     ).toBe('gold')
     expect(
-      resolveMetalTripleKind(['GLDRUBF', 'USDRUBF', 'GOLD-12.26']),
+      resolveMetalTripleKind(['GLDRUBF', 'USDRUBF', 'GOLD-3.27']),
     ).toBe('gold')
   })
 
   it('тройник SLVRUBF / FX / SILV → silver', () => {
     expect(
-      resolveMetalTripleKind(['SLVRUBF', 'USDRUBF', 'SILV-12.26']),
+      resolveMetalTripleKind(['SLVRUBF', 'USDRUBF', 'SILV-3.27']),
     ).toBe('silver')
   })
 
   it('hedge GOLD/CEX и календарь — не тройник', () => {
-    expect(resolveMetalTripleKind(['GOLD-12.26', 'BINANCE:XAUUSDT'])).toBeNull()
-    expect(resolveMetalTripleKind(['GOLD-12.26', 'BYBIT:XAUUSDT'])).toBeNull()
-    expect(resolveMetalTripleKind(['GOLD-12.26', 'GOLD-3.27'])).toBeNull()
-    expect(resolveMetalTripleKind(['GLDRUBF', 'GOLD-12.26'])).toBeNull()
+    expect(resolveMetalTripleKind(['GOLD-3.27', 'BINANCE:XAUUSDT'])).toBeNull()
+    expect(resolveMetalTripleKind(['GOLD-3.27', 'BYBIT:XAUUSDT'])).toBeNull()
+    expect(resolveMetalTripleKind(['GOLD-3.27', 'GOLD-6.27'])).toBeNull()
+    expect(resolveMetalTripleKind(['GLDRUBF', 'GOLD-3.27'])).toBeNull()
   })
 })

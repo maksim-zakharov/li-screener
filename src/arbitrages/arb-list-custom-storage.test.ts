@@ -34,8 +34,8 @@ describe('arb-list-custom-storage', () => {
   })
 
   it('сохраняет и читает без дублей', () => {
-    saveArbListCustom(['SI-12.26/EU-12.26', ' CNY-12.26/CNYRUBF ', 'SI-12.26/EU-12.26'])
-    expect(loadArbListCustom()).toEqual(['SI-12.26/EU-12.26', 'CNY-12.26/CNYRUBF'])
+    saveArbListCustom(['SI-3.27/EU-3.27', ' CNY-3.27/CNYRUBF ', 'SI-3.27/EU-3.27'])
+    expect(loadArbListCustom()).toEqual(['SI-3.27/EU-3.27', 'CNY-3.27/CNYRUBF'])
   })
 
   it('битый JSON → []', () => {
@@ -44,14 +44,14 @@ describe('arb-list-custom-storage', () => {
   })
 
   it('addArbListCustom добавляет и пишет в storage', () => {
-    const next = addArbListCustom([], 'SI-12.26/EU-12.26')
-    expect(next).toEqual(['SI-12.26/EU-12.26'])
-    expect(loadArbListCustom()).toEqual(['SI-12.26/EU-12.26'])
+    const next = addArbListCustom([], 'SI-3.27/EU-3.27')
+    expect(next).toEqual(['SI-3.27/EU-3.27'])
+    expect(loadArbListCustom()).toEqual(['SI-3.27/EU-3.27'])
   })
 
   it('addArbListCustom не дублирует', () => {
-    const next = addArbListCustom(['SI-12.26/EU-12.26'], 'SI-12.26/EU-12.26')
-    expect(next).toEqual(['SI-12.26/EU-12.26'])
+    const next = addArbListCustom(['SI-3.27/EU-3.27'], 'SI-3.27/EU-3.27')
+    expect(next).toEqual(['SI-3.27/EU-3.27'])
   })
 
   it('removeArbListCustom удаляет', () => {

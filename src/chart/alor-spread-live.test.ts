@@ -96,8 +96,8 @@ describe('mergeSpreadHistoryForwardFill', () => {
 describe('mergeCompositeHistory + external', () => {
   it('BYBIT-нога включает forward-fill', () => {
     expect(isExternalCompositeLegCode('BYBIT:XPTUSDT')).toBe(true)
-    expect(isExternalCompositeLegCode('PLT-12.26')).toBe(false)
-    const legs = parseCompositeTicker('PLT-12.26/BYBIT:XPTUSDT')!
+    expect(isExternalCompositeLegCode('PLT-3.27')).toBe(false)
+    const legs = parseCompositeTicker('PLT-3.27/BYBIT:XPTUSDT')!
     const t0 = 1_700_000_000_000
     const t1 = t0 + 300_000
     const merged = mergeCompositeHistory(
@@ -106,7 +106,7 @@ describe('mergeCompositeHistory + external', () => {
         [bar(t0, 50)],
       ],
       legs,
-      'PLT-12.26/BYBIT:XPTUSDT',
+      'PLT-3.27/BYBIT:XPTUSDT',
     )
     expect(merged).toHaveLength(2)
   })

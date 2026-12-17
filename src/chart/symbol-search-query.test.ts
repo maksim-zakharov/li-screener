@@ -7,14 +7,14 @@ import {
 
 describe('resolveSymbolSearchQuery', () => {
   it('без слэша — вся строка (без MOEX:)', () => {
-    expect(resolveSymbolSearchQuery('SI-12.26')).toBe('SI-12.26')
-    expect(resolveSymbolSearchQuery('MOEX:SI-12.26')).toBe('SI-12.26')
+    expect(resolveSymbolSearchQuery('SI-3.27')).toBe('SI-3.27')
+    expect(resolveSymbolSearchQuery('MOEX:SI-3.27')).toBe('SI-3.27')
   })
 
   it('берёт последнюю ногу', () => {
-    expect(resolveSymbolSearchQuery('GOLD-12.26/GOLD-3.27')).toBe('GOLD-3.27')
-    expect(resolveSymbolSearchQuery('GOLD-12.26/GOLD-3.27/FXPRO:')).toBe('FXPRO:')
-    expect(resolveSymbolSearchQuery('SI-12.26/BINANCE:XAU')).toBe('BINANCE:XAU')
+    expect(resolveSymbolSearchQuery('GOLD-3.27/GOLD-6.27')).toBe('GOLD-6.27')
+    expect(resolveSymbolSearchQuery('GOLD-3.27/GOLD-6.27/FXPRO:')).toBe('FXPRO:')
+    expect(resolveSymbolSearchQuery('SI-3.27/BINANCE:XAU')).toBe('BINANCE:XAU')
   })
 
   it('отрезает *factor у текущей ноги', () => {
@@ -23,7 +23,7 @@ describe('resolveSymbolSearchQuery', () => {
   })
 
   it('пустой хвост после / → пустая строка', () => {
-    expect(resolveSymbolSearchQuery('GOLD-12.26/')).toBe('')
+    expect(resolveSymbolSearchQuery('GOLD-3.27/')).toBe('')
   })
 })
 
@@ -33,7 +33,7 @@ describe('resolveSymbolSearchVenue / needle', () => {
     expect(resolveSymbolSearchNeedle('BINANCE:BTC')).toBe('BTC')
     expect(resolveSymbolSearchVenue('BYBIT:ETHUSDT')).toBe('BYBIT')
     expect(resolveSymbolSearchNeedle('BYBIT:ETHUSDT')).toBe('ETHUSDT')
-    expect(resolveSymbolSearchVenue('SI-12.26')).toBeNull()
-    expect(resolveSymbolSearchNeedle('SI-12.26')).toBe('SI-12.26')
+    expect(resolveSymbolSearchVenue('SI-3.27')).toBeNull()
+    expect(resolveSymbolSearchNeedle('SI-3.27')).toBe('SI-3.27')
   })
 })

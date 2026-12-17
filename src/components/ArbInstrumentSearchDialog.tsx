@@ -290,7 +290,7 @@ export function ArbInstrumentSearchDialog({
                   return
                 }
               }}
-              placeholder="Тикер или спред: GOLD-12.26/BINANCE:XAUUSDT"
+              placeholder="Тикер или спред: GOLD-3.27/BINANCE:XAUUSDT"
               aria-label="Поиск инструментов"
               className="h-10 pr-9 pl-9"
               autoComplete="off"

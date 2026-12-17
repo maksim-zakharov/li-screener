@@ -18,9 +18,9 @@ const VENUE_SEARCH_PREFIXES = [
  * без `*factor`, без префикса MOEX/SPBX.
  *
  * Примеры:
- * - `GOLD-12.26/GOLD-3.27` → `GOLD-3.27`
- * - `GOLD-12.26/FXPRO:` → `FXPRO:`
- * - `MOEX:SI-12.26` → `SI-12.26`
+ * - `GOLD-3.27/GOLD-6.27` → `GOLD-6.27`
+ * - `GOLD-3.27/FXPRO:` → `FXPRO:`
+ * - `MOEX:SI-3.27` → `SI-3.27`
  * - `BINANCE:XAUUSDT` → `BINANCE:XAUUSDT` (CEX-префикс оставляем)
  */
 export function resolveSymbolSearchQuery(userInput: string): string {

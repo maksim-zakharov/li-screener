@@ -9,15 +9,15 @@ import {
 describe('tickerToCustomArbPair', () => {
   it('пустой / одна нога → null', () => {
     expect(tickerToCustomArbPair('')).toBeNull()
-    expect(tickerToCustomArbPair('SI-12.26')).toBeNull()
-    expect(tickerToCustomArbPair('SI-12.26/')).toBeNull()
+    expect(tickerToCustomArbPair('SI-3.27')).toBeNull()
+    expect(tickerToCustomArbPair('SI-3.27/')).toBeNull()
   })
 
   it('две ноги → 1:1', () => {
-    const pair = tickerToCustomArbPair(' SI-12.26 / EU-12.26 ')
+    const pair = tickerToCustomArbPair(' SI-3.27 / EU-3.27 ')
     expect(pair).not.toBeNull()
-    expect(pair!.ticker).toBe('SI-12.26/EU-12.26')
-    expect(pair!.id).toBe('SI-12.26/EU-12.26')
+    expect(pair!.ticker).toBe('SI-3.27/EU-3.27')
+    expect(pair!.id).toBe('SI-3.27/EU-3.27')
     expect(pair!.description).toBe('Кастомный')
     expect(pair!.lotRatios).toEqual([1, 1])
     expect(pair!.defaultBaseLots).toBe(1)
@@ -28,7 +28,7 @@ describe('tickerToCustomArbPair', () => {
   })
 
   it('известный metal triple → ratios как builtin', () => {
-    const pair = tickerToCustomArbPair('GLDRUBF*31.1/SI-12.26/GOLD-12.26')
+    const pair = tickerToCustomArbPair('GLDRUBF*31.1/SI-3.27/GOLD-3.27')
     expect(pair).not.toBeNull()
     expect(pair!.lotRatios[0]).toBe(GOLD_TRIPLE_GRAMS)
     expect(pair!.lotRatios[2]).toBe(GOLD_TRIPLE_METAL_LOTS)
@@ -37,13 +37,13 @@ describe('tickerToCustomArbPair', () => {
   })
 
   it('ED тройник → fallback lotRatios [1, 0, 1]', () => {
-    const pair = tickerToCustomArbPair('EURRUBF/USDRUBF/ED-12.26')
+    const pair = tickerToCustomArbPair('EURRUBF/USDRUBF/ED-3.27')
     expect(pair).not.toBeNull()
     expect(pair!.lotRatios).toEqual([1, 0, 1])
   })
 
   it('произвольный тройник без эвристики → 1:1:1', () => {
-    const pair = tickerToCustomArbPair('AAA-12.26/BBB-12.26/CCC-12.26')
+    const pair = tickerToCustomArbPair('AAA-3.27/BBB-3.27/CCC-3.27')
     expect(pair).not.toBeNull()
     expect(pair!.lotRatios).toEqual([1, 1, 1])
   })
