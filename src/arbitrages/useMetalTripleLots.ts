@@ -68,7 +68,10 @@ export function useMetalTripleLots(
   loading: boolean
 } {
   const metalKind = useMemo(() => resolveMetalTripleKind(codes), [codes])
-  const metalCode = useMemo(() => resolveMetalFuturesCode(codes), [codes])
+  const metalCode = useMemo(
+    () => (metalKind != null ? resolveMetalFuturesCode(codes) : null),
+    [codes, metalKind],
+  )
   const edTriple = useMemo(() => isEdFxTriple(codes), [codes])
   const ucnyTriple = useMemo(() => isUcnyFxTriple(codes), [codes])
   const fxproCnhTriple = useMemo(() => isFxproCnhTriple(codes), [codes])

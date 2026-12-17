@@ -56,13 +56,22 @@ export const SILVER_TRIPLE_METAL_LOTS = 200
 export type MetalTripleKind = 'gold' | 'silver'
 
 /**
- * Золото / серебро тройник по ногам (GLDRUBF|GOLD / SLVRUBF|SILV).
+ * Золото / серебро тройник: *RUBF + фьючерс металла, ≥3 ног.
+ * Не путать с hedge GOLD/CEX (там 1:10).
  */
 export function resolveMetalTripleKind(codes: readonly string[]): MetalTripleKind | null {
-  if (codes.some((c) => c === 'SLVRUBF' || /^SILV-/i.test(c))) {
+  if (codes.length < 3) {
+    return null
+  }
+  const bare = (c: string) => c.replace(/^MOEX:/i, '').trim().toUpperCase()
+  const hasSlvrubf = codes.some((c) => bare(c) === 'SLVRUBF')
+  const hasGldrubf = codes.some((c) => bare(c) === 'GLDRUBF')
+  const hasSilvFut = codes.some((c) => /^SILV-/i.test(bare(c)))
+  const hasGoldFut = codes.some((c) => /^GOLD-/i.test(bare(c)))
+  if (hasSlvrubf && hasSilvFut) {
     return 'silver'
   }
-  if (codes.some((c) => c === 'GLDRUBF' || /^GOLD-/i.test(c))) {
+  if (hasGldrubf && hasGoldFut) {
     return 'gold'
   }
   return null
