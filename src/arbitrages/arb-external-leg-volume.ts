@@ -173,3 +173,23 @@ export async function resolveExternalLegVolumesRub(
   }
   return out
 }
+
+/**
+ * ГО 1 лота CEX в ₽: (объём₽ × multiplier) / maxLeverage.
+ * Объём уже lastUsd × курс ЦБ.
+ */
+export function calcExternalLegMarginRub(
+  volumeRub: number | null | undefined,
+  maxLeverage: number | null | undefined,
+  contractMultiplier = 1,
+): number | null {
+  if (volumeRub == null || !(volumeRub > 0) || !Number.isFinite(volumeRub)) {
+    return null
+  }
+  if (maxLeverage == null || !(maxLeverage > 0) || !Number.isFinite(maxLeverage)) {
+    return null
+  }
+  const mult =
+    contractMultiplier > 0 && Number.isFinite(contractMultiplier) ? contractMultiplier : 1
+  return (volumeRub * mult) / maxLeverage
+}

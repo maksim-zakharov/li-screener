@@ -28,6 +28,8 @@ import {
   MOEX_FUTURES_REPO_ANNUAL_RATE,
   MOEX_FUTURES_REPO_MIN_MARGIN_MULTIPLE,
 } from '@/arbitrages/moex-futures-repo'
+import { calcExternalLegMarginRub } from '@/arbitrages/arb-external-leg-volume'
+import { isExternalArbLegCode } from '@/arbitrages/arb-leg-catalog'
 import { resolveLegFundingHistorySpec } from '@/arbitrages/leg-funding-history'
 import { useCexLegMeta } from '@/arbitrages/useCexLegMeta'
 import { useLegFunding } from '@/arbitrages/useLegFunding'
@@ -151,30 +153,65 @@ export function ArbSpreadDetailsCard({
 
   const rows = codes.map((code, idx) => {
     const qty = lots[idx] ?? 0
-    const go = marginByCode[code]
+    const moexGo = marginByCode[code]
+    const cex = cexMetaByCode.get(code)
+    const isExternal = isExternalArbLegCode(code)
+    const mult =
+      isExternal && cex?.contractMultiplier != null && cex.contractMultiplier > 0
+        ? cex.contractMultiplier
+        : 1
+    const rawVolume = volumeByCode[code]
+    const volumePerLot =
+      rawVolume != null && rawVolume > 0 && Number.isFinite(rawVolume)
+        ? rawVolume * mult
+        : null
+    const volume = volumePerLot != null && qty > 0 ? volumePerLot * qty : null
+    const go =
+      moexGo != null && moexGo > 0
+        ? moexGo
+        : isExternal
+          ? calcExternalLegMarginRub(rawVolume, cex?.maxLeverage, mult)
+          : null
     const margin = go != null && qty > 0 ? go * qty : null
-    return { code, qty, go: go ?? null, margin }
+    return {
+      code,
+      qty,
+      go: go ?? null,
+      volume,
+      margin,
+      isExternal,
+    }
   })
 
-  /** Сумма ГО только по ногам с маржой (фьючи); акции без ГО в итог не входят. */
+  /** Сумма маржи по всем ногам с ГО (MOEX + CEX в ₽). */
   const marginRows = rows.filter((row) => row.margin != null)
   const totalMargin = marginRows.reduce((sum, row) => sum + (row.margin ?? 0), 0)
   const hasAnyMargin = marginRows.length > 0
+  const volumeRows = rows.filter((row) => row.volume != null)
+  const totalVolume = volumeRows.reduce((sum, row) => sum + (row.volume ?? 0), 0)
+  const hasAnyVolume = volumeRows.length > 0
   const waitingMargins =
-    loading && rows.some((row) => row.go == null) && !hasAnyMargin
+    (loading || cexMetaLoading) && rows.some((row) => row.go == null) && !hasAnyMargin
+  const waitingVolumes = loading && rows.some((row) => row.volume == null) && !hasAnyVolume
+
+  /** РЕПО только по MOEX-ногам (биржевое ГО), без CEX. */
+  const moexMarginTotal = rows
+    .filter((row) => !row.isExternal && row.margin != null)
+    .reduce((sum, row) => sum + (row.margin ?? 0), 0)
+  const hasMoexMargin = moexMarginTotal > 0
 
   /** Депозит и суточное РЕПО площадки «Фьючерсы»: (Σ КЛ×ГО − Д) × 0,15 / 365, если ГО ≥ 5×Д. */
   const depositRub = parseDeposit(depositInput)
-  const repoReady = hasAnyMargin && !waitingMargins
+  const repoReady = hasMoexMargin && !waitingMargins
   const repoCharged = repoReady
-    ? isFuturesRepoApplicable(totalMargin, depositRub ?? 0)
+    ? isFuturesRepoApplicable(moexMarginTotal, depositRub ?? 0)
     : false
   const repoBaseRub = repoReady
-    ? calcFuturesRepoBaseRub(totalMargin, depositRub ?? 0)
+    ? calcFuturesRepoBaseRub(moexMarginTotal, depositRub ?? 0)
     : null
   const dailyRepoRub =
     repoBaseRub != null
-      ? calcFuturesDailyRepoRub(totalMargin, depositRub ?? 0)
+      ? calcFuturesDailyRepoRub(moexMarginTotal, depositRub ?? 0)
       : null
 
   /** Референс для пункта спреда — последняя нога (метал / валюта). */
@@ -332,6 +369,7 @@ export function ArbSpreadDetailsCard({
                 <TableHead className="text-right">Лоты</TableHead>
                 <TableHead className="text-right">ГО, ₽</TableHead>
                 <TableHead className="text-right">Маржа, ₽</TableHead>
+                <TableHead className="text-right">Объём, ₽</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -342,27 +380,37 @@ export function ArbSpreadDetailsCard({
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{row.qty}</TableCell>
                   <TableCell className="text-right tabular-nums text-muted-foreground">
-                    {loading && row.go == null ? '…' : formatRub(row.go)}
+                    {(loading || (row.isExternal && cexMetaLoading)) && row.go == null
+                      ? '…'
+                      : formatRub(row.go)}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {loading && row.margin == null ? '…' : formatRub(row.margin)}
+                    {(loading || (row.isExternal && cexMetaLoading)) && row.margin == null
+                      ? '…'
+                      : formatRub(row.margin)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {loading && row.volume == null ? '…' : formatRub(row.volume)}
                   </TableCell>
                 </TableRow>
               ))}
             </TableBody>
             <TableFooter>
               <TableRow>
-                <TableCell className="font-medium">Итого ГО</TableCell>
+                <TableCell className="font-medium">Итого</TableCell>
                 <TableCell />
                 <TableCell />
                 <TableCell className="text-right font-medium tabular-nums">
                   {waitingMargins ? '…' : formatRub(hasAnyMargin ? totalMargin : null)}
                 </TableCell>
+                <TableCell className="text-right font-medium tabular-nums">
+                  {waitingVolumes ? '…' : formatRub(hasAnyVolume ? totalVolume : null)}
+                </TableCell>
               </TableRow>
             </TableFooter>
           </Table>
 
-          {hasAnyMargin ? (
+          {hasMoexMargin ? (
             <div className="mt-3 space-y-1.5">
               <div className="text-[11px] font-medium text-foreground">
                 РЕПО · фьючерсы
