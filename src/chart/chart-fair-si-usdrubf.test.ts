@@ -49,12 +49,12 @@ describe('chart-fair-quarterly', () => {
     expect(resolveChartFairQuarterlyOverlay('SLVRUBF/SLVRUB_TOM')).toBeNull()
   })
 
-  it('тройник GLDRUBF×oz/SI|USDRUBF/GOLD — CIP с USD, спот TOM, инверсия', () => {
+  it('тройник GLDRUBF×oz/SI|USDRUBF/GOLD — только r_RUB (USD сокращается), спот TOM', () => {
     expect(resolveChartFairQuarterlyOverlay('GLDRUBF*31.1/SI-3.27/GOLD-3.27')).toMatchObject({
       compareTicker: 'GLDRUBF_fair_SI-3.27_GOLD-3.27',
       futuresCode: 'SI-3.27',
       spotCode: 'GLDRUB_TOM',
-      foreignRate: 'USD',
+      foreignRate: 'NONE',
       invertChartOrder: true,
     })
     expect(
@@ -63,29 +63,29 @@ describe('chart-fair-quarterly', () => {
       compareTicker: 'GLDRUBF_fair_SI-3.27_GOLD-3.27',
       futuresCode: 'SI-3.27',
       spotCode: 'GLDRUB_TOM',
-      foreignRate: 'USD',
+      foreignRate: 'NONE',
       invertChartOrder: true,
     })
     expect(resolveChartFairQuarterlyOverlay('GLDRUBF*31.1/USDRUBF/GOLD-3.27')).toMatchObject({
       compareTicker: 'GLDRUBF_fair_USDRUBF_GOLD-3.27',
       futuresCode: 'GOLD-3.27',
-      foreignRate: 'USD',
+      foreignRate: 'NONE',
       invertChartOrder: true,
     })
     expect(resolveChartFairQuarterlyOverlay('SLVRUBF*31.1/SI-3.27/SILV-3.27')).toMatchObject({
       spotCode: 'SLVRUB_TOM',
-      foreignRate: 'USD',
+      foreignRate: 'NONE',
       invertChartOrder: true,
     })
   })
 
-  it('тройник: far expiry → fair < 100 и растёт к 100', () => {
+  it('тройник: fair = 100/(1+r_RUB·τ), растёт к 100', () => {
     const expiry = 1_800_000_000
     const far = computeFairQuarterlySpreadValue(
       expiry - 365 * 86400,
       expiry,
       0.16,
-      0.043,
+      0,
       100,
       true,
     )
@@ -93,11 +93,11 @@ describe('chart-fair-quarterly', () => {
       expiry - 30 * 86400,
       expiry,
       0.16,
-      0.043,
+      0,
       100,
       true,
     )
-    expect(far).toBeCloseTo((100 * 1.043) / 1.16, 5)
+    expect(far).toBeCloseTo(100 / 1.16, 5)
     expect(far).toBeLessThan(100)
     expect(near).toBeGreaterThan(far)
   })
@@ -113,7 +113,7 @@ describe('chart-fair-quarterly', () => {
       'SLVRUB_TOM',
     )
     expect(parseChartFairQuarterlyAlias('GLDRUBF_fair_SI-3.27_GOLD-3.27')).toMatchObject({
-      foreignRate: 'USD',
+      foreignRate: 'NONE',
       spotCode: 'GLDRUB_TOM',
       futuresCode: 'SI-3.27',
       invertChartOrder: true,

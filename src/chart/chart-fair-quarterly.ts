@@ -132,8 +132,11 @@ function normalizeMetalFuturesRoot(root: string): 'GOLD' | 'SILV' | null {
 }
 
 /**
- * Fair тройника: CIP с USD, спот TOM, τ по SI или металлу.
- * Вечник слева → инверсия: 100×(1+r_USD·τ)/(1+r_RUB·τ) (растёт к 100).
+ * Fair тройника GLDRUBF×oz / SI|USDRUBF / GOLD (и серебро).
+ *
+ * Синтетика ₽/г = GOLD × (SI/1000) / oz. В SI — (1+r_RUB)/(1+r_USD), в GOLD — (1+r_USD);
+ * вместе ≈ (1+r_RUB), USD сокращается. Вечник ≈ спот → R_fair = 1/(1+r_RUB·τ).
+ * На графике ×100 и вечник слева → 100/(1+r_RUB·τ), растёт к 100 (см. put-call.com/triples).
  */
 function buildMetalTripleOverlay(
   perpetualCode: string,
@@ -165,7 +168,8 @@ function buildMetalTripleOverlay(
     futuresCode,
     spotCode: fairSpot,
     chartSpotCode: perp,
-    foreignRate: 'USD',
+    /** USD в GOLD и SI сокращается — в fair только r_RUB. */
+    foreignRate: 'NONE',
     invertChartOrder: true,
   }
 }
