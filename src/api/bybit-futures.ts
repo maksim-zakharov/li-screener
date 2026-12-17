@@ -64,6 +64,7 @@ const TRADEFI_MAX_LEVERAGE_FALLBACK: Record<string, number> = {
   XAGUSDT: 100,
   XPTUSDT: 50,
   XPDUSDT: 50,
+  EURUSDUSDT: 100,
   BZUSDT: 50,
   NATGASUSDT: 50,
 }

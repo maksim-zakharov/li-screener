@@ -1228,7 +1228,7 @@ export const ARB_ASTER_PAIRS: ArbPair[] = [
 ]
 
 /**
- * MOEX ↔ Bybit linear (тот же набор, что BN).
+ * MOEX ↔ Bybit linear (BN + ED/EURUSDUSDT).
  */
 export const ARB_BYBIT_PAIRS: ArbPair[] = [
   bybitMoexPair('GOLD-12.26', 'XAUUSDT', 'GOLD · FORTS / Bybit'),
@@ -1241,6 +1241,8 @@ export const ARB_BYBIT_PAIRS: ArbPair[] = [
   bybitMoexPair('PLT-3.27', 'XPTUSDT', 'PLT · FORTS / Bybit'),
   bybitMoexPair('PLD-12.26', 'XPDUSDT', 'PLD · FORTS / Bybit'),
   bybitMoexPair('PLD-3.27', 'XPDUSDT', 'PLD · FORTS / Bybit'),
+  bybitMoexPair('ED-12.26', 'EURUSDUSDT', 'ED · FORTS / Bybit'),
+  bybitMoexPair('ED-3.27', 'EURUSDUSDT', 'ED · FORTS / Bybit'),
   bybitMoexPair('BR-1.27', 'BZUSDT', 'BR · FORTS / Bybit'),
   bybitMoexPair('BR-2.27', 'BZUSDT', 'BR · FORTS / Bybit'),
   bybitMoexPair('NG-12.26', 'NATGASUSDT', 'NG · FORTS / Bybit'),
