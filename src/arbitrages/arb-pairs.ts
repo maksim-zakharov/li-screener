@@ -1092,6 +1092,8 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   ucnyFxTriplePair('USDRUBF/CNY-6.27/UCNY-6.27'),
   calendarPair('GLDRUBF/GL-3.27'),
   calendarPair('GLDRUBF/GL-6.27'),
+  calendarPair('SLVRUBF/SL-3.27'),
+  calendarPair('SLVRUBF/SL-6.27'),
   /** GLDRUBF×oz / GOLD: лотности как ноги GLD-тройника (311 г / 10 GOLD). */
   ratioPair('GLDRUBF*31.1/GOLD-3.27', [GOLD_TRIPLE_GRAMS, GOLD_TRIPLE_METAL_LOTS], GOLD_TRIPLE_GRAMS),
   ratioPair('GLDRUBF*31.1/GOLD-6.27', [GOLD_TRIPLE_GRAMS, GOLD_TRIPLE_METAL_LOTS], GOLD_TRIPLE_GRAMS),
@@ -1510,6 +1512,7 @@ const ARB_METAL_ROOTS = new Set([
   'PLT',
   'PLD',
   'GL',
+  'SL',
   'GLDRUBF',
   'GLDRUB_TOM',
   'SLVRUBF',
@@ -1609,13 +1612,13 @@ export function resolveArbCategoryId(pair: ArbPair): ArbCategoryId {
 
 /**
  * Совпадающие корни металла для квартального спреда (вечник / датированный).
- * `GLDRUBF/GL-6.27` — квартальный; `GLDRUBF*31.1/GOLD-*` — направленный.
+ * `GLDRUBF/GL-6.27`, `SLVRUBF/SL-3.27` — квартальный; `GLDRUBF*31.1/GOLD-*` — направленный.
  */
 function isArbMetalQuarterlyRoots(leftRoot: string, rightRoot: string): boolean {
   const roots = new Set([leftRoot, rightRoot])
   return (
     (roots.has('GL') && roots.has('GLDRUBF')) ||
-    (roots.has('SILV') && roots.has('SLVRUBF'))
+    (roots.has('SL') && roots.has('SLVRUBF'))
   )
 }
 

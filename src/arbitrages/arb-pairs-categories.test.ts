@@ -43,6 +43,8 @@ describe('resolveArbSpreadTypeId', () => {
     expect(resolveArbSpreadTypeId(pair('CNY-6.27/CNYRUBF'))).toBe('quarterly')
     expect(resolveArbSpreadTypeId(pair('GLDRUBF/GL-6.27'))).toBe('quarterly')
     expect(resolveArbSpreadTypeId(pair('GLDRUBF/GL-3.27'))).toBe('quarterly')
+    expect(resolveArbSpreadTypeId(pair('SLVRUBF/SL-3.27'))).toBe('quarterly')
+    expect(resolveArbSpreadTypeId(pair('SLVRUBF/SL-6.27'))).toBe('quarterly')
     expect(resolveArbSpreadTypeId(pair('SI-3.27/CNY-3.27'))).toBe('directional')
     expect(resolveArbSpreadTypeId(pair('EU-3.27/CNY-3.27'))).toBe('directional')
     expect(resolveArbSpreadTypeId(pair('EU-6.27/CNY-6.27'))).toBe('directional')

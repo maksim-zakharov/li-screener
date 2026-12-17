@@ -882,8 +882,8 @@ export function ArbSpreadDetailsCard({
         <TabsContent value="info" className="mt-0 space-y-3 outline-none">
           {!fairApplicable ? (
             <div className="py-4 text-center text-xs text-muted-foreground">
-              Справедливая и ставки — для SI/USDRUBF, EU/EURRUBF, CNY/CNYRUBF и
-              GLDRUBF/GL-*
+              Справедливая и ставки — для SI/USDRUBF, EU/EURRUBF, CNY/CNYRUBF,
+              GLDRUBF/GL-* и SLVRUBF/SL-*
             </div>
           ) : fairLoading && fairInfo == null ? (
             <div className="py-4 text-center text-xs text-muted-foreground">Загрузка ставок…</div>
@@ -955,7 +955,7 @@ export function ArbSpreadDetailsCard({
               </Table>
               <div className="text-[10px] text-muted-foreground">
                 {fairInfo.invertChartOrder
-                  ? 'Справедливая = 100 / (1 + ставка ЦБ·срок); спот GLDRUB_TOM'
+                  ? `Справедливая = 100 / (1 + ставка ЦБ·срок); спот ${fairInfo.spotCode}`
                   : `Справедливая = 100 × (1 + ставка ЦБ·срок) / (1 + ${fairForeignRateShort(fairInfo.foreignRate)}·срок)`}
               </div>
             </div>

@@ -20,20 +20,20 @@ export const ECB_DEPOSIT_FALLBACK_ANNUAL = 0.02
 
 /**
  * Валюта иностранной ставки в знаменателе CIP.
- * `NONE` — золото/₽ (lease ≈ 0): знаменатель = 1.
+ * `NONE` — драгметалл/₽ (lease ≈ 0): знаменатель = 1.
  */
 export type ChartFairForeignRate = 'USD' | 'EUR' | 'CNY' | 'NONE'
 
 /** Спека квартального fair-спреда. */
 export interface ChartFairQuarterlySpec {
-  /** Корень датированного фьючерса: SI / EU / CNY / GL */
-  futuresRoot: 'SI' | 'EU' | 'CNY' | 'GL'
+  /** Корень датированного фьючерса: SI / EU / CNY / GL / SL */
+  futuresRoot: 'SI' | 'EU' | 'CNY' | 'GL' | 'SL'
   /**
    * Нога графика «спот/вечник» (для резолва тикера).
-   * У золота на графике `GLDRUBF`, а таймстемпы fair — с `fairSpotCode`.
+   * У металлов на графике `GLDRUBF`/`SLVRUBF`, таймстемпы fair — с `fairSpotCode`.
    */
   chartSpotCode: string
-  /** Спот для истории баров fair (SI→USDRUBF, GL→GLDRUB_TOM) */
+  /** Спот для истории баров fair (SI→USDRUBF, GL→GLDRUB_TOM, SL→SLVRUB_TOM) */
   fairSpotCode: string
   /** Ставка знаменателя */
   foreignRate: ChartFairForeignRate
@@ -74,6 +74,13 @@ export const CHART_FAIR_QUARTERLY_SPECS: readonly ChartFairQuarterlySpec[] = [
     foreignRate: 'NONE',
     invertChartOrder: true,
   },
+  {
+    futuresRoot: 'SL',
+    chartSpotCode: 'SLVRUBF',
+    fairSpotCode: 'SLVRUB_TOM',
+    foreignRate: 'NONE',
+    invertChartOrder: true,
+  },
 ]
 
 /** Оверлей справедливой для квартального спреда. */
@@ -95,12 +102,13 @@ export interface ChartFairQuarterlyOverlay {
 }
 
 const FAIR_ALIAS_RE =
-  /^(SI|EU|CNY|GL)-(\d{1,2}\.\d{2})_FAIR_(USDRUBF|EURRUBF|CNYRUBF|GLDRUB_TOM)$/i
+  /^(SI|EU|CNY|GL|SL)-(\d{1,2}\.\d{2})_FAIR_(USDRUBF|EURRUBF|CNYRUBF|GLDRUB_TOM|SLVRUB_TOM)$/i
 /** `SI-3.27/USDRUBF` или `GLDRUBF/GL-3.27`. */
 const CHART_FUTURES_SPOT_RE =
-  /^(SI|EU|CNY|GL)-(\d{1,2}\.\d{2})\/(USDRUBF|EURRUBF|CNYRUBF|GLDRUBF)$/i
+  /^(SI|EU|CNY|GL|SL)-(\d{1,2}\.\d{2})\/(USDRUBF|EURRUBF|CNYRUBF|GLDRUBF|SLVRUBF)$/i
+/** `GLDRUBF/GL-3.27` или `SLVRUBF/SL-3.27` (вечник только со своим SL/GL). */
 const CHART_PERP_FUTURES_RE =
-  /^(GLDRUBF)\/(GL)-(\d{1,2}\.\d{2})$/i
+  /^(?:(GLDRUBF)\/(GL)|(SLVRUBF)\/(SL))-(\d{1,2}\.\d{2})$/i
 
 function findSpecByFuturesAndChartSpot(
   futuresRoot: string,
@@ -150,9 +158,13 @@ function buildOverlay(
 export function resolveChartFairQuarterlyOverlay(ticker: string): ChartFairQuarterlyOverlay | null {
   const bare = ticker.trim().replace(/^MOEX:/i, '')
   const perpFutures = CHART_PERP_FUTURES_RE.exec(bare)
-  if (perpFutures?.[1] && perpFutures[2] && perpFutures[3]) {
-    const spec = findSpecByFuturesAndChartSpot(perpFutures[2], perpFutures[1])
-    return spec ? buildOverlay(spec, perpFutures[3]) : null
+  if (perpFutures?.[5]) {
+    const chartSpot = (perpFutures[1] ?? perpFutures[3] ?? '').toUpperCase()
+    const futuresRoot = (perpFutures[2] ?? perpFutures[4] ?? '').toUpperCase()
+    if (chartSpot && futuresRoot) {
+      const spec = findSpecByFuturesAndChartSpot(futuresRoot, chartSpot)
+      return spec ? buildOverlay(spec, perpFutures[5]) : null
+    }
   }
   const futuresSpot = CHART_FUTURES_SPOT_RE.exec(bare)
   if (!futuresSpot?.[1] || !futuresSpot[2] || !futuresSpot[3]) {

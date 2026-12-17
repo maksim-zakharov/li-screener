@@ -28,7 +28,7 @@ describe('chart-fair-quarterly', () => {
     expect(resolveChartFairQuarterlyOverlay('EU-3.27/CNY-3.27')).toBeNull()
   })
 
-  it('резолвит GLDRUBF/GL-* со спотом GLDRUB_TOM', () => {
+  it('резолвит GLDRUBF/GL-* и SLVRUBF/SL-* со спотом TOM', () => {
     expect(resolveChartFairQuarterlyOverlay('GLDRUBF/GL-3.27')).toMatchObject({
       compareTicker: 'GL-3.27_fair_GLDRUB_TOM',
       futuresCode: 'GL-3.27',
@@ -37,9 +37,16 @@ describe('chart-fair-quarterly', () => {
       foreignRate: 'NONE',
       invertChartOrder: true,
     })
-    expect(resolveChartFairQuarterlyOverlay('GLDRUBF/GL-6.27')?.futuresCode).toBe('GL-6.27')
+    expect(resolveChartFairQuarterlyOverlay('SLVRUBF/SL-6.27')).toMatchObject({
+      compareTicker: 'SL-6.27_fair_SLVRUB_TOM',
+      futuresCode: 'SL-6.27',
+      spotCode: 'SLVRUB_TOM',
+      chartSpotCode: 'SLVRUBF',
+      foreignRate: 'NONE',
+      invertChartOrder: true,
+    })
     expect(resolveChartFairQuarterlyOverlay('GL-3.27/GLDRUBF')).toBeNull()
-    expect(resolveChartFairQuarterlyOverlay('GLDRUBF/GLDRUB_TOM')).toBeNull()
+    expect(resolveChartFairQuarterlyOverlay('SLVRUBF/SLVRUB_TOM')).toBeNull()
   })
 
   it('парсит slash-free алиасы', () => {
@@ -49,6 +56,9 @@ describe('chart-fair-quarterly', () => {
       spotCode: 'GLDRUB_TOM',
       invertChartOrder: true,
     })
+    expect(parseChartFairQuarterlyAlias('SL-3.27_fair_SLVRUB_TOM')?.spotCode).toBe(
+      'SLVRUB_TOM',
+    )
   })
 
   it('у экспирации fair ≈ 100; до — (1+r_RUB·τ)/(1+r_f·τ)', () => {
