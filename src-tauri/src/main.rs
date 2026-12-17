@@ -107,6 +107,70 @@ async fn fetch_moex_iss(url: String) -> Result<String, String> {
     Ok(body)
 }
 
+const CBR_KEY_RATE_URL: &str = "https://www.cbr.ru/DailyInfoWebServ/DailyInfo.asmx";
+const NY_FED_PREFIX: &str = "https://markets.newyorkfed.org/";
+
+/**
+ * SOAP KeyRateXML ЦБ — ключевая ставка для fair SI/USDRUBF.
+ */
+#[tauri::command]
+async fn fetch_cbr_key_rate(body: String) -> Result<String, String> {
+    let client = reqwest::Client::builder()
+        .danger_accept_invalid_certs(true)
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| format!("HTTP-клиент: {e}"))?;
+    let response = client
+        .post(CBR_KEY_RATE_URL)
+        .header("Content-Type", "text/xml; charset=utf-8")
+        .header("SOAPAction", "http://web.cbr.ru/KeyRateXML")
+        .body(body)
+        .send()
+        .await
+        .map_err(|e| format!("ЦБ KeyRate: {e}"))?;
+    let status = response.status();
+    let text = response
+        .text()
+        .await
+        .map_err(|e| format!("ЦБ KeyRate тело: {e}"))?;
+    if !status.is_success() {
+        let preview: String = text.chars().take(240).collect();
+        return Err(format!("ЦБ KeyRate HTTP {}: {preview}", status.as_u16()));
+    }
+    Ok(text)
+}
+
+/**
+ * NY Fed rates JSON (EFFR) — ставка USD для fair.
+ */
+#[tauri::command]
+async fn fetch_nyfed_json(url: String) -> Result<String, String> {
+    if !url.starts_with(NY_FED_PREFIX) {
+        return Err("Разрешены только запросы к markets.newyorkfed.org".into());
+    }
+    let client = reqwest::Client::builder()
+        .danger_accept_invalid_certs(true)
+        .timeout(Duration::from_secs(60))
+        .build()
+        .map_err(|e| format!("HTTP-клиент: {e}"))?;
+    let response = client
+        .get(&url)
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("NY Fed: {e}"))?;
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .map_err(|e| format!("NY Fed тело: {e}"))?;
+    if !status.is_success() {
+        let preview: String = body.chars().take(240).collect();
+        return Err(format!("NY Fed HTTP {}: {preview}", status.as_u16()));
+    }
+    Ok(body)
+}
+
 /**
  * Base URL локального qscalp replay API (http://127.0.0.1:port).
  */
@@ -305,6 +369,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             fetch_moex_oi,
             fetch_moex_iss,
+            fetch_cbr_key_rate,
+            fetch_nyfed_json,
             get_replay_api_base,
             get_ctrader_api_base,
             get_cassandra_api_base,

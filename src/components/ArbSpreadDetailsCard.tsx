@@ -33,6 +33,7 @@ import { isExternalArbLegCode } from '@/arbitrages/arb-leg-catalog'
 import { resolveLegFundingHistorySpec } from '@/arbitrages/leg-funding-history'
 import { useCexLegMeta } from '@/arbitrages/useCexLegMeta'
 import { useLegFunding } from '@/arbitrages/useLegFunding'
+import { useFairQuarterlyInfo } from '@/arbitrages/useFairQuarterlyInfo'
 import { useLegMargins } from '@/arbitrages/useLegMargins'
 import { useMetalTripleLots } from '@/arbitrages/useMetalTripleLots'
 import { ArbLegFundingChart } from '@/components/ArbLegFundingChart'
@@ -50,7 +51,7 @@ import {
 import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
 
 /** Вкладка info-карточки. */
-type DetailsTab = 'calculator' | 'funding'
+type DetailsTab = 'calculator' | 'funding' | 'info'
 
 /** Смещение стоп/тейк по умолчанию, % от текущего спреда. */
 const DEFAULT_STOP_TAKE_PCT = 0.1
@@ -87,6 +88,12 @@ export function ArbSpreadDetailsCard({
   const [depositInput, setDepositInput] = useState(loadDepositInput)
   const [detailsTab, setDetailsTab] = useState<DetailsTab>('calculator')
   const seededPairId = useRef<string | null>(null)
+  const {
+    applicable: fairApplicable,
+    info: fairInfo,
+    loading: fairLoading,
+    error: fairError,
+  } = useFairQuarterlyInfo(pair.ticker)
   const { marginByCode, volumeByCode, loading, error } = useLegMargins(codes)
   const {
     fundingPerLotByCode,
@@ -291,6 +298,9 @@ export function ArbSpreadDetailsCard({
           </UnderlineTabsTrigger>
           <UnderlineTabsTrigger value="funding" className="flex-1 justify-center">
             Фандинг
+          </UnderlineTabsTrigger>
+          <UnderlineTabsTrigger value="info" className="flex-1 justify-center">
+            Инфо
           </UnderlineTabsTrigger>
         </UnderlineTabsList>
 
@@ -868,6 +878,79 @@ export function ArbSpreadDetailsCard({
             </div>
           ) : null}
         </TabsContent>
+
+        <TabsContent value="info" className="mt-0 space-y-3 outline-none">
+          {!fairApplicable ? (
+            <div className="py-4 text-center text-xs text-muted-foreground">
+              Справедливая и ставки — для SI/USDRUBF, EU/EURRUBF, CNY/CNYRUBF
+            </div>
+          ) : fairLoading && fairInfo == null ? (
+            <div className="py-4 text-center text-xs text-muted-foreground">Загрузка ставок…</div>
+          ) : fairError && fairInfo == null ? (
+            <div className="text-[11px] text-destructive">Не удалось загрузить ставки: {fairError}</div>
+          ) : fairInfo ? (
+            <div className="space-y-2">
+              <div className="text-[11px] font-medium text-foreground">
+                Справедливая · {fairInfo.futuresCode}/{fairInfo.spotCode}
+              </div>
+              <Table className="rounded-none">
+                <TableBody>
+                  <TableRow>
+                    <TableCell className="text-muted-foreground">Ставка ЦБ РФ</TableCell>
+                    <TableCell className="text-right tabular-nums font-medium">
+                      {formatAnnualPct(fairInfo.rubAnnual)}
+                      <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+                        {fairInfo.rubSource === 'live' ? 'live' : 'fallback'}
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-muted-foreground">
+                      {fairForeignRateLabel(fairInfo.foreignRate)}
+                    </TableCell>
+                    <TableCell className="text-right tabular-nums font-medium">
+                      {formatAnnualPct(fairInfo.foreignAnnual)}
+                      <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+                        {fairInfo.foreignSource === 'live' ? 'live' : 'fallback'}
+                      </span>
+                    </TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-muted-foreground">Экспирация</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {fairInfo.expiryLabel ?? '—'}
+                      {fairInfo.daysToExpiry != null ? (
+                        <span className="ml-1 text-[10px] text-muted-foreground">
+                          ({fairInfo.daysToExpiry.toFixed(1)} дн.)
+                        </span>
+                      ) : null}
+                    </TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-muted-foreground">Срок (дни / 365)</TableCell>
+                    <TableCell className="text-right tabular-nums">
+                      {fairInfo.tau != null ? fairInfo.tau.toFixed(4) : '—'}
+                    </TableCell>
+                  </TableRow>
+                  <TableRow>
+                    <TableCell className="text-muted-foreground">Справедливая цена</TableCell>
+                    <TableCell className="text-right tabular-nums font-semibold">
+                      {fairInfo.fairValue != null
+                        ? fairInfo.fairValue.toLocaleString('ru-RU', {
+                            maximumFractionDigits: 4,
+                          })
+                        : '—'}
+                    </TableCell>
+                  </TableRow>
+                </TableBody>
+              </Table>
+              <div className="text-[10px] text-muted-foreground">
+                Справедливая = 100 × (1 + ставка ЦБ·срок) / (1 +{' '}
+                {fairForeignRateShort(fairInfo.foreignRate)}·срок)
+              </div>
+            </div>
+          ) : null}
+        </TabsContent>
       </Tabs>
     </div>
   )
@@ -942,6 +1025,38 @@ function formatRub(value: number | null): string {
   return `${value.toLocaleString('ru-RU', {
     maximumFractionDigits: 0,
   })} ₽`
+}
+
+/** Годовая ставка как процент. */
+function formatAnnualPct(annual: number): string {
+  if (!(annual > 0) || !Number.isFinite(annual)) {
+    return '—'
+  }
+  return `${(annual * 100).toLocaleString('ru-RU', {
+    maximumFractionDigits: 2,
+  })}%`
+}
+
+/** Подпись иностранной ставки в таблице Инфо. */
+function fairForeignRateLabel(rate: 'USD' | 'EUR' | 'CNY'): string {
+  if (rate === 'USD') {
+    return 'Ставка ФРС (EFFR)'
+  }
+  if (rate === 'CNY') {
+    return 'Ставка LPR Китая'
+  }
+  return 'Ставка ЕЦБ'
+}
+
+/** Короткое имя ставки в формуле. */
+function fairForeignRateShort(rate: 'USD' | 'EUR' | 'CNY'): string {
+  if (rate === 'USD') {
+    return 'ставка ФРС'
+  }
+  if (rate === 'CNY') {
+    return 'ставка LPR'
+  }
+  return 'ставка ЕЦБ'
 }
 
 /** РЕПО с копейками (как в брокерском примере). */

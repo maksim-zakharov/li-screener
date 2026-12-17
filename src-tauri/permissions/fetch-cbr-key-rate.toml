@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-fetch-cbr-key-rate"
+description = "SOAP KeyRateXML ЦБ для fair-спреда"
+commands.allow = ["fetch_cbr_key_rate"]

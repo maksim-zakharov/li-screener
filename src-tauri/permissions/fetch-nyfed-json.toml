@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-fetch-nyfed-json"
+description = "NY Fed EFFR JSON для fair-спреда"
+commands.allow = ["fetch_nyfed_json"]

@@ -8,7 +8,8 @@ import { isTauriShell } from '@/tauri/is-tauri-shell'
 const CBR_KEY_RATE_PATH = '/DailyInfoWebServ/DailyInfo.asmx'
 const CBR_KEY_RATE_DIRECT_URL = `https://www.cbr.ru${CBR_KEY_RATE_PATH}`
 const CBR_KEY_RATE_VITE_URL = `/cbr-api${CBR_KEY_RATE_PATH}`
-const CBR_KEY_RATE_LS_KEY = 'chart-fair-cbr-key-rate'
+/** v2 — сброс кэша после ошибочного fallback 16%. */
+const CBR_KEY_RATE_LS_KEY = 'chart-fair-cbr-key-rate-v2'
 /** Глубина истории ключевой ставки для fair-кривой. */
 const CBR_KEY_RATE_HISTORY_YEARS = 3
 
@@ -16,7 +17,7 @@ const CBR_KEY_RATE_HISTORY_YEARS = 3
  * Fallback, если SOAP ЦБ недоступен (CORS / proxy).
  * Актуально держать около действующей ключевой ставки.
  */
-export const CBR_KEY_RATE_FALLBACK_ANNUAL = 0.16
+export const CBR_KEY_RATE_FALLBACK_ANNUAL = 0.14
 
 /**
  * Все пары DT+Rate из SOAP KeyRateXML (проценты).
@@ -87,11 +88,14 @@ async function postCbrKeyRateSoap(url: string): Promise<string> {
 }
 
 async function fetchCbrKeyRateXml(): Promise<string> {
-  if (isTauriShell()) {
-    return postCbrKeyRateSoap(CBR_KEY_RATE_DIRECT_URL)
-  }
+  const soapBody = buildCbrKeyRateSoapEnvelope()
+  // DEV / tauri:dev — vite `/cbr-api` (WebView 127.0.0.1 иначе падает на cbr.ru).
   if (import.meta.env.DEV) {
     return postCbrKeyRateSoap(CBR_KEY_RATE_VITE_URL)
+  }
+  if (isTauriShell()) {
+    const { invoke } = await import('@tauri-apps/api/core')
+    return invoke<string>('fetch_cbr_key_rate', { body: soapBody })
   }
   const { fetchJson } = await import('@/query/fetch-json')
   const { unwrapCryptoProxyResponseBody } = await import(
@@ -107,7 +111,7 @@ async function fetchCbrKeyRateXml(): Promise<string> {
         'Content-Type': 'text/xml; charset=utf-8',
         SOAPAction: 'http://web.cbr.ru/KeyRateXML',
       },
-      body: buildCbrKeyRateSoapEnvelope(),
+      body: soapBody,
     },
   })) as unknown
   const unwrapped = unwrapCryptoProxyResponseBody(payload)

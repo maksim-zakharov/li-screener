@@ -16,6 +16,8 @@
     "core:window:allow-set-title",
     "allow-fetch-moex-oi",
     "allow-fetch-moex-iss",
+    "allow-fetch-cbr-key-rate",
+    "allow-fetch-nyfed-json",
     "allow-get-replay-api-base",
     "allow-get-ctrader-api-base",
     "allow-get-cassandra-api-base",

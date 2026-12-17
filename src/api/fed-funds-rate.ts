@@ -115,13 +115,17 @@ async function fetchNyFedJson(url: string): Promise<unknown> {
 }
 
 async function fetchNyFedPayload(pathWithQuery: string): Promise<unknown> {
-  const directUrl = `${NY_FED_RATES_DIRECT_BASE}${pathWithQuery}`
-  const viteUrl = `${NY_FED_RATES_VITE_BASE}${pathWithQuery}`
-  if (isTauriShell()) {
-    return fetchNyFedJson(directUrl)
-  }
+  const path = pathWithQuery.startsWith('/') ? pathWithQuery : `/${pathWithQuery}`
+  const directUrl = `${NY_FED_RATES_DIRECT_BASE}${path}`
+  const viteUrl = `${NY_FED_RATES_VITE_BASE}${path}`
+  // DEV / tauri:dev — vite `/nyfed-api`.
   if (import.meta.env.DEV) {
     return fetchNyFedJson(viteUrl)
+  }
+  if (isTauriShell()) {
+    const { invoke } = await import('@tauri-apps/api/core')
+    const text = await invoke<string>('fetch_nyfed_json', { url: directUrl })
+    return JSON.parse(text) as unknown
   }
   try {
     return await fetchNyFedJson(directUrl)
