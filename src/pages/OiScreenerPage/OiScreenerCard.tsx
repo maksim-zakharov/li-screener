@@ -4,8 +4,10 @@ import {
   createChart,
   CrosshairMode,
   LineSeries,
+  TickMarkType,
   type IChartApi,
   type ISeriesApi,
+  type Time,
   type UTCTimestamp,
 } from 'lightweight-charts'
 import type { OiHistoryPoint } from '@/api/oi-service'
@@ -50,6 +52,41 @@ function formatDelta(value: number | null): string {
   return `${sign}${rounded.toLocaleString('ru-RU')}`
 }
 
+function oiChartUnixSec(time: Time): number | null {
+  if (typeof time === 'number' && Number.isFinite(time)) {
+    return time
+  }
+  if (time && typeof time === 'object' && 'year' in time) {
+    const utc = Date.UTC(time.year, time.month - 1, time.day) / 1000
+    return Number.isFinite(utc) ? utc : null
+  }
+  return null
+}
+
+/** Подписи оси времени в локальной TZ браузера. */
+function formatOiChartTickMark(time: Time, tickMarkType: TickMarkType): string {
+  const sec = oiChartUnixSec(time)
+  if (sec == null) {
+    return ''
+  }
+  const date = new Date(sec * 1000)
+  if (tickMarkType === TickMarkType.Year) {
+    return new Intl.DateTimeFormat('ru-RU', {
+      year: 'numeric',
+    }).format(date)
+  }
+  if (tickMarkType === TickMarkType.Month || tickMarkType === TickMarkType.DayOfMonth) {
+    return new Intl.DateTimeFormat('ru-RU', {
+      day: '2-digit',
+      month: '2-digit',
+    }).format(date)
+  }
+  return new Intl.DateTimeFormat('ru-RU', {
+    hour: '2-digit',
+    minute: '2-digit',
+  }).format(date)
+}
+
 /**
  * Карточка скринера ОИ: значение, Δ5м, линия, мин/макс.
  */
@@ -77,7 +114,7 @@ export function OiScreenerCard({ slot, history, periodDays, loading }: OiScreene
     }
     const chart = createChart(container, {
       width: container.clientWidth,
-      height: Math.max(container.clientHeight, 120),
+      height: Math.max(container.clientHeight, 132),
       layout: {
         background: { type: ColorType.Solid, color: 'transparent' },
         textColor: 'rgba(166, 189, 213, 0.75)',
@@ -91,13 +128,26 @@ export function OiScreenerCard({ slot, history, periodDays, loading }: OiScreene
       crosshair: { mode: CrosshairMode.Magnet },
       rightPriceScale: {
         borderVisible: false,
-        scaleMargins: { top: 0.1, bottom: 0.1 },
+        scaleMargins: { top: 0.08, bottom: 0.08 },
         entireTextOnly: true,
       },
       timeScale: {
         borderVisible: false,
-        timeVisible: false,
+        timeVisible: true,
         secondsVisible: false,
+        tickMarkFormatter: formatOiChartTickMark,
+      },
+      localization: {
+        locale: 'ru-RU',
+        timeFormatter: (time: UTCTimestamp) => {
+          const date = new Date(time * 1000)
+          return new Intl.DateTimeFormat('ru-RU', {
+            day: '2-digit',
+            month: '2-digit',
+            hour: '2-digit',
+            minute: '2-digit',
+          }).format(date)
+        },
       },
       handleScroll: false,
       handleScale: false,
@@ -124,7 +174,7 @@ export function OiScreenerCard({ slot, history, periodDays, loading }: OiScreene
       }
       chartRef.current.applyOptions({
         width: containerRef.current.clientWidth,
-        height: Math.max(containerRef.current.clientHeight, 120),
+        height: Math.max(containerRef.current.clientHeight, 132),
       })
     })
     resizeObserver.observe(container)
@@ -221,7 +271,7 @@ export function OiScreenerCard({ slot, history, periodDays, loading }: OiScreene
           </div>
         </div>
 
-        <div className="relative min-h-[110px] flex-1">
+        <div className="relative min-h-[132px] flex-1">
           <div ref={containerRef} className="absolute inset-0" />
           {!loading && line.length === 0 ? (
             <div className="pointer-events-none absolute inset-0 flex items-center justify-center text-[11px] text-muted-foreground">
