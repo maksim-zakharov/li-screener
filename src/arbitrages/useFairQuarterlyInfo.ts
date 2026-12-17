@@ -15,12 +15,16 @@ import { parseBacktestingMoexCancellationDateTime } from '@/pages/BacktestingPag
 export interface FairQuarterlyInfoSnapshot {
   /** Тикер спреда */
   ticker: string
-  /** Код фьючерса */
+  /** Код датированного фьючерса */
   futuresCode: string
-  /** Спот *RUBF */
+  /** Спот fair (USDRUBF / GLDRUB_TOM…) */
   spotCode: string
+  /** Нога вечника/спота на графике */
+  chartSpotCode: string
   /** Валюта иностранной ставки */
   foreignRate: ChartFairForeignRate
+  /** CIP инвертирован под GLDRUBF/GL-* */
+  invertChartOrder: boolean
   /** Экспирация ISO (локаль) */
   expiryLabel: string | null
   /** Дней до экспирации */
@@ -56,7 +60,7 @@ function latestAnnual(series: FairRateSeries, nowSec: number): {
 }
 
 /**
- * Ставки и fair для квартального спреда (SI/USDRUBF и аналоги).
+ * Ставки и fair для квартального спреда (SI/USDRUBF, GLDRUBF/GL-*…).
  */
 export function useFairQuarterlyInfo(ticker: string): {
   /** Есть fair для тикера */
@@ -112,13 +116,17 @@ export function useFairQuarterlyInfo(ticker: string): {
                 expirySec,
                 rub.annual,
                 foreign.annual,
+                undefined,
+                overlay.invertChartOrder,
               )
             : null
         setInfo({
           ticker,
           futuresCode: overlay.futuresCode,
           spotCode: overlay.spotCode,
+          chartSpotCode: overlay.chartSpotCode,
           foreignRate: overlay.foreignRate,
+          invertChartOrder: overlay.invertChartOrder,
           expiryLabel: expiry ? expiry.format('DD.MM.YYYY HH:mm') : null,
           daysToExpiry,
           tau,

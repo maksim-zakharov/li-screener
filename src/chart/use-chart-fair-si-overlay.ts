@@ -67,7 +67,7 @@ function removeAllFairOverlays(
 }
 
 /**
- * Overlay справедливой для SI/USDRUBF, EU/EURRUBF, CNY/CNYRUBF.
+ * Overlay справедливой: SI/USDRUBF, EU/EURRUBF, CNY/CNYRUBF, GLDRUBF/GL-*.
  */
 export function useChartFairSiOverlay(
   widgetRef: MutableRefObject<IChartingLibraryWidget | null>,

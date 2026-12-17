@@ -882,7 +882,8 @@ export function ArbSpreadDetailsCard({
         <TabsContent value="info" className="mt-0 space-y-3 outline-none">
           {!fairApplicable ? (
             <div className="py-4 text-center text-xs text-muted-foreground">
-              Справедливая и ставки — для SI/USDRUBF, EU/EURRUBF, CNY/CNYRUBF
+              Справедливая и ставки — для SI/USDRUBF, EU/EURRUBF, CNY/CNYRUBF и
+              GLDRUBF/GL-*
             </div>
           ) : fairLoading && fairInfo == null ? (
             <div className="py-4 text-center text-xs text-muted-foreground">Загрузка ставок…</div>
@@ -891,10 +892,16 @@ export function ArbSpreadDetailsCard({
           ) : fairInfo ? (
             <div className="space-y-2">
               <div className="text-[11px] font-medium text-foreground">
-                Справедливая · {fairInfo.futuresCode}/{fairInfo.spotCode}
+                Справедливая · {fairInfo.chartSpotCode}/{fairInfo.futuresCode}
               </div>
               <Table className="rounded-none">
                 <TableBody>
+                  <TableRow>
+                    <TableCell className="text-muted-foreground">Спот (базис)</TableCell>
+                    <TableCell className="text-right tabular-nums font-medium">
+                      {fairInfo.spotCode}
+                    </TableCell>
+                  </TableRow>
                   <TableRow>
                     <TableCell className="text-muted-foreground">Ставка ЦБ РФ</TableCell>
                     <TableCell className="text-right tabular-nums font-medium">
@@ -904,17 +911,19 @@ export function ArbSpreadDetailsCard({
                       </span>
                     </TableCell>
                   </TableRow>
-                  <TableRow>
-                    <TableCell className="text-muted-foreground">
-                      {fairForeignRateLabel(fairInfo.foreignRate)}
-                    </TableCell>
-                    <TableCell className="text-right tabular-nums font-medium">
-                      {formatAnnualPct(fairInfo.foreignAnnual)}
-                      <span className="ml-1 text-[10px] font-normal text-muted-foreground">
-                        {fairInfo.foreignSource === 'live' ? 'live' : 'fallback'}
-                      </span>
-                    </TableCell>
-                  </TableRow>
+                  {fairInfo.foreignRate !== 'NONE' ? (
+                    <TableRow>
+                      <TableCell className="text-muted-foreground">
+                        {fairForeignRateLabel(fairInfo.foreignRate)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums font-medium">
+                        {formatAnnualPct(fairInfo.foreignAnnual)}
+                        <span className="ml-1 text-[10px] font-normal text-muted-foreground">
+                          {fairInfo.foreignSource === 'live' ? 'live' : 'fallback'}
+                        </span>
+                      </TableCell>
+                    </TableRow>
+                  ) : null}
                   <TableRow>
                     <TableCell className="text-muted-foreground">Экспирация</TableCell>
                     <TableCell className="text-right tabular-nums">
@@ -945,8 +954,9 @@ export function ArbSpreadDetailsCard({
                 </TableBody>
               </Table>
               <div className="text-[10px] text-muted-foreground">
-                Справедливая = 100 × (1 + ставка ЦБ·срок) / (1 +{' '}
-                {fairForeignRateShort(fairInfo.foreignRate)}·срок)
+                {fairInfo.invertChartOrder
+                  ? 'Справедливая = 100 / (1 + ставка ЦБ·срок); спот GLDRUB_TOM'
+                  : `Справедливая = 100 × (1 + ставка ЦБ·срок) / (1 + ${fairForeignRateShort(fairInfo.foreignRate)}·срок)`}
               </div>
             </div>
           ) : null}
@@ -1038,7 +1048,10 @@ function formatAnnualPct(annual: number): string {
 }
 
 /** Подпись иностранной ставки в таблице Инфо. */
-function fairForeignRateLabel(rate: 'USD' | 'EUR' | 'CNY'): string {
+function fairForeignRateLabel(rate: 'USD' | 'EUR' | 'CNY' | 'NONE'): string {
+  if (rate === 'NONE') {
+    return '—'
+  }
   if (rate === 'USD') {
     return 'Ставка ФРС (EFFR)'
   }
@@ -1049,7 +1062,10 @@ function fairForeignRateLabel(rate: 'USD' | 'EUR' | 'CNY'): string {
 }
 
 /** Короткое имя ставки в формуле. */
-function fairForeignRateShort(rate: 'USD' | 'EUR' | 'CNY'): string {
+function fairForeignRateShort(rate: 'USD' | 'EUR' | 'CNY' | 'NONE'): string {
+  if (rate === 'NONE') {
+    return '0'
+  }
   if (rate === 'USD') {
     return 'ставка ФРС'
   }

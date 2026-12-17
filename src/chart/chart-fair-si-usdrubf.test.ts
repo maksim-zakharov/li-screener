@@ -14,6 +14,7 @@ describe('chart-fair-quarterly', () => {
       futuresCode: 'SI-3.27',
       spotCode: 'USDRUBF',
       foreignRate: 'USD',
+      invertChartOrder: false,
     })
     expect(resolveChartFairQuarterlyOverlay('EU-6.27/EURRUBF')).toMatchObject({
       compareTicker: 'EU-6.27_fair_EURRUBF',
@@ -27,9 +28,27 @@ describe('chart-fair-quarterly', () => {
     expect(resolveChartFairQuarterlyOverlay('EU-3.27/CNY-3.27')).toBeNull()
   })
 
+  it('резолвит GLDRUBF/GL-* со спотом GLDRUB_TOM', () => {
+    expect(resolveChartFairQuarterlyOverlay('GLDRUBF/GL-3.27')).toMatchObject({
+      compareTicker: 'GL-3.27_fair_GLDRUB_TOM',
+      futuresCode: 'GL-3.27',
+      spotCode: 'GLDRUB_TOM',
+      chartSpotCode: 'GLDRUBF',
+      foreignRate: 'NONE',
+      invertChartOrder: true,
+    })
+    expect(resolveChartFairQuarterlyOverlay('GLDRUBF/GL-6.27')?.futuresCode).toBe('GL-6.27')
+    expect(resolveChartFairQuarterlyOverlay('GL-3.27/GLDRUBF')).toBeNull()
+    expect(resolveChartFairQuarterlyOverlay('GLDRUBF/GLDRUB_TOM')).toBeNull()
+  })
+
   it('парсит slash-free алиасы', () => {
     expect(parseChartFairQuarterlyAlias('EU-3.27_fair_EURRUBF')?.spotCode).toBe('EURRUBF')
     expect(parseChartFairQuarterlyAlias('CNY-6.27_fair_CNYRUBF')?.foreignRate).toBe('CNY')
+    expect(parseChartFairQuarterlyAlias('GL-3.27_fair_GLDRUB_TOM')).toMatchObject({
+      spotCode: 'GLDRUB_TOM',
+      invertChartOrder: true,
+    })
   })
 
   it('у экспирации fair ≈ 100; до — (1+r_RUB·τ)/(1+r_f·τ)', () => {
@@ -38,6 +57,16 @@ describe('chart-fair-quarterly', () => {
     expect(
       computeFairQuarterlySpreadValue(expiry - 365 * 86400, expiry, 0.16, 0.043),
     ).toBeCloseTo((100 * 1.16) / 1.043, 5)
+  })
+
+  it('GLDRUBF/GL: инверсия CIP, lease=0 → 100/(1+r_RUB·τ)', () => {
+    const expiry = 1_800_000_000
+    expect(
+      computeFairQuarterlySpreadValue(expiry, expiry, 0.16, 0, 100, true),
+    ).toBe(100)
+    expect(
+      computeFairQuarterlySpreadValue(expiry - 365 * 86400, expiry, 0.16, 0, 100, true),
+    ).toBeCloseTo(100 / 1.16, 5)
   })
 
   it('as-of по дате бара меняет r_RUB/r_foreign', () => {

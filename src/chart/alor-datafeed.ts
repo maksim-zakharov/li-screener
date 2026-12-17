@@ -119,6 +119,7 @@ import {
   fetchChartFairForeignRateSeries,
   fetchChartFairRubRateSeries,
   parseChartFairQuarterlyAlias,
+  type ChartFairForeignRate,
   type FairRateSeries,
 } from '@/chart/chart-fair-quarterly'
 import { processChartBarForAlerts } from '@/chart/chart-price-alerts'
@@ -1574,7 +1575,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   }
 
   /**
-   * Синтетический LibrarySymbolInfo для fair SI|EU|CNY / *RUBF Overlay.
+   * Синтетический LibrarySymbolInfo для fair SI|EU|CNY|GL Overlay.
    */
   private buildFairQuarterlySymbolInfo(symbol: string): LibrarySymbolInfo {
     const precision = 3
@@ -1608,7 +1609,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
    */
   private loadFairQuarterlyCarry(
     futuresCode: string,
-    foreignRate: 'USD' | 'EUR' | 'CNY',
+    foreignRate: ChartFairForeignRate,
   ): Promise<{
     expirySec: number
     rubSeries: FairRateSeries
@@ -2241,6 +2242,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
               carry.rubSeries,
               carry.foreignSeries,
               spot.volume ?? 0,
+              fairAlias.invertChartOrder,
             )
             const knownLast = this.lastBarTimeMs.get(key)
             if (knownLast != null && fair.time < knownLast) {
@@ -2621,6 +2623,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             carry.rubSeries,
             carry.foreignSeries,
             spot.volume ?? 0,
+            fairAlias.invertChartOrder,
           ),
         )
         if (bars.length === 0) {

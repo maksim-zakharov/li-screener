@@ -18,24 +18,62 @@ export type { FairRateSeries }
 /** Fallback ECB deposit facility (~2%). */
 export const ECB_DEPOSIT_FALLBACK_ANNUAL = 0.02
 
-/** Валюта иностранной ставки в знаменателе. */
-export type ChartFairForeignRate = 'USD' | 'EUR' | 'CNY'
+/**
+ * Валюта иностранной ставки в знаменателе CIP.
+ * `NONE` — золото/₽ (lease ≈ 0): знаменатель = 1.
+ */
+export type ChartFairForeignRate = 'USD' | 'EUR' | 'CNY' | 'NONE'
 
-/** Спека квартального fair-спреда FORTS / *RUBF. */
+/** Спека квартального fair-спреда. */
 export interface ChartFairQuarterlySpec {
-  /** Корень фьючерса: SI / EU / CNY */
-  futuresRoot: 'SI' | 'EU' | 'CNY'
-  /** Спот-нога */
-  spotCode: string
+  /** Корень датированного фьючерса: SI / EU / CNY / GL */
+  futuresRoot: 'SI' | 'EU' | 'CNY' | 'GL'
+  /**
+   * Нога графика «спот/вечник» (для резолва тикера).
+   * У золота на графике `GLDRUBF`, а таймстемпы fair — с `fairSpotCode`.
+   */
+  chartSpotCode: string
+  /** Спот для истории баров fair (SI→USDRUBF, GL→GLDRUB_TOM) */
+  fairSpotCode: string
   /** Ставка знаменателя */
   foreignRate: ChartFairForeignRate
+  /**
+   * График = вечник/датированный (`GLDRUBF/GL-3.27`), fair = 100×(1+r_f·τ)/(1+r_RUB·τ).
+   * Иначе futures/spot (`SI-3.27/USDRUBF`), fair = 100×(1+r_RUB·τ)/(1+r_f·τ).
+   */
+  invertChartOrder: boolean
 }
 
 /** Известные квартальные пары. */
 export const CHART_FAIR_QUARTERLY_SPECS: readonly ChartFairQuarterlySpec[] = [
-  { futuresRoot: 'SI', spotCode: 'USDRUBF', foreignRate: 'USD' },
-  { futuresRoot: 'EU', spotCode: 'EURRUBF', foreignRate: 'EUR' },
-  { futuresRoot: 'CNY', spotCode: 'CNYRUBF', foreignRate: 'CNY' },
+  {
+    futuresRoot: 'SI',
+    chartSpotCode: 'USDRUBF',
+    fairSpotCode: 'USDRUBF',
+    foreignRate: 'USD',
+    invertChartOrder: false,
+  },
+  {
+    futuresRoot: 'EU',
+    chartSpotCode: 'EURRUBF',
+    fairSpotCode: 'EURRUBF',
+    foreignRate: 'EUR',
+    invertChartOrder: false,
+  },
+  {
+    futuresRoot: 'CNY',
+    chartSpotCode: 'CNYRUBF',
+    fairSpotCode: 'CNYRUBF',
+    foreignRate: 'CNY',
+    invertChartOrder: false,
+  },
+  {
+    futuresRoot: 'GL',
+    chartSpotCode: 'GLDRUBF',
+    fairSpotCode: 'GLDRUB_TOM',
+    foreignRate: 'NONE',
+    invertChartOrder: true,
+  },
 ]
 
 /** Оверлей справедливой для квартального спреда. */
@@ -46,49 +84,86 @@ export interface ChartFairQuarterlyOverlay {
   compareLabel: string
   /** Код датированного фьючерса (экспирация) */
   futuresCode: string
-  /** Спот *RUBF */
+  /** Спот для истории fair-баров */
   spotCode: string
-  /** Ставка знаменателя */
+  /** Нога вечника/спота на графике (для подписи) */
+  chartSpotCode: string
+  /** Ставка знаменателя CIP (до инверсии) */
   foreignRate: ChartFairForeignRate
+  /** Инвертировать CIP под порядок вечник/фьюч */
+  invertChartOrder: boolean
 }
 
-const FAIR_ALIAS_RE = /^(SI|EU|CNY)-(\d{1,2}\.\d{2})_FAIR_(USDRUBF|EURRUBF|CNYRUBF)$/i
-const CHART_SPREAD_RE = /^(SI|EU|CNY)-(\d{1,2}\.\d{2})\/(USDRUBF|EURRUBF|CNYRUBF)$/i
+const FAIR_ALIAS_RE =
+  /^(SI|EU|CNY|GL)-(\d{1,2}\.\d{2})_FAIR_(USDRUBF|EURRUBF|CNYRUBF|GLDRUB_TOM)$/i
+/** `SI-3.27/USDRUBF` или `GLDRUBF/GL-3.27`. */
+const CHART_FUTURES_SPOT_RE =
+  /^(SI|EU|CNY|GL)-(\d{1,2}\.\d{2})\/(USDRUBF|EURRUBF|CNYRUBF|GLDRUBF)$/i
+const CHART_PERP_FUTURES_RE =
+  /^(GLDRUBF)\/(GL)-(\d{1,2}\.\d{2})$/i
 
-function findSpec(futuresRoot: string, spotCode: string): ChartFairQuarterlySpec | null {
+function findSpecByFuturesAndChartSpot(
+  futuresRoot: string,
+  chartSpotCode: string,
+): ChartFairQuarterlySpec | null {
   const root = futuresRoot.toUpperCase()
-  const spot = spotCode.toUpperCase()
+  const chartSpot = chartSpotCode.toUpperCase()
   return (
     CHART_FAIR_QUARTERLY_SPECS.find(
-      (spec) => spec.futuresRoot === root && spec.spotCode === spot,
+      (spec) => spec.futuresRoot === root && spec.chartSpotCode === chartSpot,
     ) ?? null
   )
 }
 
+function findSpecByFairAlias(
+  futuresRoot: string,
+  fairSpotCode: string,
+): ChartFairQuarterlySpec | null {
+  const root = futuresRoot.toUpperCase()
+  const fairSpot = fairSpotCode.toUpperCase()
+  return (
+    CHART_FAIR_QUARTERLY_SPECS.find(
+      (spec) => spec.futuresRoot === root && spec.fairSpotCode === fairSpot,
+    ) ?? null
+  )
+}
+
+function buildOverlay(
+  spec: ChartFairQuarterlySpec,
+  expiry: string,
+): ChartFairQuarterlyOverlay {
+  const futuresCode = `${spec.futuresRoot}-${expiry}`
+  return {
+    compareTicker: `${futuresCode}_fair_${spec.fairSpotCode}`,
+    compareLabel: `Fair ${spec.chartSpotCode}/${futuresCode}`,
+    futuresCode,
+    spotCode: spec.fairSpotCode,
+    chartSpotCode: spec.chartSpotCode,
+    foreignRate: spec.foreignRate,
+    invertChartOrder: spec.invertChartOrder,
+  }
+}
+
 /**
- * Резолв оверлея по тикеру графика `SI-12.26/USDRUBF`, `EU-3.27/EURRUBF`, `CNY-12.26/CNYRUBF`.
+ * Резолв оверлея: `SI-3.27/USDRUBF`, `GLDRUBF/GL-3.27`.
  */
 export function resolveChartFairQuarterlyOverlay(ticker: string): ChartFairQuarterlyOverlay | null {
   const bare = ticker.trim().replace(/^MOEX:/i, '')
-  const match = CHART_SPREAD_RE.exec(bare)
-  if (!match?.[1] || !match[2] || !match[3]) {
+  const perpFutures = CHART_PERP_FUTURES_RE.exec(bare)
+  if (perpFutures?.[1] && perpFutures[2] && perpFutures[3]) {
+    const spec = findSpecByFuturesAndChartSpot(perpFutures[2], perpFutures[1])
+    return spec ? buildOverlay(spec, perpFutures[3]) : null
+  }
+  const futuresSpot = CHART_FUTURES_SPOT_RE.exec(bare)
+  if (!futuresSpot?.[1] || !futuresSpot[2] || !futuresSpot[3]) {
     return null
   }
-  const futuresRoot = match[1].toUpperCase()
-  const expiry = match[2]
-  const spotCode = match[3].toUpperCase()
-  const spec = findSpec(futuresRoot, spotCode)
-  if (!spec) {
+  const spec = findSpecByFuturesAndChartSpot(futuresSpot[1], futuresSpot[3])
+  if (!spec || spec.invertChartOrder) {
+    // GL-*/GLDRUBF на графике не используем — только GLDRUBF/GL-*.
     return null
   }
-  const futuresCode = `${futuresRoot}-${expiry}`
-  return {
-    compareTicker: `${futuresCode}_fair_${spotCode}`,
-    compareLabel: `Fair ${futuresCode}/${spotCode}`,
-    futuresCode,
-    spotCode,
-    foreignRate: spec.foreignRate,
-  }
+  return buildOverlay(spec, futuresSpot[2])
 }
 
 /**
@@ -100,21 +175,8 @@ export function parseChartFairQuarterlyAlias(symbol: string): ChartFairQuarterly
   if (!match?.[1] || !match[2] || !match[3]) {
     return null
   }
-  const futuresRoot = match[1].toUpperCase()
-  const expiry = match[2]
-  const spotCode = match[3].toUpperCase()
-  const spec = findSpec(futuresRoot, spotCode)
-  if (!spec) {
-    return null
-  }
-  const futuresCode = `${futuresRoot}-${expiry}`
-  return {
-    compareTicker: `${futuresCode}_fair_${spotCode}`,
-    compareLabel: `Fair ${futuresCode}/${spotCode}`,
-    futuresCode,
-    spotCode,
-    foreignRate: spec.foreignRate,
-  }
+  const spec = findSpecByFairAlias(match[1], match[3])
+  return spec ? buildOverlay(spec, match[2]) : null
 }
 
 /** true, если тикер — fair-алиас квартального спреда. */
@@ -128,6 +190,9 @@ export function isChartFairQuarterlyAlias(symbol: string): boolean {
 export async function fetchChartFairForeignRateAnnual(
   foreignRate: ChartFairForeignRate,
 ): Promise<number> {
+  if (foreignRate === 'NONE') {
+    return 0
+  }
   if (foreignRate === 'USD') {
     return fetchFedFundsAnnual()
   }
@@ -139,11 +204,14 @@ export async function fetchChartFairForeignRateAnnual(
 
 /**
  * История иностранной ставки для as-of по дате бара.
- * USD — EFFR search; CNY/EUR — константа (живой снимок / fallback).
+ * USD — EFFR search; CNY/EUR — константа; NONE — 0.
  */
 export async function fetchChartFairForeignRateSeries(
   foreignRate: ChartFairForeignRate,
 ): Promise<FairRateSeries> {
+  if (foreignRate === 'NONE') {
+    return constantFairRateSeries(0, 0)
+  }
   if (foreignRate === 'USD') {
     return fetchFedFundsSeries()
   }
@@ -161,7 +229,7 @@ export async function fetchChartFairRubRateSeries(): Promise<FairRateSeries> {
 
 /**
  * FX forward: F/S = (1 + r_RUB·τ) / (1 + r_foreign·τ), τ = days/365.
- * Fair-спред: multiple × (F/S).
+ * Fair-спред: multiple × (F/S), либо multiple × (S/F) при invert.
  */
 export function computeFairQuarterlySpreadValue(
   barTimeSec: number,
@@ -169,12 +237,16 @@ export function computeFairQuarterlySpreadValue(
   keyRateAnnual: number,
   foreignKeyRateAnnual: number,
   multiple = MOEX_SPREAD_MULTIPLE,
+  invertChartOrder = false,
 ): number {
   const timeSec = barTimeSec > 1e12 ? barTimeSec / 1000 : barTimeSec
   const days = Math.max(0, (expirySec - timeSec) / 86400)
   const tau = days > 0 ? days / 365 : 0
   const rubFactor = 1 + (keyRateAnnual > 0 ? keyRateAnnual * tau : 0)
   const foreignFactor = 1 + (foreignKeyRateAnnual > 0 ? foreignKeyRateAnnual * tau : 0)
+  if (invertChartOrder) {
+    return (multiple * foreignFactor) / rubFactor
+  }
   return (multiple * rubFactor) / foreignFactor
 }
 
@@ -187,6 +259,7 @@ export function computeFairQuarterlySpreadValueAt(
   rubSeries: FairRateSeries,
   foreignSeries: FairRateSeries,
   multiple = MOEX_SPREAD_MULTIPLE,
+  invertChartOrder = false,
 ): number {
   return computeFairQuarterlySpreadValue(
     barTimeSec,
@@ -194,6 +267,7 @@ export function computeFairQuarterlySpreadValueAt(
     resolveFairRateAnnualAt(rubSeries, barTimeSec),
     resolveFairRateAnnualAt(foreignSeries, barTimeSec),
     multiple,
+    invertChartOrder,
   )
 }
 
@@ -206,12 +280,15 @@ export function buildFairQuarterlyBar(
   keyRateAnnual: number,
   foreignKeyRateAnnual: number,
   volume = 0,
+  invertChartOrder = false,
 ): { time: number; open: number; high: number; low: number; close: number; volume: number } {
   const value = computeFairQuarterlySpreadValue(
     spotBarTimeMs / 1000,
     expirySec,
     keyRateAnnual,
     foreignKeyRateAnnual,
+    MOEX_SPREAD_MULTIPLE,
+    invertChartOrder,
   )
   return {
     time: spotBarTimeMs,
@@ -232,12 +309,15 @@ export function buildFairQuarterlyBarFromSeries(
   rubSeries: FairRateSeries,
   foreignSeries: FairRateSeries,
   volume = 0,
+  invertChartOrder = false,
 ): { time: number; open: number; high: number; low: number; close: number; volume: number } {
   const value = computeFairQuarterlySpreadValueAt(
     spotBarTimeMs / 1000,
     expirySec,
     rubSeries,
     foreignSeries,
+    MOEX_SPREAD_MULTIPLE,
+    invertChartOrder,
   )
   return {
     time: spotBarTimeMs,
