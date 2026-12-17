@@ -67,7 +67,7 @@ export function resolveMetalTripleKind(codes: readonly string[]): MetalTripleKin
   const hasSlvrubf = codes.some((c) => bare(c) === 'SLVRUBF')
   const hasGldrubf = codes.some((c) => bare(c) === 'GLDRUBF')
   const hasSilvFut = codes.some((c) => /^SILV-/i.test(bare(c)))
-  const hasGoldFut = codes.some((c) => /^GOLD-/i.test(bare(c)))
+  const hasGoldFut = codes.some((c) => /^(?:GOLD|GD)-/i.test(bare(c)))
   if (hasSlvrubf && hasSilvFut) {
     return 'silver'
   }
@@ -77,9 +77,13 @@ export function resolveMetalTripleKind(codes: readonly string[]): MetalTripleKin
   return null
 }
 
-/** Тикер фьючерса металла из ног (GOLD-3.27 / SILV-3.27). */
+/** Тикер фьючерса металла из ног (GOLD-3.27 / GD-3.27 / SILV-3.27). */
 export function resolveMetalFuturesCode(codes: readonly string[]): string | null {
-  return codes.find((c) => /^GOLD-/i.test(c) || /^SILV-/i.test(c)) ?? null
+  const raw = codes.find((c) => /^(?:GOLD|GD|SILV)-/i.test(c.replace(/^MOEX:/i, '')))
+  if (!raw) {
+    return null
+  }
+  return raw.replace(/^MOEX:/i, '').replace(/^GD-/i, 'GOLD-')
 }
 
 /**

@@ -49,6 +49,59 @@ describe('chart-fair-quarterly', () => {
     expect(resolveChartFairQuarterlyOverlay('SLVRUBF/SLVRUB_TOM')).toBeNull()
   })
 
+  it('тройник GLDRUBF×oz/SI|USDRUBF/GOLD — CIP с USD, спот TOM, инверсия', () => {
+    expect(resolveChartFairQuarterlyOverlay('GLDRUBF*31.1/SI-3.27/GOLD-3.27')).toMatchObject({
+      compareTicker: 'GLDRUBF_fair_SI-3.27_GOLD-3.27',
+      futuresCode: 'SI-3.27',
+      spotCode: 'GLDRUB_TOM',
+      foreignRate: 'USD',
+      invertChartOrder: true,
+    })
+    expect(
+      resolveChartFairQuarterlyOverlay('GLDRUBF*31.1035/SI-3.27/GD-3.27'),
+    ).toMatchObject({
+      compareTicker: 'GLDRUBF_fair_SI-3.27_GOLD-3.27',
+      futuresCode: 'SI-3.27',
+      spotCode: 'GLDRUB_TOM',
+      foreignRate: 'USD',
+      invertChartOrder: true,
+    })
+    expect(resolveChartFairQuarterlyOverlay('GLDRUBF*31.1/USDRUBF/GOLD-3.27')).toMatchObject({
+      compareTicker: 'GLDRUBF_fair_USDRUBF_GOLD-3.27',
+      futuresCode: 'GOLD-3.27',
+      foreignRate: 'USD',
+      invertChartOrder: true,
+    })
+    expect(resolveChartFairQuarterlyOverlay('SLVRUBF*31.1/SI-3.27/SILV-3.27')).toMatchObject({
+      spotCode: 'SLVRUB_TOM',
+      foreignRate: 'USD',
+      invertChartOrder: true,
+    })
+  })
+
+  it('тройник: far expiry → fair < 100 и растёт к 100', () => {
+    const expiry = 1_800_000_000
+    const far = computeFairQuarterlySpreadValue(
+      expiry - 365 * 86400,
+      expiry,
+      0.16,
+      0.043,
+      100,
+      true,
+    )
+    const near = computeFairQuarterlySpreadValue(
+      expiry - 30 * 86400,
+      expiry,
+      0.16,
+      0.043,
+      100,
+      true,
+    )
+    expect(far).toBeCloseTo((100 * 1.043) / 1.16, 5)
+    expect(far).toBeLessThan(100)
+    expect(near).toBeGreaterThan(far)
+  })
+
   it('парсит slash-free алиасы', () => {
     expect(parseChartFairQuarterlyAlias('EU-3.27_fair_EURRUBF')?.spotCode).toBe('EURRUBF')
     expect(parseChartFairQuarterlyAlias('CNY-6.27_fair_CNYRUBF')?.foreignRate).toBe('CNY')
@@ -59,6 +112,12 @@ describe('chart-fair-quarterly', () => {
     expect(parseChartFairQuarterlyAlias('SL-3.27_fair_SLVRUB_TOM')?.spotCode).toBe(
       'SLVRUB_TOM',
     )
+    expect(parseChartFairQuarterlyAlias('GLDRUBF_fair_SI-3.27_GOLD-3.27')).toMatchObject({
+      foreignRate: 'USD',
+      spotCode: 'GLDRUB_TOM',
+      futuresCode: 'SI-3.27',
+      invertChartOrder: true,
+    })
   })
 
   it('у экспирации fair ≈ 100; до — (1+r_RUB·τ)/(1+r_f·τ)', () => {

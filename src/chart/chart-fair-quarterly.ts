@@ -109,6 +109,66 @@ const CHART_FUTURES_SPOT_RE =
 /** `GLDRUBF/GL-3.27` или `SLVRUBF/SL-3.27` (вечник только со своим SL/GL). */
 const CHART_PERP_FUTURES_RE =
   /^(?:(GLDRUBF)\/(GL)|(SLVRUBF)\/(SL))-(\d{1,2}\.\d{2})$/i
+/**
+ * Тройник ₽-металл ×oz / FX / $-металл:
+ * `GLDRUBF*31.1/SI-3.27/GOLD-3.27`, `GLDRUBF*31.1035/SI-3.27/GD-3.27`.
+ */
+const CHART_METAL_TRIPLE_RE =
+  /^(GLDRUBF|SLVRUBF)\*\d+(?:\.\d+)?\/(SI-(\d{1,2}\.\d{2})|USDRUBF)\/(GOLD|GD|SILV)-(\d{1,2}\.\d{2})$/i
+/** Slash-free: `GLDRUBF_fair_SI-3.27_GOLD-3.27`. */
+const FAIR_METAL_TRIPLE_ALIAS_RE =
+  /^(GLDRUBF|SLVRUBF)_FAIR_(SI-(\d{1,2}\.\d{2})|USDRUBF)_(GOLD|SILV)-(\d{1,2}\.\d{2})$/i
+
+/** GOLD/GD → GOLD; SILV без изменений. */
+function normalizeMetalFuturesRoot(root: string): 'GOLD' | 'SILV' | null {
+  const upper = root.toUpperCase()
+  if (upper === 'GOLD' || upper === 'GD') {
+    return 'GOLD'
+  }
+  if (upper === 'SILV') {
+    return 'SILV'
+  }
+  return null
+}
+
+/**
+ * Fair тройника: CIP с USD, спот TOM, τ по SI или металлу.
+ * Вечник слева → инверсия: 100×(1+r_USD·τ)/(1+r_RUB·τ) (растёт к 100).
+ */
+function buildMetalTripleOverlay(
+  perpetualCode: string,
+  metalRoot: string,
+  metalExpiry: string,
+  siExpiry: string | null,
+): ChartFairQuarterlyOverlay | null {
+  const perp = perpetualCode.toUpperCase()
+  const metal = normalizeMetalFuturesRoot(metalRoot)
+  if (!metal) {
+    return null
+  }
+  if (perp === 'GLDRUBF' && metal !== 'GOLD') {
+    return null
+  }
+  if (perp === 'SLVRUBF' && metal !== 'SILV') {
+    return null
+  }
+  if (perp !== 'GLDRUBF' && perp !== 'SLVRUBF') {
+    return null
+  }
+  const metalCode = `${metal}-${metalExpiry}`
+  const futuresCode = siExpiry ? `SI-${siExpiry}` : metalCode
+  const fxLabel = siExpiry ? `SI-${siExpiry}` : 'USDRUBF'
+  const fairSpot = perp === 'GLDRUBF' ? 'GLDRUB_TOM' : 'SLVRUB_TOM'
+  return {
+    compareTicker: `${perp}_fair_${fxLabel}_${metalCode}`,
+    compareLabel: `Fair ${perp}/${fxLabel}/${metalCode}`,
+    futuresCode,
+    spotCode: fairSpot,
+    chartSpotCode: perp,
+    foreignRate: 'USD',
+    invertChartOrder: true,
+  }
+}
 
 function findSpecByFuturesAndChartSpot(
   futuresRoot: string,
@@ -153,10 +213,19 @@ function buildOverlay(
 }
 
 /**
- * Резолв оверлея: `SI-3.27/USDRUBF`, `GLDRUBF/GL-3.27`.
+ * Резолв оверлея: `SI-3.27/USDRUBF`, `GLDRUBF/GL-3.27`, тройник GLDRUBF×oz/SI/GOLD.
  */
 export function resolveChartFairQuarterlyOverlay(ticker: string): ChartFairQuarterlyOverlay | null {
   const bare = ticker.trim().replace(/^MOEX:/i, '')
+  const metalTriple = CHART_METAL_TRIPLE_RE.exec(bare)
+  if (metalTriple?.[1] && metalTriple[4] && metalTriple[5]) {
+    return buildMetalTripleOverlay(
+      metalTriple[1],
+      metalTriple[4],
+      metalTriple[5],
+      metalTriple[3] ?? null,
+    )
+  }
   const perpFutures = CHART_PERP_FUTURES_RE.exec(bare)
   if (perpFutures?.[5]) {
     const chartSpot = (perpFutures[1] ?? perpFutures[3] ?? '').toUpperCase()
@@ -183,6 +252,15 @@ export function resolveChartFairQuarterlyOverlay(ticker: string): ChartFairQuart
  */
 export function parseChartFairQuarterlyAlias(symbol: string): ChartFairQuarterlyOverlay | null {
   const bare = symbol.trim().replace(/^MOEX:/i, '')
+  const metalTriple = FAIR_METAL_TRIPLE_ALIAS_RE.exec(bare)
+  if (metalTriple?.[1] && metalTriple[4] && metalTriple[5]) {
+    return buildMetalTripleOverlay(
+      metalTriple[1],
+      metalTriple[4],
+      metalTriple[5],
+      metalTriple[3] ?? null,
+    )
+  }
   const match = FAIR_ALIAS_RE.exec(bare)
   if (!match?.[1] || !match[2] || !match[3]) {
     return null
