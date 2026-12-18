@@ -12,9 +12,9 @@ import { clampScalpTwapScroll, maxScalpTwapScroll } from './scalp-twap-canvas-dr
 describe('groupScalpTwapTableRows', () => {
   it('склеивает соседних роботов с одним шагом в rowspan', () => {
     const groups = groupScalpTwapTableRows([
-      { timeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
-      { timeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
-      { timeMs: 3, qty: 200, side: 'sell', stepSec: 1480.197, hits: 7, seriesId: 'c' },
+      { timeMs: 1, lastTimeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
+      { timeMs: 2, lastTimeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
+      { timeMs: 3, lastTimeMs: 3, qty: 200, side: 'sell', stepSec: 1480.197, hits: 7, seriesId: 'c' },
     ])
     expect(groups).toHaveLength(2)
     expect(groups[0]?.rows).toHaveLength(2)
@@ -46,9 +46,9 @@ describe('reverseScalpTwapTableGroupsNewestFirst', () => {
   it('ставит новые группы и роботов сверху', () => {
     const reversed = reverseScalpTwapTableGroupsNewestFirst(
       groupScalpTwapTableRows([
-        { timeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
-        { timeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
-        { timeMs: 3, qty: 200, side: 'sell', stepSec: 1480.197, hits: 7, seriesId: 'c' },
+        { timeMs: 1, lastTimeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
+        { timeMs: 2, lastTimeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
+        { timeMs: 3, lastTimeMs: 3, qty: 200, side: 'sell', stepSec: 1480.197, hits: 7, seriesId: 'c' },
       ]),
     )
     expect(reversed[0]?.seriesId).toBe('c')
@@ -60,8 +60,8 @@ describe('flattenScalpTwapTableGroups', () => {
   it('ставит шаг в секундах на каждую строку робота', () => {
     const flat = flattenScalpTwapTableGroups(
       groupScalpTwapTableRows([
-        { timeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
-        { timeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
+        { timeMs: 1, lastTimeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
+        { timeMs: 2, lastTimeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
       ]),
     )
     expect(flat[0]?.stepSec).toBe(4062.007)

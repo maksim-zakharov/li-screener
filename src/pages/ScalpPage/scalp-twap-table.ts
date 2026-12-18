@@ -3,8 +3,10 @@ import type { ClusterChartTradeSide } from '@/ClusterChart/cluster-chart-types'
 
 /** Строка таблицы TWAP на скальпе: один робот. */
 export interface ScalpTwapTableRow {
-  /** Время последнего удара, мс */
+  /** Время старта робота, мс */
   timeMs: number
+  /** Время последнего удара, мс */
+  lastTimeMs: number
   /** Лот робота */
   qty: number
   /** Сторона */
@@ -93,7 +95,7 @@ export function flattenScalpTwapTableGroups(groups: readonly ScalpTwapTableGroup
 }
 
 /**
- * Время последнего удара робота: ЧЧ:ММ:СС.ммм в локальной зоне.
+ * Время старта робота: ЧЧ:ММ:СС.ммм в локальной зоне.
  */
 export function formatScalpTwapTime(timeMs: number): string {
   const date = new Date(timeMs)

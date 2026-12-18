@@ -144,7 +144,13 @@ describe('cluster-tape-twap-detect', () => {
     detector.sync(trades);
     const rows = detector.snapshotTapeRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ timeMs: 1_004_000, qty: 250, side: 'buy', hits: 5 });
+    expect(rows[0]).toMatchObject({
+      timeMs: 1_000_000,
+      lastTimeMs: 1_004_000,
+      qty: 250,
+      side: 'buy',
+      hits: 5,
+    });
     expect(rows[0]!.stepSec).toBeGreaterThanOrEqual(0.99);
     expect(rows[0]!.stepSec).toBeLessThanOrEqual(1.01);
   });
@@ -155,5 +161,40 @@ describe('cluster-tape-twap-detect', () => {
     const rows = detector.snapshotTapeRows();
     expect(rows.map((row) => row.qty).sort((a, b) => a - b)).toEqual([180, 250]);
     expect(new Set(rows.map((row) => row.seriesId)).size).toBe(2);
+  });
+
+  it('не дублирует одностороннего робота by-side и any-side сериями', () => {
+    const detector = new ClusterTapeTwapDetector();
+    detector.sync(series(1_000_000, 1_000, 6, 250));
+    const rows = detector.snapshotTapeRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.qty).toBe(250);
+  });
+
+  it('не показывает две строки, если any-side подобрал лишний удар того же лота', () => {
+    const trades = [
+      ...series(1_000_000, 1_000, 6, 100, 'buy'),
+      trade(1_006_000, 100, 'sell'),
+    ];
+    const detector = new ClusterTapeTwapDetector();
+    detector.sync(trades);
+    const rows = detector.snapshotTapeRows().filter((row) => row.qty === 100);
+    expect(rows).toHaveLength(1);
+  });
+
+  it('чередование сторон одного лота остаётся одним роботом', () => {
+    const trades = [
+      trade(1_000_000, 80, 'buy'),
+      trade(1_001_000, 80, 'sell'),
+      trade(1_002_000, 80, 'buy'),
+      trade(1_003_000, 80, 'sell'),
+      trade(1_004_000, 80, 'buy'),
+      trade(1_005_000, 80, 'sell'),
+    ];
+    const detector = new ClusterTapeTwapDetector();
+    detector.sync(trades);
+    const rows = detector.snapshotTapeRows().filter((row) => row.qty === 80);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.hits).toBeGreaterThanOrEqual(3);
   });
 });

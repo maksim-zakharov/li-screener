@@ -32,6 +32,8 @@ export const CLUSTER_TAPE_ROBOT_MAX_PERIOD = 900;
 export const CLUSTER_TAPE_ROBOT_BY_SIDE = true;
 /** Искать роботов одним лотом в обе стороны. */
 export const CLUSTER_TAPE_ROBOT_ANY_SIDE = true;
+/** Доля общих ударов, с которой by-side и any-side считаются одним роботом. */
+export const CLUSTER_TAPE_DUPLICATE_OVERLAP = 0.8;
 
 const D_START_ABS = new Decimal(String(CLUSTER_TAPE_ROBOT_START_ABS));
 const D_START_REL = new Decimal(String(CLUSTER_TAPE_ROBOT_START_REL));
@@ -137,8 +139,10 @@ interface TapeSeries {
 
 /** Подтверждённый робот для таблицы TWAP: одна строка = одна серия. */
 export interface ClusterTapeTwapTapeRow {
-  /** Время последнего удара, мс */
+  /** Время старта серии, мс */
   timeMs: number;
+  /** Время последнего удара, мс */
+  lastTimeMs: number;
   /** Лот робота */
   qty: number;
   /** Сторона робота */
@@ -431,21 +435,91 @@ function seriesDisplaySide(hits: readonly TapeHit[]): ClusterChartTradeSide {
 }
 
 /**
- * Any-side серия дублирует by-side, если все удары одной стороны.
+ * Серия смешанная: в ударах есть и покупки, и продажи.
  */
-function isDuplicateAnySideSeries(item: TapeSeries, all: readonly TapeSeries[]): boolean {
-  if (item.mode !== '*') return false;
+function isMixedSideSeries(item: TapeSeries): boolean {
   const firstSide = item.hits[0]?.side;
-  if (!firstSide) return true;
-  const mixed = item.hits.some((hit) => hit.side !== firstSide);
-  if (mixed) return false;
+  if (!firstSide) return false;
+  return item.hits.some((hit) => hit.side !== firstSide);
+}
+
+/**
+ * Доля общих ударов относительно более короткой серии.
+ */
+function seriesHitOverlapRatio(left: TapeSeries, right: TapeSeries): number {
+  const keys = new Set(right.hits.map((hit) => `${secToMs(hit.ts)}|${hit.side}`));
+  let matched = 0;
+  for (const hit of left.hits) {
+    if (keys.has(`${secToMs(hit.ts)}|${hit.side}`)) matched += 1;
+  }
+  const denom = Math.min(left.hits.length, right.hits.length);
+  return denom > 0 ? matched / denom : 0;
+}
+
+/**
+ * Прячет дубль by-side / any-side: один и тот же лот с почти теми же ударами.
+ * Односторонний `*` уступает by-side; смешанный `*` оставляет себя и прячет обломки сторон.
+ */
+function isDuplicateTapeSeries(item: TapeSeries, all: readonly TapeSeries[]): boolean {
+  if (item.hits.length < CLUSTER_TAPE_ROBOT_CONFIRM) return false;
+  if (item.mode === '*') {
+    if (isMixedSideSeries(item)) return false;
+    return all.some(
+      (other) =>
+        other !== item &&
+        other.mode !== '*' &&
+        other.qty.eq(item.qty) &&
+        other.hits.length >= CLUSTER_TAPE_ROBOT_CONFIRM &&
+        seriesHitOverlapRatio(item, other) >= CLUSTER_TAPE_DUPLICATE_OVERLAP,
+    );
+  }
   return all.some(
     (other) =>
-      other.mode === firstSide &&
+      other !== item &&
+      other.mode === '*' &&
+      isMixedSideSeries(other) &&
       other.qty.eq(item.qty) &&
-      Boolean(other.hits[0]?.ts.eq(item.hits[0]!.ts)) &&
-      Boolean(other.hits[other.hits.length - 1]?.ts.eq(item.hits[item.hits.length - 1]!.ts)),
+      other.hits.length >= CLUSTER_TAPE_ROBOT_CONFIRM &&
+      seriesHitOverlapRatio(item, other) >= CLUSTER_TAPE_DUPLICATE_OVERLAP,
   );
+}
+
+/**
+ * Из двух серий одного старта оставляет более полную.
+ */
+function pickPreferredTapeSeries(left: TapeSeries, right: TapeSeries): TapeSeries {
+  if (left.hits.length !== right.hits.length) {
+    return left.hits.length > right.hits.length ? left : right;
+  }
+  if (left.mode !== '*' && right.mode === '*') return left;
+  if (right.mode !== '*' && left.mode === '*') return right;
+  return left;
+}
+
+/**
+ * Серии для таблицы/Gantt: без by-side/any-side дублей и без двух строк одного старта.
+ */
+function dedupeTapeSeriesForDisplay(
+  series: readonly TapeSeries[],
+  minVolume: number,
+): TapeSeries[] {
+  const minVol = Number.isFinite(minVolume) && minVolume > 0 ? dec(minVolume) : null;
+  const kept: TapeSeries[] = [];
+  for (const item of series) {
+    if (item.hits.length < CLUSTER_TAPE_ROBOT_CONFIRM) continue;
+    if (minVol != null && item.qty.lt(minVol)) continue;
+    if (isDuplicateTapeSeries(item, series)) continue;
+    kept.push(item);
+  }
+  const byStart = new Map<string, TapeSeries>();
+  for (const item of kept) {
+    const first = item.hits[0];
+    if (!first) continue;
+    const key = `${qtyKey(item.qty)}|${secToMs(first.ts)}|${seriesDisplaySide(item.hits)}`;
+    const prev = byStart.get(key);
+    byStart.set(key, prev ? pickPreferredTapeSeries(prev, item) : item);
+  }
+  return [...byStart.values()];
 }
 
 /**
@@ -540,11 +614,8 @@ function seriesListToPatterns(
   nowMs: number,
   minVolume: number,
 ): MoexAlgoPattern[] {
-  const minVol = Number.isFinite(minVolume) && minVolume > 0 ? dec(minVolume) : null;
   const patterns: MoexAlgoPattern[] = [];
-  for (const item of series) {
-    if (minVol != null && item.qty.lt(minVol)) continue;
-    if (isDuplicateAnySideSeries(item, series)) continue;
+  for (const item of dedupeTapeSeriesForDisplay(series, minVolume)) {
     const pattern = seriesToPattern(item, nowMs);
     if (pattern) patterns.push(pattern);
   }
@@ -559,17 +630,14 @@ function seriesListToTapeRows(
   series: readonly TapeSeries[],
   minVolume: number,
 ): ClusterTapeTwapTapeRow[] {
-  const minVol = Number.isFinite(minVolume) && minVolume > 0 ? dec(minVolume) : null;
   const rows: ClusterTapeTwapTapeRow[] = [];
-  for (const item of series) {
-    if (item.hits.length < CLUSTER_TAPE_ROBOT_CONFIRM) continue;
-    if (minVol != null && item.qty.lt(minVol)) continue;
-    if (isDuplicateAnySideSeries(item, series)) continue;
+  for (const item of dedupeTapeSeriesForDisplay(series, minVolume)) {
     const first = item.hits[0];
     const last = item.hits[item.hits.length - 1];
     if (!first || !last) continue;
     rows.push({
-      timeMs: secToMs(last.ts),
+      timeMs: secToMs(first.ts),
+      lastTimeMs: secToMs(last.ts),
       qty: item.qty.toNumber(),
       side: seriesDisplaySide(item.hits),
       stepSec: item.g.toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber(),
@@ -577,7 +645,9 @@ function seriesListToTapeRows(
       seriesId: `${qtyKey(item.qty)}|${item.mode}|${secToMs(first.ts)}`,
     });
   }
-  rows.sort((a, b) => a.timeMs - b.timeMs || a.qty - b.qty || a.seriesId.localeCompare(b.seriesId));
+  rows.sort(
+    (a, b) => a.lastTimeMs - b.lastTimeMs || a.qty - b.qty || a.seriesId.localeCompare(b.seriesId),
+  );
   return rows;
 }
 
@@ -667,7 +737,7 @@ export class ClusterTapeTwapDetector {
   }
 
   /**
-   * Строки таблицы TWAP: по одному роботу на серию, по времени последнего удара.
+   * Строки таблицы TWAP: по одному роботу на серию, старт в timeMs, сортировка по последнему удару.
    */
   snapshotTapeRows(minVolume = 0): ClusterTapeTwapTapeRow[] {
     return seriesListToTapeRows(this.closedSeriesSnapshot(), minVolume);

@@ -18,6 +18,8 @@ export const SCALP_TWAP_HEADER_H = 18
 export const SCALP_TWAP_ROW_H = 16
 /** Горизонтальный padding ячейки, px. */
 export const SCALP_TWAP_PAD_X = 6
+/** Толщина левой полоски стороны, как в списке TWAP. */
+export const SCALP_TWAP_SIDE_BORDER_W = 3
 
 /** Тема canvas-таблицы TWAP. */
 export interface ScalpTwapCanvasTheme {
@@ -37,6 +39,10 @@ export interface ScalpTwapCanvasTheme {
   buyBg: string
   /** Фон продажи */
   sellBg: string
+  /** Цвет покупки */
+  buy: string
+  /** Цвет продажи */
+  sell: string
 }
 
 /**
@@ -76,6 +82,8 @@ export function resolveScalpTwapCanvasTheme(el: Element | null): ScalpTwapCanvas
     border: readCssVar('--border', '#2a2a32', el),
     buyBg: sides.buyBg,
     sellBg: sides.sellBg,
+    buy: sides.buy,
+    sell: sides.sell,
   }
 }
 
@@ -128,14 +136,24 @@ export function drawScalpTwapCanvas(
       const item = rows[index]
       if (!item) continue
       const y = bodyTop + index * SCALP_TWAP_ROW_H - clampedScroll
-      ctx.fillStyle = item.row.side === 'buy' ? theme.buyBg : theme.sellBg
+      const buy = item.row.side === 'buy'
+      const sideColor = buy ? theme.buy : theme.sell
+      ctx.fillStyle = buy ? theme.buyBg : theme.sellBg
       ctx.fillRect(0, y, cssW, SCALP_TWAP_ROW_H)
+      ctx.fillStyle = sideColor
+      ctx.fillRect(0, y, SCALP_TWAP_SIDE_BORDER_W, SCALP_TWAP_ROW_H)
       ctx.fillStyle = theme.fg
       ctx.textAlign = 'left'
-      ctx.fillText(formatScalpTwapTime(item.row.timeMs), SCALP_TWAP_PAD_X, y + SCALP_TWAP_ROW_H / 2)
+      ctx.fillText(
+        formatScalpTwapTime(item.row.timeMs),
+        SCALP_TWAP_PAD_X + SCALP_TWAP_SIDE_BORDER_W,
+        y + SCALP_TWAP_ROW_H / 2,
+      )
       ctx.textAlign = 'right'
       ctx.fillText(formatScalpTwapQty(item.row.qty), timeW + qtyW - SCALP_TWAP_PAD_X, y + SCALP_TWAP_ROW_H / 2)
+      ctx.fillStyle = sideColor
       ctx.fillText(formatScalpTwapHits(item.row.hits), hitsX, y + SCALP_TWAP_ROW_H / 2)
+      ctx.fillStyle = theme.fg
       ctx.fillText(formatScalpTwapStep(item.row.stepSec), cssW - SCALP_TWAP_PAD_X, y + SCALP_TWAP_ROW_H / 2)
       ctx.strokeStyle = theme.border
       ctx.globalAlpha = 0.45
@@ -154,7 +172,7 @@ export function drawScalpTwapCanvas(
   ctx.font = '11px sans-serif'
   ctx.textBaseline = 'middle'
   ctx.textAlign = 'left'
-  ctx.fillText('Время', SCALP_TWAP_PAD_X, SCALP_TWAP_HEADER_H / 2)
+  ctx.fillText('Время', SCALP_TWAP_PAD_X + SCALP_TWAP_SIDE_BORDER_W, SCALP_TWAP_HEADER_H / 2)
   ctx.textAlign = 'right'
   ctx.fillText('Объём', timeW + qtyW - SCALP_TWAP_PAD_X, SCALP_TWAP_HEADER_H / 2)
   ctx.fillText('Удары', hitsX, SCALP_TWAP_HEADER_H / 2)
