@@ -299,6 +299,23 @@ export function pickClusterChartInsertionStopPrice(
 }
 
 /**
+ * Первый индекс сделки с timeMs >= fromMs. Массив должен быть отсортирован по времени.
+ */
+function firstClusterChartTradeIndexAtOrAfter(
+  trades: readonly ClusterChartTrade[],
+  fromMs: number,
+): number {
+  let lo = 0;
+  let hi = trades.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (trades[mid]!.timeMs < fromMs) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+/**
  * Собирает ответ противоположной стороны в окне после якоря прострела
  * (не требует цельной ноги — переживает чередование buy/sell в одном ms).
  */
@@ -324,8 +341,10 @@ export function collectClusterChartInsertionResponseWindow(
   let endMs = 0;
   let count = 0;
   const qtyByPrice = new Map<string, number>();
+  const fromIdx = firstClusterChartTradeIndexAtOrAfter(trades, from - priceEps);
 
-  for (const trade of trades) {
+  for (let i = fromIdx; i < trades.length; i += 1) {
+    const trade = trades[i]!;
     if (trade.side !== opp) continue;
     if (trade.timeMs + priceEps < from) continue;
     if (trade.timeMs > to) break;

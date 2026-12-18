@@ -211,26 +211,9 @@ export function collectClusterChartIcebergPricesFromDetections(
 }
 
 /**
- * Эпизоды tape-ice по сделкам дня (CNYRUB_TOM / CNY-*.** и др.).
- * Каждый проеденный айс — отдельный уровень с from/to (appeared→finished);
- * повтор на той же цене после проедания не схлопывается.
+ * Уровни дня из tape-ice трекера.
  */
-export function collectClusterChartTapeIcebergLevels(
-  symbol: string,
-  trades: readonly ClusterChartTrade[],
-): ClusterChartIcebergLevel[] {
-  if (!usesMoexTapeIceDetection(symbol) || trades.length === 0) return [];
-  const tracker = new MoexTapeIceTracker(moexTapeIceMinVolume(symbol));
-  const ordered = trades.slice().sort((a, b) => a.timeMs - b.timeMs);
-  for (const trade of ordered) {
-    if (!(trade.timeMs > 0) || !(trade.price > 0) || !(trade.qty > 0)) continue;
-    tracker.onTrade({
-      time: trade.timeMs,
-      price: trade.price,
-      volume: trade.qty,
-      side: trade.side === 'sell' ? 'sell' : 'buy',
-    });
-  }
+function mapTapeIceDayLevels(tracker: MoexTapeIceTracker): ClusterChartIcebergLevel[] {
   const out: ClusterChartIcebergLevel[] = [];
   for (const level of tracker.getDayLevels()) {
     if (!(level.price > 0) || !(level.volume > 0)) continue;
@@ -252,6 +235,110 @@ export function collectClusterChartTapeIcebergLevels(
     });
   }
   return out;
+}
+
+/**
+ * Одна и та же сделка для append-only буфера.
+ */
+function sameTapeIceTrade(a: ClusterChartTrade, b: ClusterChartTrade): boolean {
+  if (a.id != null && a.id !== '' && b.id != null && b.id !== '') return a.id === b.id;
+  return a.timeMs === b.timeMs && a.price === b.price && a.qty === b.qty && a.side === b.side;
+}
+
+/**
+ * Новый буфер — продолжение старого в хвост.
+ */
+function isAppendOnlyTapeIceTrades(
+  prev: readonly ClusterChartTrade[],
+  next: readonly ClusterChartTrade[],
+): boolean {
+  if (!prev.length || next.length < prev.length) return false;
+  for (let i = 0; i < prev.length; i += 1) {
+    if (!sameTapeIceTrade(prev[i]!, next[i]!)) return false;
+  }
+  let lastMs = prev[prev.length - 1]?.timeMs ?? 0;
+  for (let i = prev.length; i < next.length; i += 1) {
+    if (next[i]!.timeMs < lastMs) return false;
+    lastMs = next[i]!.timeMs;
+  }
+  return true;
+}
+
+/**
+ * Инкрементальный tape-ice: live догоняет только новые сделки.
+ */
+export class ClusterChartTapeIceSession {
+  private tracker = new MoexTapeIceTracker();
+  private symbol = '';
+  private synced: readonly ClusterChartTrade[] = [];
+
+  /**
+   * Сбрасывает день / смену тикера.
+   */
+  reset(): void {
+    this.tracker = new MoexTapeIceTracker();
+    this.symbol = '';
+    this.synced = [];
+  }
+
+  /**
+   * Синхронизирует буфер: append в live, иначе полный replay.
+   */
+  sync(symbol: string, trades: readonly ClusterChartTrade[]): void {
+    if (!usesMoexTapeIceDetection(symbol) || !trades.length) {
+      this.reset();
+      return;
+    }
+    if (this.symbol === symbol && trades === this.synced) return;
+    if (this.symbol === symbol && isAppendOnlyTapeIceTrades(this.synced, trades)) {
+      for (let i = this.synced.length; i < trades.length; i += 1) {
+        this.pushTrade(trades[i]!);
+      }
+      this.synced = trades;
+      return;
+    }
+    this.tracker = new MoexTapeIceTracker(moexTapeIceMinVolume(symbol));
+    this.symbol = symbol;
+    const sorted = trades.slice().sort((a, b) => a.timeMs - b.timeMs);
+    for (const trade of sorted) {
+      this.pushTrade(trade);
+    }
+    this.synced = trades;
+  }
+
+  /**
+   * Эпизоды дня после sync.
+   */
+  levels(): ClusterChartIcebergLevel[] {
+    return mapTapeIceDayLevels(this.tracker);
+  }
+
+  /**
+   * Кладёт одну сделку в трекер.
+   */
+  private pushTrade(trade: ClusterChartTrade): void {
+    if (!(trade.timeMs > 0) || !(trade.price > 0) || !(trade.qty > 0)) return;
+    this.tracker.onTrade({
+      time: trade.timeMs,
+      price: trade.price,
+      volume: trade.qty,
+      side: trade.side === 'sell' ? 'sell' : 'buy',
+    });
+  }
+}
+
+/**
+ * Эпизоды tape-ice по сделкам дня (CNYRUB_TOM / CNY-*.** и др.).
+ * Каждый проеденный айс — отдельный уровень с from/to (appeared→finished);
+ * повтор на той же цене после проедания не схлопывается.
+ */
+export function collectClusterChartTapeIcebergLevels(
+  symbol: string,
+  trades: readonly ClusterChartTrade[],
+): ClusterChartIcebergLevel[] {
+  const session = new ClusterChartTapeIceSession();
+  session.sync(symbol, trades);
+  return session.levels();
 }
 
 /**

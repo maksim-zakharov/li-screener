@@ -103,7 +103,7 @@ import {
 } from './cluster-chart-twap-filter';
 import { usesMoexTapeIceDetection } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-tape-ice-detection'
 import {
-  collectClusterChartTapeIcebergLevels,
+  ClusterChartTapeIceSession,
   filterClusterChartIcebergLevels,
   mapClusterChartIcebergLevelsToMarks,
   useClusterChartIcebergLevels,
@@ -354,14 +354,17 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     [icesEnabled, symbol, bookIcebergLevelsRaw, iceMinVolumeFilter],
   )
 
+  const tapeIceSessionRef = useRef(new ClusterChartTapeIceSession());
+
   /** Tape-ice по сделкам дня: эпизоды с from/to (после проедания заливка не тянется). */
   const tapeIcebergLevels = useMemo(() => {
-    if (!icesEnabled || !usesMoexTapeIceDetection(symbol) || !trades.length) return []
-    return filterClusterChartIcebergLevels(
-      collectClusterChartTapeIcebergLevels(symbol, trades),
-      iceMinVolumeFilter,
-    )
-  }, [icesEnabled, symbol, trades, iceMinVolumeFilter])
+    if (!icesEnabled || !usesMoexTapeIceDetection(symbol) || !trades.length) {
+      tapeIceSessionRef.current.reset();
+      return [];
+    }
+    tapeIceSessionRef.current.sync(symbol, trades);
+    return filterClusterChartIcebergLevels(tapeIceSessionRef.current.levels(), iceMinVolumeFilter);
+  }, [icesEnabled, symbol, trades, iceMinVolumeFilter]);
 
   const abortRef = useRef<AbortController | null>(null);
   const loadGenRef = useRef(0);

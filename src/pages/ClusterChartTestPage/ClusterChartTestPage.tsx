@@ -143,7 +143,7 @@ import {
 } from '@/ClusterChart/cluster-chart-today'
 import {
   collectClusterChartIcebergLevelsFromDetections,
-  collectClusterChartTapeIcebergLevels,
+  ClusterChartTapeIceSession,
   filterClusterChartIcebergLevels,
   mapClusterChartIcebergLevelsToMarks,
   useClusterChartIcebergLevels,
@@ -729,12 +729,15 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
     iceMinVolumeFilter,
   ])
 
+  const tapeIceSessionRef = useRef(new ClusterChartTapeIceSession())
+
   const tapeIcebergLevels = useMemo(() => {
-    if (!icesEnabled || !usesMoexTapeIceDetection(symbol) || !trades.length) return []
-    return filterClusterChartIcebergLevels(
-      collectClusterChartTapeIcebergLevels(symbol, trades),
-      iceMinVolumeFilter,
-    )
+    if (!icesEnabled || !usesMoexTapeIceDetection(symbol) || !trades.length) {
+      tapeIceSessionRef.current.reset()
+      return []
+    }
+    tapeIceSessionRef.current.sync(symbol, trades)
+    return filterClusterChartIcebergLevels(tapeIceSessionRef.current.levels(), iceMinVolumeFilter)
   }, [icesEnabled, symbol, trades, iceMinVolumeFilter])
 
   useEffect(() => {
