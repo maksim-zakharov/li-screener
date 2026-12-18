@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Orderbook } from 'alor-api'
-import { X } from 'lucide-react'
 import { getAlorRefreshToken } from '@/api/alor-client'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
 import {
@@ -25,11 +24,14 @@ import type {
   ScalpingOrderbookTrade,
   ScalpingOrderbookTradeCluster,
 } from '@/pages/Scalping/scalping-orderbook-types'
+import { ScalpWidgetHeader } from '@/pages/ScalpPage/ScalpWidgetHeader'
 
 const TRADE_SEED_LOOKBACK_MS = 15 * 60_000
 const MAX_TRADES = 4000
 
 interface ScalpOrderbookPanelProps {
+  /** Id виджета */
+  widgetId: string
   /** Тикер */
   symbol: string
   /** Закрыть виджет */
@@ -39,7 +41,7 @@ interface ScalpOrderbookPanelProps {
 /**
  * Live скальперский стакан MOEX: Alor WS + canvas-виджет.
  */
-export function ScalpOrderbookPanel({ symbol, onRemove }: ScalpOrderbookPanelProps) {
+export function ScalpOrderbookPanel({ widgetId, symbol, onRemove }: ScalpOrderbookPanelProps) {
   const canvasRef = useRef<ScalpingOrderbookCanvasHandle | null>(null)
   const bookRef = useRef<ScalpingOrderbookBook | null>(null)
   const tradesRef = useRef<ScalpingOrderbookTrade[]>([])
@@ -160,18 +162,15 @@ export function ScalpOrderbookPanel({ symbol, onRemove }: ScalpOrderbookPanelPro
   }, [symbol, tokenMissing, settings.moexOrderbookDepth, aggregateMs, paint])
 
   return (
-    <section className="flex h-full min-h-0 min-w-[280px] flex-1 flex-col overflow-hidden border-r border-border bg-card last:border-r-0">
-      <header className="flex h-8 shrink-0 items-center gap-1 border-b border-border px-2">
-        <span className="min-w-0 flex-1 truncate text-xs font-semibold tabular-nums">{symbol}</span>
-        <button
-          type="button"
-          className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-          aria-label={`Закрыть стакан ${symbol}`}
-          onClick={onRemove}
-        >
-          <X className="size-3.5" />
-        </button>
-      </header>
+    <section
+      data-scalp-orderbook-id={widgetId}
+      className="relative flex h-full min-h-0 min-w-[280px] flex-1 flex-col overflow-hidden border-r border-border bg-card last:border-r-0"
+    >
+      <ScalpWidgetHeader
+        symbol={symbol}
+        closeLabel={`Закрыть стакан ${symbol}`}
+        onRemove={onRemove}
+      />
       <div className={cn('relative min-h-0 flex-1', tokenMissing && 'overflow-auto p-3')}>
         {tokenMissing ? (
           <AlorTokenSetupGuide />

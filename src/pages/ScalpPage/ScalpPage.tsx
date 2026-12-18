@@ -1,16 +1,21 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { AppWindowPlus, ChartCandlestick, List, ListPlus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { ScalpChartPanel } from '@/pages/ScalpPage/ScalpChartPanel'
 import { ScalpInstrumentSearchDialog } from '@/pages/ScalpPage/ScalpInstrumentSearchDialog'
 import type { ScalpInstrumentRow } from '@/pages/ScalpPage/scalp-instrument-catalog'
-import { ScalpOrderbookPanel } from '@/pages/ScalpPage/ScalpOrderbookPanel'
+import { ScalpWorkspaceCanvas } from '@/pages/ScalpPage/ScalpWorkspaceCanvas'
+import {
+  createDefaultScalpChartFloatLayout,
+  nextScalpChartZ,
+  undockChartsForMissingOrderbooks,
+} from '@/pages/ScalpPage/scalp-chart-layout'
 import {
   createScalpTab,
   createScalpWidgetId,
   loadScalpWorkspace,
   pushScalpRecent,
   saveScalpWorkspace,
+  type ScalpChartLayout,
   type ScalpTab,
   type ScalpWidgetKind,
   type ScalpWorkspaceState,
@@ -49,17 +54,25 @@ export function ScalpPage() {
     pushScalpRecent(symbol)
     setWorkspace((prev) => ({
       ...prev,
-      tabs: prev.tabs.map((tab) =>
-        tab.id === pendingAdd.tabId
-          ? {
-              ...tab,
-              widgets: [
-                ...tab.widgets,
-                { id: createScalpWidgetId(), kind: pendingAdd.kind, symbol },
-              ],
-            }
-          : tab,
-      ),
+      tabs: prev.tabs.map((tab) => {
+        if (tab.id !== pendingAdd.tabId) return tab
+        const chartCount = tab.widgets.filter((widget) => widget.kind === 'chart').length
+        return {
+          ...tab,
+          widgets: [
+            ...tab.widgets,
+            {
+              id: createScalpWidgetId(),
+              kind: pendingAdd.kind,
+              symbol,
+              chartLayout:
+                pendingAdd.kind === 'chart'
+                  ? createDefaultScalpChartFloatLayout(chartCount, nextScalpChartZ(tab.widgets))
+                  : undefined,
+            },
+          ],
+        }
+      }),
     }))
     setPendingAdd(null)
   }
@@ -69,7 +82,26 @@ export function ScalpPage() {
       ...prev,
       tabs: prev.tabs.map((tab) =>
         tab.id === tabId
-          ? { ...tab, widgets: tab.widgets.filter((widget) => widget.id !== widgetId) }
+          ? {
+              ...tab,
+              widgets: undockChartsForMissingOrderbooks(tab.widgets.filter((widget) => widget.id !== widgetId)),
+            }
+          : tab,
+      ),
+    }))
+  }
+
+  const updateChartLayout = (tabId: string, widgetId: string, layout: ScalpChartLayout) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      tabs: prev.tabs.map((tab) =>
+        tab.id === tabId
+          ? {
+              ...tab,
+              widgets: tab.widgets.map((widget) =>
+                widget.id === widgetId && widget.kind === 'chart' ? { ...widget, chartLayout: layout } : widget,
+              ),
+            }
           : tab,
       ),
     }))
@@ -116,23 +148,11 @@ export function ScalpPage() {
         {empty ? (
           <EmptyTabActions onAddOrderbook={() => openPicker('orderbook')} onAddChart={() => openPicker('chart')} />
         ) : (
-          <div className="flex h-full min-h-0 w-full overflow-x-auto">
-            {activeTab.widgets.map((widget) =>
-              widget.kind === 'orderbook' ? (
-                <ScalpOrderbookPanel
-                  key={widget.id}
-                  symbol={widget.symbol}
-                  onRemove={() => removeWidget(activeTab.id, widget.id)}
-                />
-              ) : (
-                <ScalpChartPanel
-                  key={widget.id}
-                  symbol={widget.symbol}
-                  onRemove={() => removeWidget(activeTab.id, widget.id)}
-                />
-              ),
-            )}
-          </div>
+          <ScalpWorkspaceCanvas
+            widgets={activeTab.widgets}
+            onRemoveWidget={(widgetId) => removeWidget(activeTab.id, widgetId)}
+            onChartLayoutChange={(widgetId, layout) => updateChartLayout(activeTab.id, widgetId, layout)}
+          />
         )}
       </div>
 
@@ -142,6 +162,7 @@ export function ScalpPage() {
         onSelect={selectTab}
         onAdd={addTab}
         onAddOrderbook={() => openPicker('orderbook')}
+        onAddChart={() => openPicker('chart')}
         onClose={closeTab}
         onRename={renameTab}
       />
@@ -200,6 +221,7 @@ function ScalpTabBar({
   onSelect,
   onAdd,
   onAddOrderbook,
+  onAddChart,
   onClose,
   onRename,
 }: {
@@ -208,6 +230,7 @@ function ScalpTabBar({
   onSelect: (tabId: string) => void
   onAdd: () => void
   onAddOrderbook: () => void
+  onAddChart: () => void
   onClose: (tabId: string) => void
   onRename: (tabId: string, title: string) => void
 }) {
@@ -313,6 +336,15 @@ function ScalpTabBar({
         onClick={onAddOrderbook}
       >
         <ListPlus className="size-4" />
+      </button>
+      <button
+        type="button"
+        className="inline-flex w-8 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
+        aria-label="Добавить график"
+        title="Добавить график"
+        onClick={onAddChart}
+      >
+        <ChartCandlestick className="size-4" />
       </button>
       <button
         type="button"

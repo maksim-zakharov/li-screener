@@ -1,6 +1,40 @@
 /** Тип виджета на вкладке скальпа. */
 export type ScalpWidgetKind = 'orderbook' | 'chart'
 
+/** Сторона пристыковки графика к стакану. */
+export type ScalpChartDockSide = 'left' | 'right' | 'top' | 'bottom'
+
+/** Плавающее окно графика. */
+export interface ScalpChartFloatLayout {
+  /** Режим */
+  mode: 'float'
+  /** X относительно холста */
+  x: number
+  /** Y относительно холста */
+  y: number
+  /** Ширина */
+  w: number
+  /** Высота */
+  h: number
+  /** Порядок наложения */
+  z: number
+}
+
+/** График, пристыкованный к стакану. */
+export interface ScalpChartDockLayout {
+  /** Режим */
+  mode: 'dock'
+  /** Id стакана */
+  orderbookId: string
+  /** Сторона */
+  side: ScalpChartDockSide
+  /** Ширина (left/right) или высота (top/bottom) */
+  size: number
+}
+
+/** Раскладка графика. */
+export type ScalpChartLayout = ScalpChartFloatLayout | ScalpChartDockLayout
+
 /** Виджет на вкладке. */
 export interface ScalpWidget {
   /** Id */
@@ -9,6 +43,8 @@ export interface ScalpWidget {
   kind: ScalpWidgetKind
   /** Тикер MOEX */
   symbol: string
+  /** Положение графика; у стакана нет */
+  chartLayout?: ScalpChartLayout
 }
 
 /** Вкладка рабочего стола скальпа. */
@@ -138,7 +174,41 @@ function normalizeWidget(raw: unknown): ScalpWidget | null {
   const symbol = typeof record.symbol === 'string' ? record.symbol.trim() : ''
   const kind = record.kind === 'chart' || record.kind === 'orderbook' ? record.kind : null
   if (!id || !symbol || !kind) return null
-  return { id, kind, symbol }
+  if (kind === 'orderbook') return { id, kind, symbol }
+  return { id, kind, symbol, chartLayout: normalizeChartLayout(record.chartLayout) }
+}
+
+/** Разбирает раскладку графика; битые значения дают плавающее окно. */
+export function normalizeChartLayout(raw: unknown): ScalpChartLayout {
+  if (!raw || typeof raw !== 'object') {
+    return { mode: 'float', x: 72, y: 56, w: 520, h: 340, z: 1 }
+  }
+  const record = raw as Record<string, unknown>
+  if (record.mode === 'dock') {
+    const orderbookId = typeof record.orderbookId === 'string' ? record.orderbookId.trim() : ''
+    const side = isDockSide(record.side) ? record.side : null
+    const size = Number(record.size)
+    if (orderbookId && side && Number.isFinite(size) && size > 0) {
+      return { mode: 'dock', orderbookId, side, size }
+    }
+  }
+  const x = Number(record.x)
+  const y = Number(record.y)
+  const w = Number(record.w)
+  const h = Number(record.h)
+  const z = Number(record.z)
+  return {
+    mode: 'float',
+    x: Number.isFinite(x) ? x : 72,
+    y: Number.isFinite(y) ? y : 56,
+    w: Number.isFinite(w) && w > 0 ? w : 520,
+    h: Number.isFinite(h) && h > 0 ? h : 340,
+    z: Number.isFinite(z) && z > 0 ? z : 1,
+  }
+}
+
+function isDockSide(value: unknown): value is ScalpChartDockSide {
+  return value === 'left' || value === 'right' || value === 'top' || value === 'bottom'
 }
 
 function loadStringList(key: string): string[] {

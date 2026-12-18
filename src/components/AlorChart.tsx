@@ -103,6 +103,17 @@ interface AlorChartProps {
   locale?: LanguageCode
   /** Показывать правую панель TV (watchlist / details). По умолчанию true. */
   showWidgetBar?: boolean
+  /**
+   * Отдельное хранилище layout/рисунков.
+   * Пусто — общий график li-screener.
+   */
+  layoutNamespace?: string
+  /** Грузить последний layout из хранилища. По умолчанию true. */
+  loadLastChart?: boolean
+  /**
+   * Урезанный UI: без индикаторов, сетки, поиска, левого тулбара и нижней шкалы дат.
+   */
+  compactUi?: boolean
 }
 
 /**
@@ -121,6 +132,36 @@ const DISABLED_FEATURES: TradingTerminalFeatureset[] = [
   'show_trading_notifications_history',
   'show_order_panel_on_start',
   'dom_widget',
+]
+
+const COMPACT_DISABLED_FEATURES: TradingTerminalFeatureset[] = [
+  'header_indicators',
+  'header_symbol_search',
+  'symbol_search_hot_key',
+  'header_quick_search',
+  'left_toolbar',
+  'timeframes_toolbar',
+  'create_volume_indicator_by_default',
+  'header_saveload',
+  'header_fullscreen_button',
+  'header_screenshot',
+  'header_layouttoggle',
+]
+
+const COMPACT_GRID_OVERRIDES = {
+  'paneProperties.gridLinesMode': 'both' as const,
+}
+
+const COMPACT_LEGEND_OVERRIDES = {
+  'paneProperties.legendProperties.showSeriesTitle': false,
+  'paneProperties.legendProperties.showSeriesOHLC': false,
+  'paneProperties.legendProperties.showBarChange': false,
+  'paneProperties.legendProperties.showLastDayChange': false,
+  'paneProperties.legendProperties.showVolume': false,
+}
+
+const COMPACT_ENABLED_FEATURES: TradingTerminalFeatureset[] = [
+  'disable_legend_inplace_symbol_change',
 ]
 
 const ENABLED_FEATURES: TradingTerminalFeatureset[] = [
@@ -215,12 +256,31 @@ export function AlorChart({
   height = 520,
   locale = 'ru',
   showWidgetBar = true,
+  layoutNamespace,
+  loadLastChart = true,
+  compactUi = false,
 }: AlorChartProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const widgetRef = useRef<IChartingLibraryWidget | null>(null)
   const brokerRef = useRef<ArbReadonlyBroker | null>(null)
-  const propsRef = useRef({ symbol, interval, locale, showWidgetBar })
-  propsRef.current = { symbol, interval, locale, showWidgetBar }
+  const propsRef = useRef({
+    symbol,
+    interval,
+    locale,
+    showWidgetBar,
+    layoutNamespace,
+    loadLastChart,
+    compactUi,
+  })
+  propsRef.current = {
+    symbol,
+    interval,
+    locale,
+    showWidgetBar,
+    layoutNamespace,
+    loadLastChart,
+    compactUi,
+  }
   /** Поколение setSymbol — отсекает устаревшие async-ответы (ready / load_last_chart / клик). */
   const setSymbolGenRef = useRef(0)
   const [tokenMissing, setTokenMissing] = useState(() => !getAlorRefreshToken())
@@ -266,6 +326,9 @@ export function AlorChart({
       interval: currentInterval,
       locale: currentLocale,
       showWidgetBar: widgetBarOn,
+      layoutNamespace: currentNamespace,
+      loadLastChart: shouldLoadLastChart,
+      compactUi: compact,
     } = propsRef.current
     if (!currentSymbol.trim()) {
       return
@@ -278,6 +341,15 @@ export function AlorChart({
         'right_toolbar',
         'show_right_widgets_panel_by_default',
       )
+    }
+    if (compact) {
+      disabledFeatures.push(...COMPACT_DISABLED_FEATURES)
+    }
+    const enabledFeatures: TradingTerminalFeatureset[] = compact
+      ? ENABLED_FEATURES.filter((feature) => feature !== 'use_localstorage_for_settings')
+      : [...ENABLED_FEATURES]
+    if (compact) {
+      enabledFeatures.push(...COMPACT_ENABLED_FEATURES)
     }
 
     const config: TradingTerminalWidgetOptions = {
@@ -303,19 +375,20 @@ export function AlorChart({
         /** PnL/qty бейдж по центру линии, не справа. */
         'tradingProperties.horizontalAlignment': TradedGroupHorizontalAlignment.Center,
         'tradingProperties.showReverse': false,
+        ...(compact ? { ...COMPACT_GRID_OVERRIDES, ...COMPACT_LEGEND_OVERRIDES } : {}),
       },
       loading_screen: {
         backgroundColor: 'rgb(16,16,20)',
         foregroundColor: 'rgb(173,177,184)',
       },
       disabled_features: disabledFeatures,
-      enabled_features: ENABLED_FEATURES,
+      enabled_features: enabledFeatures,
       custom_css_url: `${CHARTING_LIBRARY_PATH}tw-chart-theme.css`,
       auto_save_delay: 1,
-      client_id: 'li-screener',
+      client_id: currentNamespace?.trim() ? `li-screener-${currentNamespace.trim()}` : 'li-screener',
       user_id: 'local',
-      load_last_chart: true,
-      save_load_adapter: createLocalChartSaveLoadAdapter(),
+      load_last_chart: shouldLoadLastChart,
+      save_load_adapter: createLocalChartSaveLoadAdapter(currentNamespace),
       /** Plus: без меню линии / лимитки / стопа — только наш диалог в onPlusClick. */
       context_menu: createPlusClickContextMenu(),
       widgetbar: {
@@ -361,6 +434,7 @@ export function AlorChart({
           'tradingProperties.positionPL.visibility': true,
           'tradingProperties.showOrders': true,
           'tradingProperties.showReverse': false,
+          ...(compact ? { ...COMPACT_GRID_OVERRIDES, ...COMPACT_LEGEND_OVERRIDES } : {}),
         })
       } catch {
         // ignore
@@ -370,14 +444,45 @@ export function AlorChart({
       } catch {
         // ignore
       }
+      if (compact) {
+        const clearStudies = () => {
+          if (widgetRef.current !== chartWidget) {
+            return
+          }
+          try {
+            chartWidget.activeChart().removeAllStudies()
+          } catch {
+            // ignore
+          }
+        }
+        clearStudies()
+        window.setTimeout(clearStudies, 300)
+        const restoreGrid = () => {
+          if (widgetRef.current !== chartWidget) {
+            return
+          }
+          try {
+            chartWidget.applyOverrides({ ...COMPACT_GRID_OVERRIDES, ...COMPACT_LEGEND_OVERRIDES })
+          } catch {
+            // ignore
+          }
+        }
+        restoreGrid()
+        window.setTimeout(restoreGrid, 300)
+        window.setTimeout(restoreGrid, 1000)
+      }
       try {
         chartWidget.subscribe('onAutoSaveNeeded', () => {
           if (widgetRef.current !== chartWidget) {
             return
           }
-          void chartWidget.saveChartToServer({ defaultChartName: 'li-screener' }).catch((err) => {
-            console.warn('AlorChart auto-save:', err)
-          })
+          void chartWidget
+            .saveChartToServer({
+              defaultChartName: currentNamespace?.trim() ? `li-screener-${currentNamespace.trim()}` : 'li-screener',
+            })
+            .catch((err) => {
+              console.warn('AlorChart auto-save:', err)
+            })
         })
       } catch {
         // ignore
@@ -460,7 +565,7 @@ export function AlorChart({
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- symbol меняется через setSymbol
-  }, [chartEpoch])
+  }, [chartEpoch, layoutNamespace, loadLastChart, compactUi])
 
   /**
    * Смена тикера без remount — как TradeFi: activeChart().setSymbol.
