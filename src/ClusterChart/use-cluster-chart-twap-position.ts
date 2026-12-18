@@ -1,10 +1,12 @@
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 import type { AlorServerSizeHit } from '@/ClusterChart/alor-moex-types';
+import { chartTickerSupportsTwap } from '@/ClusterChart/deps/components/chart-twap-match';
 import {
   resolveClusterChartTwapAndPosition,
   type ResolveClusterChartTwapAndPositionResult,
 } from './cluster-chart-twap-position';
 import type { ClusterChartPnlScale } from './cluster-chart-position';
+import { CLUSTER_TAPE_ROBOT_CONFIRM, ClusterTapeTwapDetector } from './cluster-tape-twap-detect';
 import type { ClusterChartTrade } from './cluster-chart-types';
 
 export interface UseClusterChartTwapAndPositionParams {
@@ -28,6 +30,7 @@ export interface UseClusterChartTwapAndPositionParams {
 
 /**
  * Хук: TWAP-паттерны + market-ice + сегменты позиции / PnL.
+ * Live не пересчитывает весь день: детектор догоняет только новые сделки.
  */
 export function useClusterChartTwapAndPosition(
   params: UseClusterChartTwapAndPositionParams,
@@ -44,10 +47,32 @@ export function useClusterChartTwapAndPosition(
   } = params;
 
   const priceEps = tick > 0 ? tick / 2 : 1e-9;
+  const detectorRef = useRef(new ClusterTapeTwapDetector());
+  const detectorSymbolRef = useRef(symbol);
 
   return useMemo(
-    () =>
-      resolveClusterChartTwapAndPosition({
+    () => {
+      if (detectorSymbolRef.current !== symbol) {
+        detectorRef.current.reset();
+        detectorSymbolRef.current = symbol;
+      }
+      if (!trades.length) {
+        detectorRef.current.reset();
+      }
+      let maxTime = 0;
+      for (const trade of trades) {
+        if (trade.timeMs > maxTime) maxTime = trade.timeMs;
+      }
+      const twapPatterns =
+        symbol && chartTickerSupportsTwap(symbol) && trades.length
+          ? (() => {
+              detectorRef.current.sync(trades);
+              return detectorRef.current
+                .snapshot(maxTime + 1)
+                .filter((pattern) => pattern.count >= CLUSTER_TAPE_ROBOT_CONFIRM);
+            })()
+          : [];
+      return resolveClusterChartTwapAndPosition({
         symbol,
         trades,
         marketIcesEnabled,
@@ -56,7 +81,9 @@ export function useClusterChartTwapAndPosition(
         pnlScale,
         playheadMs,
         largeTradeSizes,
-      }),
+        twapPatterns,
+      });
+    },
     [
       symbol,
       trades,

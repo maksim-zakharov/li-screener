@@ -455,61 +455,75 @@ function seriesToPattern(item: TapeSeries, nowMs: number): MoexAlgoPattern | nul
 }
 
 /**
- * Детекция роботов по сделкам дня — тот же путь, что лента cluster_tape.lua.
+ * Сделка кластера → внутренний принт детектора.
  */
-export function detectClusterTapeTwapPatterns(
-  trades: readonly ClusterChartTrade[],
-  nowMs: number,
-  minVolume = 0,
-): MoexAlgoPattern[] {
-  const sorted: TapeTrade[] = [];
-  for (const trade of trades) {
-    if (!(trade.timeMs > 0) || !(trade.qty > 0) || (trade.side !== 'buy' && trade.side !== 'sell')) {
-      continue;
-    }
-    sorted.push({
-      ts: dec(trade.timeMs).div(D_MS),
-      qty: dec(trade.qty),
-      side: trade.side,
-      price: dec(trade.price),
-    });
+function toTapeTrade(trade: ClusterChartTrade): TapeTrade | null {
+  if (!(trade.timeMs > 0) || !(trade.qty > 0) || (trade.side !== 'buy' && trade.side !== 'sell')) {
+    return null;
   }
-  sorted.sort((a, b) => a.ts.cmp(b.ts));
-
-  const tracker = newTracker();
-  const series: TapeSeries[] = [];
-  let pending: TapePrint | null = null;
-
-  const flushPending = () => {
-    if (!pending) return;
-    emitPrint(tracker, pending, series);
-    pending = null;
+  return {
+    ts: dec(trade.timeMs).div(D_MS),
+    qty: dec(trade.qty),
+    side: trade.side,
+    price: dec(trade.price),
   };
+}
 
-  for (const trade of sorted) {
-    if (pending && canAggregate(pending, trade)) {
-      pending.qty = pending.qty.plus(trade.qty);
-      pending.last = trade.ts;
-      pending.fills.push(trade.qty);
-      pending.ext = trade.side === 'buy' ? Decimal.max(pending.ext, trade.price) : Decimal.min(pending.ext, trade.price);
-      continue;
-    }
-    flushPending();
-    pending = {
-      ts: trade.ts,
-      last: trade.ts,
-      qty: trade.qty,
-      side: trade.side,
-      fills: [trade.qty],
-      ext: trade.price,
-    };
+/**
+ * Копия открытого принта.
+ */
+function clonePrint(print: TapePrint): TapePrint {
+  return {
+    ts: print.ts,
+    last: print.last,
+    qty: print.qty,
+    side: print.side,
+    fills: print.fills.slice(),
+    ext: print.ext,
+  };
+}
+
+/**
+ * Копия состояния лота.
+ */
+function cloneState(state: RobotState): RobotState {
+  return {
+    last: state.last,
+    prev: state.prev,
+    g: state.g,
+    lr: state.lr,
+    rp: state.rp,
+    run: state.run.slice(),
+    qty: state.qty,
+    side: state.side,
+    lastSide: state.lastSide,
+    prevSide: state.prevSide,
+    hits: state.hits.slice(),
+  };
+}
+
+/**
+ * Копия трекера: Decimal неизменяемы, объекты состояний клонируем.
+ */
+function cloneTracker(tracker: TapeTracker): TapeTracker {
+  const st: Record<string, RobotState> = {};
+  const act: Record<string, RobotState> = {};
+  for (const [key, state] of Object.entries(tracker.st)) {
+    const cloned = cloneState(state);
+    st[key] = cloned;
+    if (tracker.act[key]) act[key] = cloned;
   }
-  flushPending();
+  return { st, act };
+}
 
-  for (const state of Object.values(tracker.st)) {
-    closeSeries(state, series);
-  }
-
+/**
+ * Серии → паттерны Gantt.
+ */
+function seriesListToPatterns(
+  series: readonly TapeSeries[],
+  nowMs: number,
+  minVolume: number,
+): MoexAlgoPattern[] {
   const minVol = Number.isFinite(minVolume) && minVolume > 0 ? dec(minVolume) : null;
   const patterns: MoexAlgoPattern[] = [];
   for (const item of series) {
@@ -520,4 +534,150 @@ export function detectClusterTapeTwapPatterns(
   }
   patterns.sort((a, b) => a.startTime - b.startTime || a.volume - b.volume);
   return patterns;
+}
+
+/**
+ * Одна и та же сделка для проверки append-only буфера.
+ */
+function sameClusterTrade(a: ClusterChartTrade, b: ClusterChartTrade): boolean {
+  if (a.id != null && a.id !== '' && b.id != null && b.id !== '') return a.id === b.id;
+  return a.timeMs === b.timeMs && a.price === b.price && a.qty === b.qty && a.side === b.side;
+}
+
+/**
+ * Новый буфер — продолжение старого в хвост (live WS), без вставок в середину.
+ */
+function isAppendOnlyTrades(
+  prev: readonly ClusterChartTrade[],
+  next: readonly ClusterChartTrade[],
+): boolean {
+  if (!prev.length || next.length < prev.length) return false;
+  for (let i = 0; i < prev.length; i += 1) {
+    if (!sameClusterTrade(prev[i]!, next[i]!)) return false;
+  }
+  return true;
+}
+
+/**
+ * Новые сделки в хвосте не уходят назад по времени.
+ */
+function isNonDecreasingTail(
+  prev: readonly ClusterChartTrade[],
+  next: readonly ClusterChartTrade[],
+): boolean {
+  let lastMs = prev[prev.length - 1]?.timeMs ?? 0;
+  for (let i = prev.length; i < next.length; i += 1) {
+    const timeMs = next[i]!.timeMs;
+    if (timeMs < lastMs) return false;
+    lastMs = timeMs;
+  }
+  return true;
+}
+
+/**
+ * Инкрементальный детектор: история один раз, live только новые сделки.
+ * Pending не сбрасываем между кадрами — иначе рвётся склейка той же миллисекунды.
+ */
+export class ClusterTapeTwapDetector {
+  private tracker: TapeTracker = newTracker();
+  private series: TapeSeries[] = [];
+  private pending: TapePrint | null = null;
+  private synced: readonly ClusterChartTrade[] = [];
+
+  /**
+   * Сбрасывает состояние перед полной пересборкой.
+   */
+  reset(): void {
+    this.tracker = newTracker();
+    this.series = [];
+    this.pending = null;
+    this.synced = [];
+  }
+
+  /**
+   * Синхронизирует буфер сделок: append в live, иначе полный replay.
+   */
+  sync(trades: readonly ClusterChartTrade[]): void {
+    if (trades === this.synced) return;
+    if (isAppendOnlyTrades(this.synced, trades) && isNonDecreasingTail(this.synced, trades)) {
+      for (let i = this.synced.length; i < trades.length; i += 1) {
+        this.pushTrade(trades[i]!);
+      }
+      this.synced = trades;
+      return;
+    }
+    this.reset();
+    const sorted = trades.slice().sort((a, b) => a.timeMs - b.timeMs);
+    for (const trade of sorted) {
+      this.pushTrade(trade);
+    }
+    this.synced = trades;
+  }
+
+  /**
+   * Снимок паттернов. Pending учитывается на копии, живое состояние не флашим.
+   */
+  snapshot(nowMs: number, minVolume = 0): MoexAlgoPattern[] {
+    const tracker = cloneTracker(this.tracker);
+    const series = this.series.map((item) => ({
+      qty: item.qty,
+      mode: item.mode,
+      g: item.g,
+      hits: item.hits.slice(),
+    }));
+    if (this.pending) {
+      emitPrint(tracker, clonePrint(this.pending), series);
+    }
+    for (const state of Object.values(tracker.st)) {
+      closeSeries(state, series);
+    }
+    return seriesListToPatterns(series, nowMs, minVolume);
+  }
+
+  /**
+   * Кладёт одну сделку в склейку / трекер.
+   */
+  private pushTrade(trade: ClusterChartTrade): void {
+    const tape = toTapeTrade(trade);
+    if (!tape) return;
+    if (this.pending && canAggregate(this.pending, tape)) {
+      this.pending.qty = this.pending.qty.plus(tape.qty);
+      this.pending.last = tape.ts;
+      this.pending.fills.push(tape.qty);
+      this.pending.ext =
+        tape.side === 'buy' ? Decimal.max(this.pending.ext, tape.price) : Decimal.min(this.pending.ext, tape.price);
+      return;
+    }
+    this.flushPending();
+    this.pending = {
+      ts: tape.ts,
+      last: tape.ts,
+      qty: tape.qty,
+      side: tape.side,
+      fills: [tape.qty],
+      ext: tape.price,
+    };
+  }
+
+  /**
+   * Закрывает открытый принт.
+   */
+  private flushPending(): void {
+    if (!this.pending) return;
+    emitPrint(this.tracker, this.pending, this.series);
+    this.pending = null;
+  }
+}
+
+/**
+ * Детекция роботов по сделкам дня — тот же путь, что лента cluster_tape.lua.
+ */
+export function detectClusterTapeTwapPatterns(
+  trades: readonly ClusterChartTrade[],
+  nowMs: number,
+  minVolume = 0,
+): MoexAlgoPattern[] {
+  const detector = new ClusterTapeTwapDetector();
+  detector.sync(trades);
+  return detector.snapshot(nowMs, minVolume);
 }

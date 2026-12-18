@@ -3,7 +3,10 @@ import {
   detectClusterChartTwapPatterns,
   detectClusterChartTwapPatternsLegacy,
 } from './cluster-chart-twap';
-import { detectClusterTapeTwapPatterns } from './cluster-tape-twap-detect';
+import {
+  ClusterTapeTwapDetector,
+  detectClusterTapeTwapPatterns,
+} from './cluster-tape-twap-detect';
 import type { ClusterChartTrade } from './cluster-chart-types';
 
 function trade(
@@ -100,5 +103,38 @@ describe('cluster-tape-twap-detect', () => {
     ];
     expect(detectClusterChartTwapPatterns(jittered)).toEqual([]);
     expect(detectClusterChartTwapPatternsLegacy(jittered).length).toBeGreaterThan(0);
+  });
+
+  it('инкрементальный live-append даёт те же паттерны, что полный проход', () => {
+    const trades = series(1_000_000, 1_000, 5, 250);
+    const detector = new ClusterTapeTwapDetector();
+    detector.sync(trades.slice(0, 2));
+    detector.sync(trades);
+    expect(detector.snapshot(1_005_000)).toEqual(detectClusterTapeTwapPatterns(trades, 1_005_000));
+  });
+
+  it('не рвёт склейку той же миллисекунды между кадрами live', () => {
+    const first = [
+      ...series(1_000_000, 1_000, 3, 100),
+      trade(1_003_000, 100, 'buy', 12.3),
+    ];
+    const all = [...first, trade(1_003_000, 4, 'buy', 12.31)];
+    const detector = new ClusterTapeTwapDetector();
+    detector.sync(first);
+    detector.snapshot(1_003_001);
+    detector.sync(all);
+    const live = detector.snapshot(1_004_000);
+    const batch = detectClusterTapeTwapPatterns(all, 1_004_000);
+    expect(live).toEqual(batch);
+    expect(live.some((p) => p.volume === 100 && p.count >= 4)).toBe(true);
+  });
+
+  it('после prepend старых сделок пересобирает день как batch', () => {
+    const recent = series(1_003_000, 1_000, 3, 250);
+    const full = [...series(1_000_000, 1_000, 3, 250), ...recent];
+    const detector = new ClusterTapeTwapDetector();
+    detector.sync(recent);
+    detector.sync(full);
+    expect(detector.snapshot(1_006_000)).toEqual(detectClusterTapeTwapPatterns(full, 1_006_000));
   });
 });

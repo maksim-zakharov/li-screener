@@ -56,6 +56,8 @@ export interface ResolveClusterChartTwapAndPositionInput {
   playheadMs?: number;
   /** Крупные сделки (уже отфильтрованные) — входы в позицию */
   largeTradeSizes?: readonly AlorServerSizeHit[];
+  /** Готовые TWAP-паттерны; если нет — считаем по trades */
+  twapPatterns?: readonly MoexAlgoPattern[];
 }
 
 /** Результат детекции TWAP + позиции. */
@@ -109,12 +111,15 @@ export function resolveClusterChartTwapAndPosition(
     pnlScale = null,
     playheadMs: playheadOpt,
     largeTradeSizes = [],
+    twapPatterns: twapPatternsOpt,
   } = input;
 
   const twapPatterns =
-    symbol && chartTickerSupportsTwap(symbol) && trades.length
-      ? detectClusterChartTwapPatterns(trades)
-      : [];
+    twapPatternsOpt != null
+      ? [...twapPatternsOpt]
+      : symbol && chartTickerSupportsTwap(symbol) && trades.length
+        ? detectClusterChartTwapPatterns(trades)
+        : [];
 
   let marketIcebergLevels: ClusterChartIcebergLevel[] = [];
   let marketIceMarkers: ReplayAlgoChartMarker[] = [];
