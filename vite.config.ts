@@ -120,7 +120,6 @@ export default defineConfig({
       // Browser polyfill for Node `ws` — alor-api subscriptions
       ws: path.resolve(__dirname, './src/alias/ws.js'),
       'react-i18next': path.resolve(__dirname, './src/alias/react-i18next-stub.ts'),
-      'decimal.js': path.resolve(__dirname, './src/alias/decimal-js-stub.ts'),
       'react-resizable-panels': path.resolve(__dirname, './src/alias/empty-module.ts'),
       '@tanstack/react-query': path.resolve(__dirname, './src/alias/empty-module.ts'),
       '@storybook/react-vite': path.resolve(__dirname, './src/alias/empty-module.ts'),

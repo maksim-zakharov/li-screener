@@ -13,7 +13,20 @@ import {
   clusterChartTwapPassesVolumePerMinFilter,
   resolveClusterChartTwapVolumePerMin,
 } from './cluster-chart-twap-filter';
+import {
+  CLUSTER_TAPE_ROBOT_CONFIRM,
+  detectClusterTapeTwapPatterns,
+} from './cluster-tape-twap-detect';
 import type { ClusterChartTrade } from './cluster-chart-types';
+
+/**
+ * Подтверждённый TWAP кластерного графика: Lua красит робота с 3-го принта.
+ */
+export function isClusterChartTwapConfirmed(
+  pattern: Pick<MoexAlgoPattern, 'count'>,
+): boolean {
+  return isMoexAlgoPatternConfirmed(pattern, CLUSTER_TAPE_ROBOT_CONFIRM);
+}
 
 /** Абсолютный потолок дорожек Gantt (ресайз панели). */
 export const CLUSTER_CHART_TWAP_GANTT_MAX_LANES = 10;
@@ -47,7 +60,9 @@ export function resolveClusterChartTwapUnconfirmedEndMs(
   nowMs: number = Date.now(),
 ): number {
   if (!(pattern.lastTime > 0) || !(pattern.intervalMs > 0)) return 0;
-  const debounceMult = resolveMoexAlgoDebounceMultiplier(pattern);
+  const debounceMult = isClusterChartTwapConfirmed(pattern)
+    ? resolveMoexAlgoDebounceMultiplier({ count: 4 })
+    : resolveMoexAlgoDebounceMultiplier(pattern);
   if (!isServerTwapLive(pattern, nowMs, debounceMult)) return 0;
   return pattern.lastTime + pattern.intervalMs;
 }
@@ -65,9 +80,9 @@ export function resolveClusterChartTwapLaneEndMs(
 }
 
 /**
- * Батч-детекция TWAP по сделкам кластерного дня (как реплей FromPrints).
+ * Старая батч-детекция TWAP (FromPrints / ±2% / 150 мс). Пока не удаляем.
  */
-export function detectClusterChartTwapPatterns(
+export function detectClusterChartTwapPatternsLegacy(
   trades: readonly ClusterChartTrade[],
   opts?: {
     /** Мин. объём клипа */
@@ -100,6 +115,31 @@ export function detectClusterChartTwapPatterns(
       nowMs,
     ),
   ).filter((pattern) => shouldKeepMoexAlgoPatternInList(pattern, nowMs));
+}
+
+/**
+ * Батч-детекция TWAP по сделкам кластерного дня — 1 в 1 с cluster_tape.lua.
+ */
+export function detectClusterChartTwapPatterns(
+  trades: readonly ClusterChartTrade[],
+  opts?: {
+    /** Мин. объём клипа */
+    minVolume?: number;
+    /** Мин. длительность серии, сек */
+    minDurationSec?: number;
+  },
+): MoexAlgoPattern[] {
+  if (!trades.length) return [];
+  let maxTime = 0;
+  for (const trade of trades) {
+    if (trade.timeMs > maxTime) maxTime = trade.timeMs;
+  }
+  const nowMs = maxTime + 1;
+  const minDurationMs = Math.max(0, (opts?.minDurationSec ?? 0) * 1000);
+  return detectClusterTapeTwapPatterns(trades, nowMs, opts?.minVolume ?? 0).filter((pattern) => {
+    if (minDurationMs > 0 && pattern.lastTime - pattern.startTime < minDurationMs) return false;
+    return pattern.count >= CLUSTER_TAPE_ROBOT_CONFIRM;
+  });
 }
 
 /**
@@ -216,7 +256,7 @@ export function assignClusterChartTwapGanttLanes(
   const primary: MoexAlgoPattern[] = [];
   const secondary: MoexAlgoPattern[] = [];
   for (const pattern of valid) {
-    const confirmed = isMoexAlgoPatternConfirmed(pattern);
+    const confirmed = isClusterChartTwapConfirmed(pattern);
     const passesVolume =
       !(volumeFilter > 0) || clusterChartTwapPassesVolumePerMinFilter(pattern, volumeFilter);
     if (confirmed && passesVolume) {
@@ -364,9 +404,9 @@ export function drawClusterChartTwapGantt(
 
     const y = top + lane * laneH + TWAP_GANTT_LANE_PAD_PX;
     const h = Math.max(2, laneH - TWAP_GANTT_LANE_PAD_PX * 2);
-    // Цвет стороны только у подтверждённых (≥4 клипа) и прошедших фильтр объёма/мин.
-    // Черновик (2–3 клипа) и ниже фильтра — серый.
-    const confirmed = isMoexAlgoPatternConfirmed(pattern);
+    // Цвет стороны только у подтверждённых (≥3 клипа, как cluster_tape.lua) и прошедших фильтр объёма/мин.
+    // Ниже фильтра — серый.
+    const confirmed = isClusterChartTwapConfirmed(pattern);
     const passesVolume = clusterChartTwapPassesVolumePerMinFilter(pattern, volumeFilter);
     const passes = confirmed && passesVolume;
     const color = passes
