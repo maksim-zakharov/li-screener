@@ -24,15 +24,12 @@ import type { ClusterChartIcebergLevel } from './use-cluster-chart-icebergs';
 import type { ClusterChartTrade } from './cluster-chart-types';
 import {
   CanvasChartHost,
-  canvasChartPriceRangeMid,
-  computeCanvasChartPriceRangeStable,
   nextCanvasChartPanOffset,
   resolveCanvasChartCursor,
   resolveCanvasChartDpr,
-  resolveCanvasChartFitPricePxPerUnit,
-  resolveCanvasChartStickyPriceRange,
   type CanvasChartPriceRange,
 } from '@/ClusterChart/deps/canvas-chart';
+import { resolveClusterChartAutoFollowView } from './cluster-chart-autoscale';
 import {
   CLUSTER_CHART_MIN_COL_WIDTH,
   CLUSTER_CHART_OI_H,
@@ -508,7 +505,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   const drawRef = useRef<() => boolean>(() => false);
   const loadingRef = useRef(loading);
   /**
-   * Авто-шкала цены как у canvas-скриннера (sticky range → mid + fit).
+   * Авто-шкала цены: sticky range + fit, last всегда в окне.
    * Выключается вертикальным pan; double-click — снова вкл.
    */
   const autoPriceFollowRef = useRef(true);
@@ -824,53 +821,33 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
         scrollRef.current,
       );
 
-      // Авто-follow цены (общая sticky-база canvas-chart), пока пользователь не сдвинул шкалу по Y.
+      // Авто-follow цены, пока пользователь не сдвинул шкалу по Y.
       if (autoPriceFollowRef.current && visibleCols.length > 0) {
-        const raw = computeCanvasChartPriceRangeStable(visibleCols);
-        const firstMs = visibleCols[0]?.bucketStartMs ?? 0;
-        const lastMs = visibleCols[visibleCols.length - 1]?.bucketStartMs ?? 0;
-        // Без priceRowH в ключе: авто-fit зума не должен сбрасывать sticky каждый кадр.
-        const nextKey = `${firstMs}:${lastMs}:${visibleCols.length}:${Math.floor(scrollRef.current)}:${visibleColumnCount}`;
-        const keyChanged =
-          stickyPriceRangeRef.current == null || stickyPriceRangeKeyRef.current !== nextKey;
-        const resolved = resolveCanvasChartStickyPriceRange({
+        const view = resolveClusterChartAutoFollowView({
+          visibleCols,
           sticky: stickyPriceRangeRef.current,
           stickyKey: stickyPriceRangeKeyRef.current,
-          nextKey,
-          raw,
+          panelHeightPx: ladderH,
+          baseTick,
+          currentRowH: priceRowHRef.current,
+          minRowH: CLUSTER_CHART_PRICE_ROW_H_MIN,
+          maxRowH: CLUSTER_CHART_PRICE_ROW_H_MAX,
+          scrollFromEnd: scrollRef.current,
+          visibleColumnCount,
         });
-        stickyPriceRangeRef.current = resolved.range;
-        stickyPriceRangeKeyRef.current = resolved.key;
-
-        if (resolved.range) {
-          const span = Math.max(0, resolved.range.max - resolved.range.min);
-          const pxPerUnit = priceRowHRef.current / baseTick;
-          const fittedPxPerUnit = resolveCanvasChartFitPricePxPerUnit({
-            panelHeightPx: ladderH,
-            priceSpan: span,
-            currentPxPerUnit: pxPerUnit,
-            minPxPerUnit: CLUSTER_CHART_PRICE_ROW_H_MIN / baseTick,
-            maxPxPerUnit: CLUSTER_CHART_PRICE_ROW_H_MAX / baseTick,
-            // Смена окна — подгоняем в обе стороны; на тиках той же свечи — только zoom-out.
-            zoomOutOnly: !keyChanged,
-          });
-          const nextRowH = fittedPxPerUnit * baseTick;
-          if (Math.abs(nextRowH - priceRowHRef.current) > 1e-6) {
-            priceRowHRef.current = nextRowH;
-            onPriceRowHRef.current(nextRowH);
-          }
-
-          const mid = canvasChartPriceRangeMid(resolved.range);
-          if (Number.isFinite(mid) && mid > 0) {
-            const rounded = roundClusterChartPriceToTick(mid, baseTick);
-            if (
-              centerPriceRef.current == null ||
-              Math.abs(rounded - centerPriceRef.current) > baseTick * 0.25
-            ) {
-              centerPriceRef.current = rounded;
-              onCenterRef.current(rounded);
-            }
-          }
+        stickyPriceRangeRef.current = view.range;
+        stickyPriceRangeKeyRef.current = view.key;
+        if (Math.abs(view.rowH - priceRowHRef.current) > 1e-6) {
+          priceRowHRef.current = view.rowH;
+          onPriceRowHRef.current(view.rowH);
+        }
+        if (
+          view.center != null &&
+          (centerPriceRef.current == null ||
+            Math.abs(view.center - centerPriceRef.current) > baseTick * 0.25)
+        ) {
+          centerPriceRef.current = view.center;
+          onCenterRef.current(view.center);
         }
       }
 

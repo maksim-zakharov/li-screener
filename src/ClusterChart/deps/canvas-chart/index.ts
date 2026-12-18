@@ -30,6 +30,7 @@ export {
   resolveCanvasChartStickyPriceRange,
   canvasChartPriceRangeMid,
   resolveCanvasChartPriceCoverage,
+  resolveCanvasChartCenterKeepingPriceVisible,
   resolveCanvasChartFitPricePxPerUnit,
   type CanvasChartPriceRange,
   type CanvasChartOhlcBar,

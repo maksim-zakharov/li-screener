@@ -151,6 +151,37 @@ export function resolveCanvasChartPriceCoverage(opts: {
 }
 
 /**
+ * Сдвигает центр шкалы, если цена вышла за видимое окно.
+ * Нужен кластерам: при min-зуме весь диапазон может не влезть, mid оставляет last за краем.
+ */
+export function resolveCanvasChartCenterKeepingPriceVisible(opts: {
+  /** Текущий центр шкалы */
+  center: number;
+  /** Цена, которую нужно удержать в окне */
+  lastPrice: number;
+  /** Сколько единиц цены покрывает панель */
+  coverage: number;
+  /** Доля coverage как внутренний отступ от края (дефолт 0.08) */
+  marginRatio?: number;
+}): number {
+  const { center, lastPrice, coverage } = opts;
+  if (!(coverage > 0) || !Number.isFinite(center) || !Number.isFinite(lastPrice)) {
+    return center;
+  }
+  const marginRatio =
+    opts.marginRatio != null && opts.marginRatio >= 0 && opts.marginRatio < 0.5
+      ? opts.marginRatio
+      : 0.08;
+  const half = coverage / 2;
+  const margin = coverage * marginRatio;
+  const top = center + half - margin;
+  const bottom = center - half + margin;
+  if (lastPrice > top) return lastPrice - half + margin;
+  if (lastPrice < bottom) return lastPrice + half - margin;
+  return center;
+}
+
+/**
  * Логический зум (px на единицу цены), чтобы span уместился в панель.
  * При follow: обычно только zoom-out относительно current (не сужаем чужой зум).
  */
