@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod alor_md_hub;
 mod alor_trades_hub;
 mod cassandra_hub;
 mod ctrader_hub;
@@ -228,6 +229,14 @@ fn get_alor_trades_api_base() -> Result<String, String> {
 }
 
 /**
+ * Base URL локального Alor MD REST hub (`/alor-md` → api.alor.ru).
+ */
+#[tauri::command]
+fn get_alor_md_api_base() -> Result<String, String> {
+    alor_md_hub::alor_md_api_base().ok_or_else(|| "Alor MD hub ещё не запущен".into())
+}
+
+/**
  * Статус cTrader OAuth / Open API.
  */
 #[tauri::command]
@@ -362,6 +371,13 @@ fn main() {
                     Err(err) => eprintln!("Не удалось стартовать Alor trades hub: {err}"),
                 }
             });
+
+            tauri::async_runtime::spawn(async move {
+                match alor_md_hub::start_alor_md_hub().await {
+                    Ok(base) => eprintln!("Alor MD hub: {base}"),
+                    Err(err) => eprintln!("Не удалось стартовать Alor MD hub: {err}"),
+                }
+            });
             windows_state::restore_windows(app.handle())
                 .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
             Ok(())
@@ -378,6 +394,7 @@ fn main() {
             get_metatrader_api_base,
             get_vantage_api_base,
             get_alor_trades_api_base,
+            get_alor_md_api_base,
             vantage_portal_login::vantage_portal_browser_login,
             ctrader_auth_status,
             ctrader_oauth_login,

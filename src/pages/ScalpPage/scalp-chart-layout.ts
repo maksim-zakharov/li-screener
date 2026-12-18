@@ -6,7 +6,7 @@ import type {
 } from '@/pages/ScalpPage/scalp-workspace-storage'
 
 /** Минимальная ширина окна графика. */
-export const SCALP_CHART_MIN_W = 280
+export const SCALP_CHART_MIN_W = 180
 /** Минимальная высота окна графика. */
 export const SCALP_CHART_MIN_H = 180
 /** Ширина нового плавающего окна. */
@@ -18,7 +18,7 @@ export const SCALP_CHART_DOCK_SIDE_SIZE = 420
 /** Высота графика сверху/снизу от стакана. */
 export const SCALP_CHART_DOCK_STACK_SIZE = 260
 /** Минимальная ширина окна TWAP. */
-export const SCALP_TWAP_MIN_W = 260
+export const SCALP_TWAP_MIN_W = 160
 /** Минимальная высота окна TWAP. */
 export const SCALP_TWAP_MIN_H = 160
 /** Ширина нового окна TWAP. */
@@ -91,11 +91,13 @@ export function nextScalpChartZ(widgets: readonly ScalpWidget[]): number {
 export function clampScalpChartFloatLayout(
   layout: ScalpChartFloatLayout,
   size: ScalpWorkspaceSize,
+  minW = SCALP_CHART_MIN_W,
+  minH = SCALP_CHART_MIN_H,
 ): ScalpChartFloatLayout {
   const width = Math.max(0, size.width)
   const height = Math.max(0, size.height)
-  const w = clamp(layout.w, SCALP_CHART_MIN_W, Math.max(SCALP_CHART_MIN_W, width))
-  const h = clamp(layout.h, SCALP_CHART_MIN_H, Math.max(SCALP_CHART_MIN_H, height))
+  const w = clamp(layout.w, minW, Math.max(minW, width))
+  const h = clamp(layout.h, minH, Math.max(minH, height))
   const maxX = Math.max(0, width - 80)
   const maxY = Math.max(0, height - 32)
   return {

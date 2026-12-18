@@ -52,7 +52,8 @@ export async function fetchMoexSecurityMinstep(symbol: string): Promise<number |
 
   try {
     const url = `https://api.alor.ru/md/v2/Securities/MOEX/${encodeURIComponent(bare)}`
-    const res = await fetch(url, { headers: { Accept: 'application/json' } })
+    const { fetchAlorDirect } = await import('@/api/shared-ws/alor-md-shared-bridge')
+    const res = await fetchAlorDirect(url, { headers: { Accept: 'application/json' } })
     if (!res.ok) {
       return null
     }

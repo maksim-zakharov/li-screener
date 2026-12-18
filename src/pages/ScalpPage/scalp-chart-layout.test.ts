@@ -21,6 +21,24 @@ describe('clampScalpChartFloatLayout', () => {
     expect(next.w).toBeLessThanOrEqual(800)
     expect(next.h).toBeLessThanOrEqual(600)
   })
+
+  it('график можно сузить до 180', () => {
+    const next = clampScalpChartFloatLayout(
+      { mode: 'float', x: 10, y: 10, w: 120, h: 200, z: 2 },
+      { width: 800, height: 600 },
+    )
+    expect(next.w).toBe(180)
+  })
+
+  it('TWAP можно сузить до 160', () => {
+    const next = clampScalpChartFloatLayout(
+      { mode: 'float', x: 10, y: 10, w: 120, h: 200, z: 2 },
+      { width: 800, height: 600 },
+      160,
+      160,
+    )
+    expect(next.w).toBe(160)
+  })
 })
 
 describe('createDefaultScalpChartFloatLayout', () => {

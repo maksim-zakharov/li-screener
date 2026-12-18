@@ -1,4 +1,5 @@
 import { ensureAlorAccessToken } from '@/api/alor-client'
+import { fetchAlorDirect } from '@/api/shared-ws/alor-md-shared-bridge'
 import { alorSharedRpc } from '@/api/shared-ws/alor-shared-bridge'
 import { buildAlorMdPublicBaseUrl } from '@/api/utils/moex-securities-cancellation'
 
@@ -96,7 +97,7 @@ async function fetchMoexSecurityRows(query: string, limit: number): Promise<Secu
       exchange: 'MOEX',
       query,
     })
-    const res = await fetch(`${buildAlorMdPublicBaseUrl()}/md/v2/Securities?${urlParams}`)
+    const res = await fetchAlorDirect(`${buildAlorMdPublicBaseUrl()}/md/v2/Securities?${urlParams}`)
     if (!res.ok) return []
     const json = (await res.json()) as SecurityRow[]
     return Array.isArray(json) ? json : []

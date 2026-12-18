@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-get-alor-md-api-base"
+description = "Разрешает получить base URL локального Alor MD REST hub"
+commands.allow = ["get_alor_md_api_base"]

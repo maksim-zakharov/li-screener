@@ -164,7 +164,7 @@ export function ScalpOrderbookPanel({ widgetId, symbol, onRemove }: ScalpOrderbo
   return (
     <section
       data-scalp-orderbook-id={widgetId}
-      className="relative flex h-full min-h-0 min-w-[280px] flex-1 flex-col overflow-hidden border-r border-border bg-card last:border-r-0"
+      className="relative flex h-full min-h-0 min-w-[180px] flex-1 flex-col overflow-hidden border-r border-border bg-card last:border-r-0"
     >
       <ScalpWidgetHeader
         symbol={symbol}

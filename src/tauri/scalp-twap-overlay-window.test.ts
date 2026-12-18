@@ -43,6 +43,13 @@ describe('размер overlay TWAP', () => {
       height: 420,
     })
   })
+
+  it('не даёт overlay уже 160', () => {
+    expect(resolveScalpTwapOverlayOpenSize({ width: 120, height: 200 })).toEqual({
+      width: 160,
+      height: 200,
+    })
+  })
 })
 
 describe('hasTauriWindowIpc', () => {

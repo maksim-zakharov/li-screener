@@ -16,7 +16,11 @@ import {
   defaultScalpChartDockSize,
   defaultScalpTwapDockSize,
   listDockedScalpCharts,
+  SCALP_CHART_MIN_H,
+  SCALP_CHART_MIN_W,
   SCALP_DOCKED_CHART_Z,
+  SCALP_TWAP_MIN_H,
+  SCALP_TWAP_MIN_W,
   nextScalpChartZ,
   readScalpDockTarget,
   resolveScalpChartLayout,
@@ -183,11 +187,15 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
       }
       const workspace = workspaceRef.current?.getBoundingClientRect()
       if (!workspace || !liveFloat) return
+      const dragged = widgetsRef.current.find((widget) => widget.id === session.chartId)
+      const mins = floatMinsForWidget(dragged)
       onChartLayoutChangeRef.current(
         session.chartId,
         clampScalpChartFloatLayout(
           { ...liveFloat, z: nextScalpChartZ(widgetsRef.current) },
           { width: workspace.width, height: workspace.height },
+          mins.minW,
+          mins.minH,
         ),
       )
     }
@@ -245,7 +253,14 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
   const resizeDock = (chart: ScalpWidget, side: ScalpChartDockSide, nextSize: number) => {
     const layout = chart.chartLayout
     if (layout?.mode !== 'dock') return
-    const min = side === 'left' || side === 'right' ? 280 : 180
+    const min =
+      side === 'left' || side === 'right'
+        ? chart.kind === 'twap'
+          ? SCALP_TWAP_MIN_W
+          : SCALP_CHART_MIN_W
+        : chart.kind === 'twap'
+          ? SCALP_TWAP_MIN_H
+          : SCALP_CHART_MIN_H
     onChartLayoutChange(chart.id, { ...layout, size: Math.max(min, nextSize) })
   }
 
@@ -259,7 +274,7 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
             const left = listDockedScalpCharts(widgets, orderbook.id, 'left', draggingChartId)
             const right = listDockedScalpCharts(widgets, orderbook.id, 'right', draggingChartId)
             return (
-              <div key={orderbook.id} className="flex h-full min-h-0 min-w-[280px] flex-1 flex-col">
+              <div key={orderbook.id} className="flex h-full min-h-0 min-w-[180px] flex-1 flex-col">
                 {top.map((chart) => (
                   <DockSlot
                     key={chart.id}
@@ -450,5 +465,13 @@ function chartWindowLayout(
     return { mode: 'float', x: slot.x, y: slot.y, w: slot.w, h: slot.h, z: SCALP_DOCKED_CHART_Z }
   }
   if (workspaceSize.width <= 0 || workspaceSize.height <= 0) return layout
-  return clampScalpChartFloatLayout(layout, workspaceSize)
+  const mins = floatMinsForWidget(widget)
+  return clampScalpChartFloatLayout(layout, workspaceSize, mins.minW, mins.minH)
+}
+
+function floatMinsForWidget(widget: ScalpWidget | undefined): { minW: number; minH: number } {
+  if (widget?.kind === 'twap') {
+    return { minW: SCALP_TWAP_MIN_W, minH: SCALP_TWAP_MIN_H }
+  }
+  return { minW: SCALP_CHART_MIN_W, minH: SCALP_CHART_MIN_H }
 }

@@ -1,5 +1,6 @@
 import { CASSANDRA_ACCOUNT_KEY, type CassandraAccountData } from '@/api/cassandra.api'
 import { cassandraFinRezBoardLabel } from '@/trade/cassandra-trade/cassandra-finrez.signalr'
+import { fetchAlorDirect } from '@/api/shared-ws/alor-md-shared-bridge'
 import { buildAlorMdPublicBaseUrl } from '@/api/utils/moex-securities-cancellation'
 
 /** Рынок подключения в модалке выбора инструмента. */
@@ -375,7 +376,7 @@ async function fetchAlorSecuritiesPage(
   const url = `${buildAlorMdPublicBaseUrl()}/md/v2/Securities?${params.toString()}`
 
   for (let attempt = 0; attempt < 6; attempt += 1) {
-    const res = await fetch(url)
+    const res = await fetchAlorDirect(url)
     if (res.status === 429) {
       await sleep(700 * (attempt + 1))
       continue

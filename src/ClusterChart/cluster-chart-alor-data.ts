@@ -73,7 +73,8 @@ export async function fetchAlorAlltrades(
     if (fromSec != null) query.set('from', String(fromSec))
     if (toSec != null) query.set('to', String(toSec))
     const url = `${ALOR_MD_BASE}/md/v2/Securities/MOEX/${encodeURIComponent(ticker)}/alltrades?${query}`
-    const res = await fetch(url, {
+    const { fetchAlorDirect } = await import('@/api/shared-ws/alor-md-shared-bridge')
+    const res = await fetchAlorDirect(url, {
       headers: { Accept: 'application/json', Authorization: `Bearer ${token}` },
       signal: options?.signal,
     })

@@ -104,6 +104,8 @@ export function ScalpTwapWindow({
             h: Math.max(SCALP_TWAP_MIN_H, start.h + (moveEvent.clientY - startY)),
           },
           workspaceSize,
+          SCALP_TWAP_MIN_W,
+          SCALP_TWAP_MIN_H,
         ),
       )
     }

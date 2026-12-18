@@ -31,6 +31,7 @@
     "allow-get-metatrader-api-base",
     "allow-get-vantage-api-base",
     "allow-get-alor-trades-api-base",
+    "allow-get-alor-md-api-base",
     "allow-vantage-portal-browser-login",
     "allow-ctrader-auth-status",
     "allow-ctrader-oauth-login",
