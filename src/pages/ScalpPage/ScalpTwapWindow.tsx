@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import { getAlorRefreshToken } from '@/api/alor-client'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
+import { subscribeAlorAlltrades } from '@/ClusterChart/cluster-chart-alor-data'
 import {
-  fetchAlorAlltrades,
-  subscribeAlorAlltrades,
-} from '@/ClusterChart/cluster-chart-alor-data'
+  mapAlorAlltradeToClusterChartTrade,
+  mergeClusterChartTrades,
+} from '@/ClusterChart/cluster-chart-today'
 import type { ClusterChartTrade } from '@/ClusterChart/cluster-chart-types'
 import { ClusterTapeTwapDetector } from '@/ClusterChart/cluster-tape-twap-detect'
 import type { AlorMoexAlltrade } from '@/ClusterChart/alor-moex-types'
@@ -16,12 +17,10 @@ import {
   type ScalpWorkspaceSize,
 } from '@/pages/ScalpPage/scalp-chart-layout'
 import { ScalpTwapCanvas } from '@/pages/ScalpPage/ScalpTwapCanvas'
+import { fetchScalpTwapDayTrades } from '@/pages/ScalpPage/scalp-twap-day-trades'
 import { groupScalpTwapTableRows, type ScalpTwapTableGroup } from '@/pages/ScalpPage/scalp-twap-table'
 import { ScalpWidgetHeader } from '@/pages/ScalpPage/ScalpWidgetHeader'
 import type { ScalpChartDockSide, ScalpChartFloatLayout } from '@/pages/ScalpPage/scalp-workspace-storage'
-
-const TRADE_SEED_LOOKBACK_MS = 2 * 60 * 60_000
-const MAX_TRADES = 20_000
 
 interface ScalpTwapWindowProps {
   /** Тикер */
@@ -67,7 +66,6 @@ export function ScalpTwapWindow({
   const rootRef = useRef<HTMLElement | null>(null)
   const detectorRef = useRef(new ClusterTapeTwapDetector())
   const tradesRef = useRef<ClusterChartTrade[]>([])
-  const seenIdsRef = useRef<Set<string>>(new Set())
   const [groups, setGroups] = useState<ScalpTwapTableGroup[]>([])
   const [status, setStatus] = useState('Подключение…')
   const tokenMissing = !getAlorRefreshToken()
@@ -80,7 +78,6 @@ export function ScalpTwapWindow({
   useEffect(() => {
     detectorRef.current.reset()
     tradesRef.current = []
-    seenIdsRef.current = new Set()
     setGroups([])
 
     if (tokenMissing) {
@@ -88,38 +85,52 @@ export function ScalpTwapWindow({
       return
     }
 
-    setStatus('Загрузка ленты…')
+    setStatus('Загрузка дня…')
     const abort = new AbortController()
+    let seedReady = false
+    const wsBuffer: ClusterChartTrade[] = []
+    let rafId = 0
 
-    const pushTrade = (trade: AlorMoexAlltrade) => {
-      const mapped = mapScalpTwapTrade(trade)
-      if (!mapped) return
-      const id = mapped.id?.trim() ?? ''
-      if (id) {
-        if (seenIdsRef.current.has(id)) return
-        seenIdsRef.current.add(id)
-      }
-      const next = [...tradesRef.current, mapped]
-      next.sort((a, b) => a.timeMs - b.timeMs)
-      tradesRef.current = next.slice(-MAX_TRADES)
+    const scheduleBump = () => {
+      if (rafId) return
+      rafId = requestAnimationFrame(() => {
+        rafId = 0
+        bumpRows()
+      })
+    }
+
+    const applyLiveTrade = (mapped: ClusterChartTrade) => {
+      tradesRef.current = mergeClusterChartTrades(tradesRef.current, [mapped])
+      scheduleBump()
     }
 
     const tradesSub = subscribeAlorAlltrades(symbol).subscribe({
       next: (trade: AlorMoexAlltrade) => {
-        pushTrade(trade)
-        setStatus('')
-        bumpRows()
+        const mapped = mapAlorAlltradeToClusterChartTrade(trade)
+        if (!mapped) return
+        if (!seedReady) {
+          wsBuffer.push(mapped)
+          return
+        }
+        applyLiveTrade(mapped)
       },
       error: () => {
         setStatus('Не удалось получить ленту')
       },
     })
 
-    const fromSec = Math.floor((Date.now() - TRADE_SEED_LOOKBACK_MS) / 1000)
-    void fetchAlorAlltrades(symbol, { fromSec, descending: false, signal: abort.signal })
+    void fetchScalpTwapDayTrades(symbol, {
+      signal: abort.signal,
+      onChunk: (trades) => {
+        if (abort.signal.aborted) return
+        tradesRef.current = trades.slice()
+        bumpRows()
+      },
+    })
       .then((seed) => {
         if (abort.signal.aborted) return
-        for (const trade of seed) pushTrade(trade)
+        tradesRef.current = mergeClusterChartTrades(seed, wsBuffer)
+        seedReady = true
         setStatus('')
         bumpRows()
       })
@@ -130,6 +141,7 @@ export function ScalpTwapWindow({
     return () => {
       abort.abort()
       tradesSub.unsubscribe()
+      if (rafId) cancelAnimationFrame(rafId)
     }
   }, [bumpRows, symbol, tokenMissing])
 
@@ -242,32 +254,4 @@ export function ScalpTwapWindow({
       )}
     </section>
   )
-}
-
-/**
- * Alor alltrade → сделка для tape-детектора TWAP.
- */
-function mapScalpTwapTrade(trade: AlorMoexAlltrade): ClusterChartTrade | null {
-  const timeMs = Number(trade.timestamp)
-  const price = Number(trade.price)
-  const qty = Number(trade.qty)
-  if (!(Number.isFinite(timeMs) && timeMs > 0)) return null
-  if (!(Number.isFinite(price) && price > 0)) return null
-  if (!(Number.isFinite(qty) && qty > 0)) return null
-  const idRaw = trade.id
-  const id =
-    typeof idRaw === 'string' && idRaw.trim() !== ''
-      ? idRaw.trim()
-      : typeof idRaw === 'number' && Number.isSafeInteger(idRaw)
-        ? String(idRaw)
-        : undefined
-  const out: ClusterChartTrade = {
-    timeMs,
-    price,
-    qty,
-    quoteQty: qty * price,
-    side: trade.side === 'sell' ? 'sell' : 'buy',
-  }
-  if (id != null) out.id = id
-  return out
 }

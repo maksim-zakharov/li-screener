@@ -79,7 +79,7 @@ export function resolveScalpTwapCanvasTheme(el: Element | null): ScalpTwapCanvas
 }
 
 /**
- * Рисует таблицу TWAP: шапка, цветные строки, rowspan шага.
+ * Рисует таблицу TWAP: шапка, цветные строки роботов, шаг в секундах.
  */
 export function drawScalpTwapCanvas(
   canvas: HTMLCanvasElement,
@@ -132,6 +132,7 @@ export function drawScalpTwapCanvas(
       ctx.fillText(formatScalpTwapTime(item.row.timeMs), SCALP_TWAP_PAD_X, y + SCALP_TWAP_ROW_H / 2)
       ctx.textAlign = 'right'
       ctx.fillText(formatScalpTwapQty(item.row.qty), timeW + qtyW - SCALP_TWAP_PAD_X, y + SCALP_TWAP_ROW_H / 2)
+      ctx.fillText(formatScalpTwapStep(item.row.stepSec), cssW - SCALP_TWAP_PAD_X, y + SCALP_TWAP_ROW_H / 2)
       ctx.strokeStyle = theme.border
       ctx.globalAlpha = 0.45
       ctx.beginPath()
@@ -139,22 +140,6 @@ export function drawScalpTwapCanvas(
       ctx.lineTo(cssW, y + SCALP_TWAP_ROW_H - 0.5)
       ctx.stroke()
       ctx.globalAlpha = 1
-    }
-
-    const drawnSteps = new Set<number>()
-    for (let index = first; index < last; index += 1) {
-      const item = rows[index]
-      if (!item) continue
-      const groupStart = index - item.groupOffset
-      if (drawnSteps.has(groupStart)) continue
-      drawnSteps.add(groupStart)
-      const group = rows[groupStart]
-      if (!group || group.stepSec == null) continue
-      const groupTop = bodyTop + groupStart * SCALP_TWAP_ROW_H - clampedScroll
-      const groupH = group.groupSize * SCALP_TWAP_ROW_H
-      ctx.fillStyle = theme.fg
-      ctx.textAlign = 'right'
-      ctx.fillText(formatScalpTwapStep(group.stepSec), cssW - SCALP_TWAP_PAD_X, groupTop + groupH / 2)
     }
   }
   ctx.restore()

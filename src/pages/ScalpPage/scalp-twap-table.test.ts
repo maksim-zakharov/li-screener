@@ -23,8 +23,9 @@ describe('groupScalpTwapTableRows', () => {
 })
 
 describe('formatScalpTwapTime', () => {
-  it('пишет время с миллисекундами', () => {
-    expect(formatScalpTwapTime(Date.UTC(2026, 11, 18, 7, 11, 2, 12))).toBe('10:11:02.012')
+  it('пишет локальное время с миллисекундами', () => {
+    const local = new Date(2026, 11, 18, 10, 11, 2, 12)
+    expect(formatScalpTwapTime(local.getTime())).toBe('10:11:02.012')
   })
 })
 
@@ -49,7 +50,7 @@ describe('reverseScalpTwapTableGroupsNewestFirst', () => {
 })
 
 describe('flattenScalpTwapTableGroups', () => {
-  it('ставит шаг только на первую строку группы', () => {
+  it('ставит шаг в секундах на каждую строку робота', () => {
     const flat = flattenScalpTwapTableGroups(
       groupScalpTwapTableRows([
         { timeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, seriesId: 'a' },
@@ -57,7 +58,7 @@ describe('flattenScalpTwapTableGroups', () => {
       ]),
     )
     expect(flat[0]?.stepSec).toBe(4062.007)
-    expect(flat[1]?.stepSec).toBeNull()
+    expect(flat[1]?.stepSec).toBe(4062.007)
     expect(flat[1]?.groupOffset).toBe(1)
   })
 })

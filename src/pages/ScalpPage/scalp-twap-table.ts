@@ -73,7 +73,7 @@ export function reverseScalpTwapTableGroupsNewestFirst(
 }
 
 /**
- * Разворачивает группы в строки canvas: шаг только у первой строки блока.
+ * Разворачивает группы в строки canvas: у каждого робота свой шаг в секундах.
  */
 export function flattenScalpTwapTableGroups(groups: readonly ScalpTwapTableGroup[]): ScalpTwapFlatRow[] {
   const out: ScalpTwapFlatRow[] = []
@@ -81,7 +81,7 @@ export function flattenScalpTwapTableGroups(groups: readonly ScalpTwapTableGroup
     group.rows.forEach((row, index) => {
       out.push({
         row,
-        stepSec: index === 0 ? group.stepSec : null,
+        stepSec: row.stepSec,
         groupSize: group.rows.length,
         groupOffset: index,
       })
@@ -91,22 +91,12 @@ export function flattenScalpTwapTableGroups(groups: readonly ScalpTwapTableGroup
 }
 
 /**
- * Время последнего удара робота: ЧЧ:ММ:СС.ммм по Москве.
+ * Время последнего удара робота: ЧЧ:ММ:СС.ммм в локальной зоне.
  */
 export function formatScalpTwapTime(timeMs: number): string {
   const date = new Date(timeMs)
-  const parts = new Intl.DateTimeFormat('ru-RU', {
-    timeZone: 'Europe/Moscow',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  }).formatToParts(date)
-  const hour = parts.find((part) => part.type === 'hour')?.value ?? '00'
-  const minute = parts.find((part) => part.type === 'minute')?.value ?? '00'
-  const second = parts.find((part) => part.type === 'second')?.value ?? '00'
-  const ms = String(date.getMilliseconds()).padStart(3, '0')
-  return `${hour}:${minute}:${second}.${ms}`
+  const pad = (value: number, width: number) => String(value).padStart(width, '0')
+  return `${pad(date.getHours(), 2)}:${pad(date.getMinutes(), 2)}:${pad(date.getSeconds(), 2)}.${pad(date.getMilliseconds(), 3)}`
 }
 
 /**
