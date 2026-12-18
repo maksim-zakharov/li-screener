@@ -22,7 +22,15 @@ describe('chart-fair-quarterly', () => {
       foreignRate: 'EUR',
     })
     expect(resolveChartFairQuarterlyOverlay('CNY-3.27/CNYRUBF')).toMatchObject({
-      compareTicker: 'CNY-3.27_fair_CNYRUBF',
+      compareTicker: 'CNY-3.27_fair_CNYRUB_TOM',
+      futuresCode: 'CNY-3.27',
+      spotCode: 'CNYRUB_TOM',
+      chartSpotCode: 'CNYRUBF',
+      foreignRate: 'CNY',
+    })
+    expect(resolveChartFairQuarterlyOverlay('CNY-6.27/CNYRUB_TOM')).toMatchObject({
+      compareTicker: 'CNY-6.27_fair_CNYRUB_TOM',
+      spotCode: 'CNYRUB_TOM',
       foreignRate: 'CNY',
     })
     expect(resolveChartFairQuarterlyOverlay('SI-3.27/CNYRUBF')).toBeNull()
@@ -104,7 +112,12 @@ describe('chart-fair-quarterly', () => {
 
   it('парсит slash-free алиасы', () => {
     expect(parseChartFairQuarterlyAlias('EU-3.27_fair_EURRUBF')?.spotCode).toBe('EURRUBF')
-    expect(parseChartFairQuarterlyAlias('CNY-6.27_fair_CNYRUBF')?.foreignRate).toBe('CNY')
+    expect(parseChartFairQuarterlyAlias('CNY-6.27_fair_CNYRUB_TOM')?.spotCode).toBe(
+      'CNYRUB_TOM',
+    )
+    expect(parseChartFairQuarterlyAlias('CNY-6.27_fair_CNYRUB_TOM')?.foreignRate).toBe('CNY')
+    expect(parseChartFairQuarterlyAlias('CNY-6.27_fair_CNYRUBF')).toBeNull()
+    expect(isChartFairQuarterlyAlias('CNY-6.27_fair_CNYRUBF')).toBe(true)
     expect(parseChartFairQuarterlyAlias('GL-3.27_fair_GLDRUB_TOM')).toMatchObject({
       spotCode: 'GLDRUB_TOM',
       invertChartOrder: true,

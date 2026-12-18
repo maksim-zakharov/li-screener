@@ -33,7 +33,7 @@ export interface ChartFairQuarterlySpec {
    * У металлов на графике `GLDRUBF`/`SLVRUBF`, таймстемпы fair — с `fairSpotCode`.
    */
   chartSpotCode: string
-  /** Спот для истории баров fair (SI→USDRUBF, GL→GLDRUB_TOM, SL→SLVRUB_TOM) */
+  /** Спот для истории баров fair (SI→USDRUBF, CNY→CNYRUB_TOM, GL→GLDRUB_TOM) */
   fairSpotCode: string
   /** Ставка знаменателя */
   foreignRate: ChartFairForeignRate
@@ -63,7 +63,7 @@ export const CHART_FAIR_QUARTERLY_SPECS: readonly ChartFairQuarterlySpec[] = [
   {
     futuresRoot: 'CNY',
     chartSpotCode: 'CNYRUBF',
-    fairSpotCode: 'CNYRUBF',
+    fairSpotCode: 'CNYRUB_TOM',
     foreignRate: 'CNY',
     invertChartOrder: false,
   },
@@ -102,10 +102,16 @@ export interface ChartFairQuarterlyOverlay {
 }
 
 const FAIR_ALIAS_RE =
-  /^(SI|EU|CNY|GL|SL)-(\d{1,2}\.\d{2})_FAIR_(USDRUBF|EURRUBF|CNYRUBF|GLDRUB_TOM|SLVRUB_TOM)$/i
+  /^(SI|EU|CNY|GL|SL)-(\d{1,2}\.\d{2})_FAIR_(USDRUBF|EURRUBF|CNYRUB_TOM|GLDRUB_TOM|SLVRUB_TOM)$/i
+/**
+ * Устаревший CNY-алиас с вечником — только снос Overlay из layout.
+ * `CNY-3.27_fair_CNYRUBF`
+ */
+const LEGACY_FAIR_CNY_RUBF_ALIAS_RE =
+  /^CNY-(\d{1,2}\.\d{2})_FAIR_CNYRUBF$/i
 /** `SI-3.27/USDRUBF` или `GLDRUBF/GL-3.27`. */
 const CHART_FUTURES_SPOT_RE =
-  /^(SI|EU|CNY|GL|SL)-(\d{1,2}\.\d{2})\/(USDRUBF|EURRUBF|CNYRUBF|GLDRUBF|SLVRUBF)$/i
+  /^(SI|EU|CNY|GL|SL)-(\d{1,2}\.\d{2})\/(USDRUBF|EURRUBF|CNYRUBF|CNYRUB_TOM|GLDRUBF|SLVRUBF)$/i
 /** `GLDRUBF/GL-3.27` или `SLVRUBF/SL-3.27` (вечник только со своим SL/GL). */
 const CHART_PERP_FUTURES_RE =
   /^(?:(GLDRUBF)\/(GL)|(SLVRUBF)\/(SL))-(\d{1,2}\.\d{2})$/i
@@ -186,7 +192,9 @@ function findSpecByFuturesAndChartSpot(
   const chartSpot = chartSpotCode.toUpperCase()
   return (
     CHART_FAIR_QUARTERLY_SPECS.find(
-      (spec) => spec.futuresRoot === root && spec.chartSpotCode === chartSpot,
+      (spec) =>
+        spec.futuresRoot === root &&
+        (spec.chartSpotCode === chartSpot || spec.fairSpotCode === chartSpot),
     ) ?? null
   )
 }
@@ -281,6 +289,9 @@ export function parseChartFairQuarterlyAlias(symbol: string): ChartFairQuarterly
 export function isChartFairQuarterlyAlias(symbol: string): boolean {
   const bare = symbol.trim().replace(/^MOEX:/i, '')
   if (LEGACY_FAIR_METAL_TRIPLE_USDRUBF_ALIAS_RE.test(bare)) {
+    return true
+  }
+  if (LEGACY_FAIR_CNY_RUBF_ALIAS_RE.test(bare)) {
     return true
   }
   return parseChartFairQuarterlyAlias(symbol) != null
