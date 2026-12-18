@@ -137,4 +137,23 @@ describe('cluster-tape-twap-detect', () => {
     detector.sync(full);
     expect(detector.snapshot(1_006_000)).toEqual(detectClusterTapeTwapPatterns(full, 1_006_000));
   });
+
+  it('отдаёт одну строку таблицы на робота, не на удар', () => {
+    const trades = series(1_000_000, 1_000, 5, 250);
+    const detector = new ClusterTapeTwapDetector();
+    detector.sync(trades);
+    const rows = detector.snapshotTapeRows();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ timeMs: 1_004_000, qty: 250, side: 'buy' });
+    expect(rows[0]!.stepSec).toBeGreaterThanOrEqual(0.99);
+    expect(rows[0]!.stepSec).toBeLessThanOrEqual(1.01);
+  });
+
+  it('ставит разных роботов в отдельные строки таблицы', () => {
+    const detector = new ClusterTapeTwapDetector();
+    detector.sync([...series(1_000_000, 1_000, 4, 250), ...series(1_000_200, 1_000, 4, 180)]);
+    const rows = detector.snapshotTapeRows();
+    expect(rows.map((row) => row.qty).sort((a, b) => a - b)).toEqual([180, 250]);
+    expect(new Set(rows.map((row) => row.seriesId)).size).toBe(2);
+  });
 });

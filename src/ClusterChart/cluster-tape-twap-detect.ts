@@ -135,6 +135,20 @@ interface TapeSeries {
   hits: TapeHit[];
 }
 
+/** Подтверждённый робот для таблицы TWAP: одна строка = одна серия. */
+export interface ClusterTapeTwapTapeRow {
+  /** Время последнего удара, мс */
+  timeMs: number;
+  /** Лот робота */
+  qty: number;
+  /** Сторона робота */
+  side: ClusterChartTradeSide;
+  /** Шаг серии, сек */
+  stepSec: number;
+  /** Id серии */
+  seriesId: string;
+}
+
 /** Результат feed. */
 interface FeedResult {
   /** Показанный интервал */
@@ -537,6 +551,34 @@ function seriesListToPatterns(
 }
 
 /**
+ * Серии → строки таблицы: одна строка на подтверждённого робота.
+ */
+function seriesListToTapeRows(
+  series: readonly TapeSeries[],
+  minVolume: number,
+): ClusterTapeTwapTapeRow[] {
+  const minVol = Number.isFinite(minVolume) && minVolume > 0 ? dec(minVolume) : null;
+  const rows: ClusterTapeTwapTapeRow[] = [];
+  for (const item of series) {
+    if (item.hits.length < CLUSTER_TAPE_ROBOT_CONFIRM) continue;
+    if (minVol != null && item.qty.lt(minVol)) continue;
+    if (isDuplicateAnySideSeries(item, series)) continue;
+    const first = item.hits[0];
+    const last = item.hits[item.hits.length - 1];
+    if (!first || !last) continue;
+    rows.push({
+      timeMs: secToMs(last.ts),
+      qty: item.qty.toNumber(),
+      side: seriesDisplaySide(item.hits),
+      stepSec: item.g.toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber(),
+      seriesId: `${qtyKey(item.qty)}|${item.mode}|${secToMs(first.ts)}`,
+    });
+  }
+  rows.sort((a, b) => a.timeMs - b.timeMs || a.qty - b.qty || a.seriesId.localeCompare(b.seriesId));
+  return rows;
+}
+
+/**
  * Одна и та же сделка для проверки append-only буфера.
  */
 function sameClusterTrade(a: ClusterChartTrade, b: ClusterChartTrade): boolean {
@@ -618,6 +660,20 @@ export class ClusterTapeTwapDetector {
    * Снимок паттернов. Pending учитывается на копии, живое состояние не флашим.
    */
   snapshot(nowMs: number, minVolume = 0): MoexAlgoPattern[] {
+    return seriesListToPatterns(this.closedSeriesSnapshot(), nowMs, minVolume);
+  }
+
+  /**
+   * Строки таблицы TWAP: по одному роботу на серию, по времени последнего удара.
+   */
+  snapshotTapeRows(minVolume = 0): ClusterTapeTwapTapeRow[] {
+    return seriesListToTapeRows(this.closedSeriesSnapshot(), minVolume);
+  }
+
+  /**
+   * Закрытые серии на копии состояния, без сброса живого pending.
+   */
+  private closedSeriesSnapshot(): TapeSeries[] {
     const tracker = cloneTracker(this.tracker);
     const series = this.series.map((item) => ({
       qty: item.qty,
@@ -631,7 +687,7 @@ export class ClusterTapeTwapDetector {
     for (const state of Object.values(tracker.st)) {
       closeSeries(state, series);
     }
-    return seriesListToPatterns(series, nowMs, minVolume);
+    return series;
   }
 
   /**

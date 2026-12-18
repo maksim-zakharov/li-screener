@@ -115,7 +115,7 @@ export function ScalpChartWindow({
         top: layout.y,
         width: layout.w,
         height: layout.h,
-        zIndex: dragging ? 110 : 20 + layout.z,
+        zIndex: dragging ? 110 : docked ? 10 + layout.z : 20 + layout.z,
       }}
       onPointerDown={onFocus}
     >

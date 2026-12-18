@@ -1,5 +1,5 @@
 /** Тип виджета на вкладке скальпа. */
-export type ScalpWidgetKind = 'orderbook' | 'chart'
+export type ScalpWidgetKind = 'orderbook' | 'chart' | 'twap'
 
 /** Сторона пристыковки графика к стакану. */
 export type ScalpChartDockSide = 'left' | 'right' | 'top' | 'bottom'
@@ -39,11 +39,11 @@ export type ScalpChartLayout = ScalpChartFloatLayout | ScalpChartDockLayout
 export interface ScalpWidget {
   /** Id */
   id: string
-  /** Стакан или график */
+  /** Стакан, график или TWAP */
   kind: ScalpWidgetKind
   /** Тикер MOEX */
   symbol: string
-  /** Положение графика; у стакана нет */
+  /** Положение графика / TWAP; у стакана нет */
   chartLayout?: ScalpChartLayout
 }
 
@@ -172,9 +172,13 @@ function normalizeWidget(raw: unknown): ScalpWidget | null {
   const record = raw as Record<string, unknown>
   const id = typeof record.id === 'string' ? record.id.trim() : ''
   const symbol = typeof record.symbol === 'string' ? record.symbol.trim() : ''
-  const kind = record.kind === 'chart' || record.kind === 'orderbook' ? record.kind : null
+  const kind =
+    record.kind === 'chart' || record.kind === 'orderbook' || record.kind === 'twap' ? record.kind : null
   if (!id || !symbol || !kind) return null
   if (kind === 'orderbook') return { id, kind, symbol }
+  if (kind === 'twap') {
+    return { id, kind, symbol, chartLayout: normalizeChartLayout(record.chartLayout) }
+  }
   return { id, kind, symbol, chartLayout: normalizeChartLayout(record.chartLayout) }
 }
 

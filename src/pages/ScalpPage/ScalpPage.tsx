@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { AppWindowPlus, ChartCandlestick, List, ListPlus, X } from 'lucide-react'
+import { AppWindowPlus, AudioLines, ChartCandlestick, List, ListPlus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ScalpInstrumentSearchDialog } from '@/pages/ScalpPage/ScalpInstrumentSearchDialog'
 import type { ScalpInstrumentRow } from '@/pages/ScalpPage/scalp-instrument-catalog'
 import { ScalpWorkspaceCanvas } from '@/pages/ScalpPage/ScalpWorkspaceCanvas'
 import {
   createDefaultScalpChartFloatLayout,
+  createDefaultScalpTwapFloatLayout,
   nextScalpChartZ,
   undockChartsForMissingOrderbooks,
 } from '@/pages/ScalpPage/scalp-chart-layout'
@@ -56,7 +57,8 @@ export function ScalpPage() {
       ...prev,
       tabs: prev.tabs.map((tab) => {
         if (tab.id !== pendingAdd.tabId) return tab
-        const chartCount = tab.widgets.filter((widget) => widget.kind === 'chart').length
+        const overlayCount = tab.widgets.filter((widget) => widget.kind === 'chart' || widget.kind === 'twap').length
+        const z = nextScalpChartZ(tab.widgets)
         return {
           ...tab,
           widgets: [
@@ -67,8 +69,10 @@ export function ScalpPage() {
               symbol,
               chartLayout:
                 pendingAdd.kind === 'chart'
-                  ? createDefaultScalpChartFloatLayout(chartCount, nextScalpChartZ(tab.widgets))
-                  : undefined,
+                  ? createDefaultScalpChartFloatLayout(overlayCount, z)
+                  : pendingAdd.kind === 'twap'
+                    ? createDefaultScalpTwapFloatLayout(overlayCount, z)
+                    : undefined,
             },
           ],
         }
@@ -99,7 +103,9 @@ export function ScalpPage() {
           ? {
               ...tab,
               widgets: tab.widgets.map((widget) =>
-                widget.id === widgetId && widget.kind === 'chart' ? { ...widget, chartLayout: layout } : widget,
+                widget.id === widgetId && (widget.kind === 'chart' || widget.kind === 'twap')
+                  ? { ...widget, chartLayout: layout }
+                  : widget,
               ),
             }
           : tab,
@@ -146,7 +152,11 @@ export function ScalpPage() {
     <div className="flex min-h-0 flex-1 flex-col bg-background">
       <div className="relative min-h-0 flex-1">
         {empty ? (
-          <EmptyTabActions onAddOrderbook={() => openPicker('orderbook')} onAddChart={() => openPicker('chart')} />
+          <EmptyTabActions
+            onAddOrderbook={() => openPicker('orderbook')}
+            onAddChart={() => openPicker('chart')}
+            onAddTwap={() => openPicker('twap')}
+          />
         ) : (
           <ScalpWorkspaceCanvas
             widgets={activeTab.widgets}
@@ -163,6 +173,7 @@ export function ScalpPage() {
         onAdd={addTab}
         onAddOrderbook={() => openPicker('orderbook')}
         onAddChart={() => openPicker('chart')}
+        onAddTwap={() => openPicker('twap')}
         onClose={closeTab}
         onRename={renameTab}
       />
@@ -181,14 +192,17 @@ export function ScalpPage() {
 function EmptyTabActions({
   onAddOrderbook,
   onAddChart,
+  onAddTwap,
 }: {
   onAddOrderbook: () => void
   onAddChart: () => void
+  onAddTwap: () => void
 }) {
   return (
     <div className="flex h-full items-center justify-center gap-3">
       <AddWidgetButton label="Добавить стакан" onClick={onAddOrderbook} icon="orderbook" />
       <AddWidgetButton label="Добавить график" onClick={onAddChart} icon="chart" />
+      <AddWidgetButton label="Добавить TWAP" onClick={onAddTwap} icon="twap" />
     </div>
   )
 }
@@ -200,7 +214,7 @@ function AddWidgetButton({
 }: {
   label: string
   onClick: () => void
-  icon: 'orderbook' | 'chart'
+  icon: 'orderbook' | 'chart' | 'twap'
 }) {
   return (
     <button
@@ -210,7 +224,13 @@ function AddWidgetButton({
       className="inline-flex size-10 items-center justify-center rounded border border-border bg-card text-muted-foreground shadow-xs hover:bg-accent hover:text-foreground"
       onClick={onClick}
     >
-      {icon === 'orderbook' ? <List className="size-5" /> : <ChartCandlestick className="size-5" />}
+      {icon === 'orderbook' ? (
+        <List className="size-5" />
+      ) : icon === 'chart' ? (
+        <ChartCandlestick className="size-5" />
+      ) : (
+        <AudioLines className="size-5" />
+      )}
     </button>
   )
 }
@@ -222,6 +242,7 @@ function ScalpTabBar({
   onAdd,
   onAddOrderbook,
   onAddChart,
+  onAddTwap,
   onClose,
   onRename,
 }: {
@@ -231,6 +252,7 @@ function ScalpTabBar({
   onAdd: () => void
   onAddOrderbook: () => void
   onAddChart: () => void
+  onAddTwap: () => void
   onClose: (tabId: string) => void
   onRename: (tabId: string, title: string) => void
 }) {
@@ -345,6 +367,15 @@ function ScalpTabBar({
         onClick={onAddChart}
       >
         <ChartCandlestick className="size-4" />
+      </button>
+      <button
+        type="button"
+        className="inline-flex w-8 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
+        aria-label="Добавить TWAP"
+        title="Добавить TWAP"
+        onClick={onAddTwap}
+      >
+        <AudioLines className="size-4" />
       </button>
       <button
         type="button"

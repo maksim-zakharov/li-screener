@@ -9,11 +9,14 @@ import {
 } from 'react'
 import { cn } from '@/lib/utils'
 import { ScalpChartWindow } from '@/pages/ScalpPage/ScalpChartWindow'
+import { ScalpTwapWindow } from '@/pages/ScalpPage/ScalpTwapWindow'
 import { ScalpChartDockOverlay } from '@/pages/ScalpPage/ScalpChartDockOverlay'
 import {
   clampScalpChartFloatLayout,
   defaultScalpChartDockSize,
+  defaultScalpTwapDockSize,
   listDockedScalpCharts,
+  SCALP_DOCKED_CHART_Z,
   nextScalpChartZ,
   readScalpDockTarget,
   resolveScalpChartLayout,
@@ -92,6 +95,7 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
 
   const orderbooks = useMemo(() => widgets.filter((widget) => widget.kind === 'orderbook'), [widgets])
   const charts = useMemo(() => widgets.filter((widget) => widget.kind === 'chart'), [widgets])
+  const twaps = useMemo(() => widgets.filter((widget) => widget.kind === 'twap'), [widgets])
 
   const measure = useCallback(() => {
     const workspace = workspaceRef.current
@@ -142,14 +146,14 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
     else slotElsRef.current.delete(chartId)
   }
 
-  const focusChart = (chartId: string) => {
-    const widget = widgetsRef.current.find((item) => item.id === chartId)
-    if (!widget || widget.kind !== 'chart') return
+  const focusOverlay = (widgetId: string) => {
+    const widget = widgetsRef.current.find((item) => item.id === widgetId)
+    if (!widget || (widget.kind !== 'chart' && widget.kind !== 'twap')) return
     const layout = resolveScalpChartLayout(widget, 2)
     if (layout.mode !== 'float') return
     const z = nextScalpChartZ(widgetsRef.current)
     if (layout.z >= z - 1) return
-    onChartLayoutChange(chartId, { ...layout, z })
+    onChartLayoutChange(widgetId, { ...layout, z })
   }
 
   useEffect(() => {
@@ -164,11 +168,16 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
       if (!session?.moved) return
       const target = readScalpDockTarget(clientX, clientY)
       if (target) {
+        const widget = widgetsRef.current.find((item) => item.id === session.chartId)
+        const size =
+          widget?.kind === 'twap'
+            ? defaultScalpTwapDockSize(target.side)
+            : defaultScalpChartDockSize(target.side)
         onChartLayoutChangeRef.current(session.chartId, {
           mode: 'dock',
           orderbookId: target.orderbookId,
           side: target.side,
-          size: defaultScalpChartDockSize(target.side),
+          size,
         })
         return
       }
@@ -230,7 +239,7 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
       width: origin.width,
       height: origin.height,
     }
-    focusChart(chartId)
+    focusOverlay(chartId)
   }
 
   const resizeDock = (chart: ScalpWidget, side: ScalpChartDockSide, nextSize: number) => {
@@ -336,12 +345,38 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
               dockSide={docked ? dockLayout.side : null}
               workspaceSize={workspaceSize}
               onRemove={() => onRemoveWidget(chart.id)}
-              onFocus={() => focusChart(chart.id)}
+              onFocus={() => focusOverlay(chart.id)}
               onHeaderPointerDown={(event, origin) => onHeaderPointerDown(chart.id, event, origin)}
               onLayoutChange={(next) => onChartLayoutChange(chart.id, next)}
               onDockResize={(size) => {
                 if (!dockLayout) return
                 resizeDock(chart, dockLayout.side, size)
+              }}
+            />
+          )
+        })}
+        {twaps.map((twap) => {
+          const dragging = twap.id === draggingChartId && dragFloat != null
+          const layout = dragging ? dragFloat : chartWindowLayout(twap, slotRects[twap.id], workspaceSize)
+          if (!layout) return null
+          const dockLayout = twap.chartLayout?.mode === 'dock' ? twap.chartLayout : null
+          const docked = !dragging && dockLayout != null
+          return (
+            <ScalpTwapWindow
+              key={twap.id}
+              symbol={twap.symbol}
+              layout={layout}
+              dragging={dragging}
+              docked={docked}
+              dockSide={docked ? dockLayout.side : null}
+              workspaceSize={workspaceSize}
+              onRemove={() => onRemoveWidget(twap.id)}
+              onFocus={() => focusOverlay(twap.id)}
+              onHeaderPointerDown={(event, origin) => onHeaderPointerDown(twap.id, event, origin)}
+              onLayoutChange={(next) => onChartLayoutChange(twap.id, next)}
+              onDockResize={(size) => {
+                if (!dockLayout) return
+                resizeDock(twap, dockLayout.side, size)
               }}
             />
           )
@@ -405,14 +440,14 @@ function DockSlot({
 }
 
 function chartWindowLayout(
-  chart: ScalpWidget,
+  widget: ScalpWidget,
   slot: SlotRect | undefined,
   workspaceSize: ScalpWorkspaceSize,
 ): ScalpChartFloatLayout | null {
-  const layout = resolveScalpChartLayout(chart, 2)
+  const layout = resolveScalpChartLayout(widget, 2)
   if (layout.mode === 'dock') {
     if (!slot || slot.w < 8 || slot.h < 8) return null
-    return { mode: 'float', x: slot.x, y: slot.y, w: slot.w, h: slot.h, z: 4 }
+    return { mode: 'float', x: slot.x, y: slot.y, w: slot.w, h: slot.h, z: SCALP_DOCKED_CHART_Z }
   }
   if (workspaceSize.width <= 0 || workspaceSize.height <= 0) return layout
   return clampScalpChartFloatLayout(layout, workspaceSize)

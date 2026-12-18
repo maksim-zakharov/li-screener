@@ -58,6 +58,19 @@ describe('listDockedScalpCharts', () => {
     expect(listDockedScalpCharts(widgets, 'ob-1', 'left', 'ch-1')).toEqual([])
     expect(listFloatingScalpCharts(widgets, 'ch-1').map((item) => item.id)).toEqual(['ch-1', 'ch-2'])
   })
+
+  it('берёт и пристыкованный TWAP той же стороны', () => {
+    const withTwap: ScalpWidget[] = [
+      ...widgets,
+      {
+        id: 'tw-1',
+        kind: 'twap',
+        symbol: 'SI-3.27',
+        chartLayout: { mode: 'dock', orderbookId: 'ob-1', side: 'left', size: 280 },
+      },
+    ]
+    expect(listDockedScalpCharts(withTwap, 'ob-1', 'left', null).map((item) => item.id)).toEqual(['ch-1', 'tw-1'])
+  })
 })
 
 describe('undockChartsForMissingOrderbooks', () => {
@@ -68,6 +81,18 @@ describe('undockChartsForMissingOrderbooks', () => {
         kind: 'chart',
         symbol: 'ED-3.27',
         chartLayout: { mode: 'dock', orderbookId: 'ob-gone', side: 'bottom', size: 260 },
+      },
+    ])
+    expect(next[0]?.chartLayout?.mode).toBe('float')
+  })
+
+  it('отстыковывает TWAP, если стакан закрыли', () => {
+    const next = undockChartsForMissingOrderbooks([
+      {
+        id: 'tw-1',
+        kind: 'twap',
+        symbol: 'SI-3.27',
+        chartLayout: { mode: 'dock', orderbookId: 'ob-gone', side: 'right', size: 280 },
       },
     ])
     expect(next[0]?.chartLayout?.mode).toBe('float')
