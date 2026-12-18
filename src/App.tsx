@@ -18,6 +18,7 @@ import { HomePage } from '@/pages/HomePage'
 import { OiScreenerPage } from '@/pages/OiScreenerPage/OiScreenerPage'
 import { OpenInterestPage } from '@/pages/OpenInterestPage'
 import { ScalpPage } from '@/pages/ScalpPage/ScalpPage'
+import { ScalpTwapOverlayPage } from '@/pages/ScalpPage/ScalpTwapOverlayPage'
 import { TradesPage } from '@/pages/TradesPage/TradesPage'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 import { useIsMobile } from '@/useIsMobile'
@@ -83,6 +84,7 @@ function App() {
         <YandexMetrikaHits />
         <YandexMetrikaAlorUser />
         <Routes>
+          <Route path="scalp-twap" element={<ScalpTwapOverlayPage />} />
           <Route element={<AppLayout />}>
             <Route index element={<HomePage />} />
             <Route path="arbitrages" element={<ArbitragesPage />} />

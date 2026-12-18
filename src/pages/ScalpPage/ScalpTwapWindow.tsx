@@ -1,14 +1,5 @@
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
-import { getAlorRefreshToken } from '@/api/alor-client'
+import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
-import { subscribeAlorAlltrades } from '@/ClusterChart/cluster-chart-alor-data'
-import {
-  mapAlorAlltradeToClusterChartTrade,
-  mergeClusterChartTrades,
-} from '@/ClusterChart/cluster-chart-today'
-import type { ClusterChartTrade } from '@/ClusterChart/cluster-chart-types'
-import { ClusterTapeTwapDetector } from '@/ClusterChart/cluster-tape-twap-detect'
-import type { AlorMoexAlltrade } from '@/ClusterChart/alor-moex-types'
 import { cn } from '@/lib/utils'
 import {
   clampScalpChartFloatLayout,
@@ -17,8 +8,7 @@ import {
   type ScalpWorkspaceSize,
 } from '@/pages/ScalpPage/scalp-chart-layout'
 import { ScalpTwapCanvas } from '@/pages/ScalpPage/ScalpTwapCanvas'
-import { fetchScalpTwapDayTrades } from '@/pages/ScalpPage/scalp-twap-day-trades'
-import { groupScalpTwapTableRows, type ScalpTwapTableGroup } from '@/pages/ScalpPage/scalp-twap-table'
+import { useScalpTwapTape } from '@/pages/ScalpPage/use-scalp-twap-tape'
 import { ScalpWidgetHeader } from '@/pages/ScalpPage/ScalpWidgetHeader'
 import type { ScalpChartDockSide, ScalpChartFloatLayout } from '@/pages/ScalpPage/scalp-workspace-storage'
 
@@ -64,93 +54,7 @@ export function ScalpTwapWindow({
   onDockResize,
 }: ScalpTwapWindowProps) {
   const rootRef = useRef<HTMLElement | null>(null)
-  const detectorRef = useRef(new ClusterTapeTwapDetector())
-  const tradesRef = useRef<ClusterChartTrade[]>([])
-  const [groups, setGroups] = useState<ScalpTwapTableGroup[]>([])
-  const [status, setStatus] = useState('Подключение…')
-  const tokenMissing = !getAlorRefreshToken()
-
-  const bumpRows = useCallback(() => {
-    detectorRef.current.sync(tradesRef.current)
-    setGroups(groupScalpTwapTableRows(detectorRef.current.snapshotTapeRows()))
-  }, [])
-
-  useEffect(() => {
-    detectorRef.current.reset()
-    tradesRef.current = []
-    setGroups([])
-
-    if (tokenMissing) {
-      setStatus('Нужен токен Alor')
-      return
-    }
-
-    setStatus('Загрузка дня…')
-    const abort = new AbortController()
-    let seedReady = false
-    const wsBuffer: ClusterChartTrade[] = []
-    let rafId = 0
-
-    const scheduleBump = () => {
-      if (rafId) return
-      rafId = requestAnimationFrame(() => {
-        rafId = 0
-        bumpRows()
-      })
-    }
-
-    const applySeed = (trades: readonly ClusterChartTrade[]) => {
-      tradesRef.current = mergeClusterChartTrades(trades, wsBuffer)
-      scheduleBump()
-    }
-
-    const applyLiveTrade = (mapped: ClusterChartTrade) => {
-      wsBuffer.push(mapped)
-      tradesRef.current = mergeClusterChartTrades(tradesRef.current, [mapped])
-      scheduleBump()
-    }
-
-    const tradesSub = subscribeAlorAlltrades(symbol).subscribe({
-      next: (trade: AlorMoexAlltrade) => {
-        const mapped = mapAlorAlltradeToClusterChartTrade(trade)
-        if (!mapped) return
-        if (!seedReady) {
-          wsBuffer.push(mapped)
-          return
-        }
-        applyLiveTrade(mapped)
-      },
-      error: () => {
-        setStatus('Не удалось получить ленту')
-      },
-    })
-
-    void fetchScalpTwapDayTrades(symbol, {
-      signal: abort.signal,
-      onChunk: (trades) => {
-        if (abort.signal.aborted) return
-        applySeed(trades)
-        if (!seedReady) {
-          seedReady = true
-        }
-      },
-    })
-      .then((seed) => {
-        if (abort.signal.aborted) return
-        seedReady = true
-        applySeed(seed)
-        setStatus('')
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) setStatus('Не удалось загрузить историю')
-      })
-
-    return () => {
-      abort.abort()
-      tradesSub.unsubscribe()
-      if (rafId) cancelAnimationFrame(rafId)
-    }
-  }, [bumpRows, symbol, tokenMissing])
+  const { groups, tokenMissing, emptyText } = useScalpTwapTape(symbol)
 
   const onDockResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!dockSide) return
@@ -199,9 +103,6 @@ export function ScalpTwapWindow({
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onUp)
   }
-
-  const empty = groups.length === 0
-  const emptyText = tokenMissing ? '' : status || (empty ? 'Нет TWAP' : '')
 
   return (
     <section

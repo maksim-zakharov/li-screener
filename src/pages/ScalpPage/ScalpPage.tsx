@@ -21,6 +21,7 @@ import {
   type ScalpWidgetKind,
   type ScalpWorkspaceState,
 } from '@/pages/ScalpPage/scalp-workspace-storage'
+import { openScalpTwapOverlayWindow } from '@/tauri/scalp-twap-overlay-window'
 
 type PendingAdd = {
   tabId: string
@@ -48,15 +49,11 @@ export function ScalpPage() {
     setPendingAdd({ tabId: activeTab.id, kind })
   }
 
-  const onInstrumentSelected = (row: ScalpInstrumentRow) => {
-    if (!pendingAdd) return
-    const symbol = row.symbol.trim()
-    if (!symbol) return
-    pushScalpRecent(symbol)
+  const addWidgetToTab = (tabId: string, kind: ScalpWidgetKind, symbol: string) => {
     setWorkspace((prev) => ({
       ...prev,
       tabs: prev.tabs.map((tab) => {
-        if (tab.id !== pendingAdd.tabId) return tab
+        if (tab.id !== tabId) return tab
         const overlayCount = tab.widgets.filter((widget) => widget.kind === 'chart' || widget.kind === 'twap').length
         const z = nextScalpChartZ(tab.widgets)
         return {
@@ -65,12 +62,12 @@ export function ScalpPage() {
             ...tab.widgets,
             {
               id: createScalpWidgetId(),
-              kind: pendingAdd.kind,
+              kind,
               symbol,
               chartLayout:
-                pendingAdd.kind === 'chart'
+                kind === 'chart'
                   ? createDefaultScalpChartFloatLayout(overlayCount, z)
-                  : pendingAdd.kind === 'twap'
+                  : kind === 'twap'
                     ? createDefaultScalpTwapFloatLayout(overlayCount, z)
                     : undefined,
             },
@@ -78,7 +75,29 @@ export function ScalpPage() {
         }
       }),
     }))
+  }
+
+  const onInstrumentSelected = (row: ScalpInstrumentRow) => {
+    if (!pendingAdd) return
+    const symbol = row.symbol.trim()
+    if (!symbol) return
+    pushScalpRecent(symbol)
+    const tabId = pendingAdd.tabId
+    const kind = pendingAdd.kind
     setPendingAdd(null)
+
+    if (kind === 'twap') {
+      void openScalpTwapOverlayWindow(symbol)
+        .then((opened) => {
+          if (!opened) addWidgetToTab(tabId, kind, symbol)
+        })
+        .catch(() => {
+          addWidgetToTab(tabId, kind, symbol)
+        })
+      return
+    }
+
+    addWidgetToTab(tabId, kind, symbol)
   }
 
   const removeWidget = (tabId: string, widgetId: string) => {

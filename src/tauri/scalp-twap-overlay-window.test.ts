@@ -1,0 +1,44 @@
+import { describe, expect, it } from 'vitest'
+import { SCALP_TWAP_DEFAULT_H, SCALP_TWAP_DEFAULT_W } from '@/pages/ScalpPage/scalp-chart-layout'
+import {
+  hasTauriWindowIpc,
+  resolveScalpTwapOverlayLabel,
+  resolveScalpTwapOverlayUrl,
+  SCALP_TWAP_OVERLAY_H,
+  SCALP_TWAP_OVERLAY_W,
+} from './scalp-twap-overlay-window'
+
+describe('resolveScalpTwapOverlayLabel', () => {
+  it('заменяет точку в тикере для label окна', () => {
+    expect(resolveScalpTwapOverlayLabel('SI-3.27')).toBe('scalp-twap-SI-3_27')
+  })
+
+  it('оставляет дефис и подчёркивание', () => {
+    expect(resolveScalpTwapOverlayLabel('CNYRUB_TOM')).toBe('scalp-twap-CNYRUB_TOM')
+  })
+})
+
+describe('resolveScalpTwapOverlayUrl', () => {
+  it('собирает HashRouter URL overlay с тикером', () => {
+    expect(resolveScalpTwapOverlayUrl('SI-3.27', '/')).toBe('/index.html#/scalp-twap?symbol=SI-3.27')
+  })
+
+  it('кодирует спецсимволы тикера', () => {
+    expect(resolveScalpTwapOverlayUrl('A B', '/')).toBe('/index.html#/scalp-twap?symbol=A%20B')
+  })
+})
+
+describe('размер overlay TWAP', () => {
+  it('совпадает с виджетом на странице скальпа', () => {
+    expect(SCALP_TWAP_OVERLAY_W).toBe(SCALP_TWAP_DEFAULT_W)
+    expect(SCALP_TWAP_OVERLAY_H).toBe(SCALP_TWAP_DEFAULT_H)
+    expect(SCALP_TWAP_OVERLAY_W).toBe(320)
+    expect(SCALP_TWAP_OVERLAY_H).toBe(360)
+  })
+})
+
+describe('hasTauriWindowIpc', () => {
+  it('в обычном браузере IPC нет', () => {
+    expect(hasTauriWindowIpc()).toBe(false)
+  })
+})
