@@ -280,21 +280,39 @@ fn apply_geometry(window: &WebviewWindow, layout: &WindowLayout) {
     }
 }
 
-fn spa_webview_url(app: &AppHandle, spa_path: &str) -> Result<WebviewUrl, String> {
-    let hash = normalize_spa_path(spa_path);
-    if let Some(dev_url) = app.config().build.dev_url.as_ref() {
-        let origin = dev_url.as_str().trim_end_matches('/');
-        let full = format!("{origin}/index.html#{hash}");
-        let parsed = full.parse().map_err(|e: url::ParseError| e.to_string())?;
-        return Ok(WebviewUrl::External(parsed));
-    }
-    Ok(WebviewUrl::App(format!("index.html#{hash}").into()))
+fn is_loadable_app_url(url: &url::Url) -> bool {
+    matches!(url.scheme(), "http" | "https" | "tauri")
 }
 
-fn spa_navigate_url(window: &WebviewWindow, spa_path: &str) -> Result<url::Url, String> {
-    let mut url = window.url().map_err(|e| e.to_string())?;
+fn apply_spa_hash(url: &mut url::Url, spa_path: &str) {
+    let path = url.path();
+    if path.is_empty() || path == "/" {
+        url.set_path("/index.html");
+    }
+    url.set_query(None);
     url.set_fragment(Some(&normalize_spa_path(spa_path)));
-    Ok(url)
+}
+
+/// Абсолютный URL страницы: origin главного окна + HashRouter.
+fn resolve_app_page_url(app: &AppHandle, spa_path: &str) -> Result<url::Url, String> {
+    if let Some(main) = app.get_webview_window(MAIN_LABEL) {
+        if let Ok(mut url) = main.url() {
+            if is_loadable_app_url(&url) {
+                apply_spa_hash(&mut url, spa_path);
+                return Ok(url);
+            }
+        }
+    }
+    if let Some(dev_url) = app.config().build.dev_url.as_ref() {
+        let origin = dev_url.as_str().trim_end_matches('/');
+        let full = format!("{origin}/index.html#{}", normalize_spa_path(spa_path));
+        return full.parse().map_err(|e: url::ParseError| e.to_string());
+    }
+    let full = format!(
+        "http://tauri.localhost/index.html#{}",
+        normalize_spa_path(spa_path)
+    );
+    full.parse().map_err(|e: url::ParseError| e.to_string())
 }
 
 fn overlay_title(path: &str) -> String {
@@ -312,30 +330,56 @@ fn overlay_title(path: &str) -> String {
     "TWAP".into()
 }
 
-/// Восстанавливает главное окно и открытые TWAP-оверлеи.
+fn saved_layout(app: &AppHandle, label: &str) -> Option<WindowLayout> {
+    app.try_state::<WindowsState>()?
+        .snapshot()
+        .windows
+        .into_iter()
+        .find(|window| window.label == label)
+}
+
+fn build_twap_overlay_window(
+    app: &AppHandle,
+    label: &str,
+    spa_path: &str,
+    width: u32,
+    height: u32,
+) -> Result<WebviewWindow, String> {
+    let url = resolve_app_page_url(app, spa_path)?;
+    let win = WebviewWindowBuilder::new(app, label, WebviewUrl::External(url.clone()))
+        .title(overlay_title(spa_path))
+        .inner_size(width.max(TWAP_MIN_W) as f64, height.max(TWAP_MIN_H) as f64)
+        .min_inner_size(TWAP_MIN_W as f64, TWAP_MIN_H as f64)
+        .resizable(true)
+        .decorations(false)
+        .always_on_top(true)
+        .focused(true)
+        .visible(true)
+        .build()
+        .map_err(|e| e.to_string())?;
+    let _ = win.navigate(url);
+    let _ = win.set_always_on_top(true);
+    Ok(win)
+}
+
+/// Восстанавливает геометрию главного окна. Маршрут поднимает фронт после загрузки.
 pub fn restore_windows(app: &AppHandle) -> Result<(), String> {
-    let state = app.state::<WindowsState>();
-    let snapshot = state.snapshot();
-    if snapshot.windows.is_empty() {
+    let Some(layout) = saved_layout(app, MAIN_LABEL) else {
         return Ok(());
-    }
+    };
+    let Some(main) = app.get_webview_window(MAIN_LABEL) else {
+        return Err("окно main не найдено".into());
+    };
+    apply_geometry(&main, &layout);
+    Ok(())
+}
 
-    eprintln!("Восстановление {} окон(а)", snapshot.windows.len());
-
-    for layout in snapshot.windows {
-        if layout.label == MAIN_LABEL {
-            let Some(main) = app.get_webview_window(MAIN_LABEL) else {
-                return Err("окно main не найдено".into());
-            };
-            apply_geometry(&main, &layout);
-            if layout.path != "/" {
-                let url = spa_navigate_url(&main, &layout.path)?;
-                main.navigate(url).map_err(|e| e.to_string())?;
-            }
-            state.upsert(layout);
-            continue;
-        }
-
+/// Восстанавливает TWAP-оверлеи после старта, когда у main уже есть URL приложения.
+pub fn restore_twap_overlays(app: &AppHandle) {
+    let Some(state) = app.try_state::<WindowsState>() else {
+        return;
+    };
+    for layout in state.snapshot().windows {
         if !is_twap_label(&layout.label) {
             continue;
         }
@@ -349,32 +393,20 @@ pub fn restore_windows(app: &AppHandle) -> Result<(), String> {
             );
             continue;
         }
-
-        let url = spa_webview_url(app, &layout.path)?;
-        let builder = WebviewWindowBuilder::new(app, &layout.label, url)
-            .title(overlay_title(&layout.path))
-            .inner_size(
-                layout.width.max(TWAP_MIN_W) as f64,
-                layout.height.max(TWAP_MIN_H) as f64,
-            )
-            .min_inner_size(TWAP_MIN_W as f64, TWAP_MIN_H as f64)
-            .resizable(true)
-            .decorations(false)
-            .always_on_top(true)
-            .focused(true)
-            .visible(true);
-
-        match builder.build() {
+        match build_twap_overlay_window(
+            app,
+            &layout.label,
+            &layout.path,
+            layout.width,
+            layout.height,
+        ) {
             Ok(win) => {
                 apply_geometry(&win, &layout);
-                let _ = win.set_always_on_top(true);
                 state.upsert(layout);
             }
             Err(err) => eprintln!("Не удалось восстановить окно {}: {err}", layout.label),
         }
     }
-
-    Ok(())
 }
 
 #[derive(Debug, Deserialize)]
@@ -404,6 +436,93 @@ pub fn persist_window_layout(app: AppHandle, window: WebviewWindow) -> Result<()
     Ok(())
 }
 
+#[tauri::command]
+pub fn get_saved_main_route(app: AppHandle) -> Option<String> {
+    saved_layout(&app, MAIN_LABEL).and_then(|layout| {
+        let path = normalize_spa_path(&layout.path);
+        if path == "/" {
+            None
+        } else {
+            Some(path)
+        }
+    })
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenTwapOverlayArgs {
+    pub symbol: String,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+}
+
+/// Важно: `async` — иначе на Windows создание окна из sync-команды даёт пустой about:blank.
+#[tauri::command]
+pub async fn restore_saved_twap_overlays(app: AppHandle) -> Result<(), String> {
+    restore_twap_overlays(&app);
+    Ok(())
+}
+
+/// Важно: `async` — иначе на Windows создание окна из sync-команды даёт пустой about:blank.
+#[tauri::command]
+pub async fn open_scalp_twap_overlay(
+    app: AppHandle,
+    args: OpenTwapOverlayArgs,
+) -> Result<String, String> {
+    let symbol = args.symbol.trim();
+    if symbol.is_empty() {
+        return Err("Не указан инструмент".into());
+    }
+    let safe = symbol
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' || ch == ':' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>();
+    let label = format!(
+        "{TWAP_LABEL_PREFIX}{}",
+        if safe.is_empty() { "unknown" } else { &safe }
+    );
+    if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_always_on_top(true);
+        let _ = existing.set_focus();
+        return Ok(label);
+    }
+
+    let spa_path = format!("/scalp-twap?symbol={}", urlencoding_encode(symbol));
+    let width = args.width.unwrap_or(TWAP_DEFAULT_W).max(TWAP_MIN_W);
+    let height = args.height.unwrap_or(TWAP_DEFAULT_H).max(TWAP_MIN_H);
+    let win = build_twap_overlay_window(&app, &label, &spa_path, width, height)?;
+    if let Some(layout) = capture_layout(&win) {
+        if let Some(state) = app.try_state::<WindowsState>() {
+            state.upsert(WindowLayout {
+                path: spa_path,
+                ..layout
+            });
+        }
+    }
+    Ok(label)
+}
+
+fn urlencoding_encode(value: &str) -> String {
+    let mut out = String::new();
+    for byte in value.as_bytes() {
+        match *byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(*byte as char);
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
 pub fn attach_window_event_persistence(app: &AppHandle, event: &RunEvent) {
     match event {
         RunEvent::WindowEvent { label, event, .. } => match event {
@@ -431,6 +550,9 @@ pub fn attach_window_event_persistence(app: &AppHandle, event: &RunEvent) {
             }
             _ => {}
         },
+        RunEvent::Ready => {
+            restore_twap_overlays(app);
+        }
         RunEvent::ExitRequested { .. } | RunEvent::Exit => {
             APP_SHUTTING_DOWN.store(true, Ordering::SeqCst);
             persist_all(app);
@@ -455,5 +577,15 @@ mod tests {
             "/scalp"
         );
         assert_eq!(normalize_spa_path(""), "/");
+    }
+
+    #[test]
+    fn собирает_hash_url_поверх_текущего_адреса() {
+        let mut url: url::Url = "http://tauri.localhost/".parse().unwrap();
+        super::apply_spa_hash(&mut url, "/scalp-twap?symbol=SI-3.27");
+        assert_eq!(
+            url.as_str(),
+            "http://tauri.localhost/index.html#/scalp-twap?symbol=SI-3.27"
+        );
     }
 }

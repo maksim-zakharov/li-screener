@@ -383,7 +383,10 @@ fn main() {
             ctrader_oauth_login,
             ctrader_oauth_logout,
             windows_state::report_window_route,
-            windows_state::persist_window_layout
+            windows_state::persist_window_layout,
+            windows_state::get_saved_main_route,
+            windows_state::open_scalp_twap_overlay,
+            windows_state::restore_saved_twap_overlays
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")

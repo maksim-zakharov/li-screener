@@ -1,4 +1,4 @@
 [[permission]]
 identifier = "allow-window-layout"
 description = "Сохранение маршрута и геометрии окон Tauri"
-commands.allow = ["report_window_route", "persist_window_layout"]
+commands.allow = ["report_window_route", "persist_window_layout", "get_saved_main_route", "open_scalp_twap_overlay", "restore_saved_twap_overlays"]
