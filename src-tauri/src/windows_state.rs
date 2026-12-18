@@ -230,9 +230,20 @@ fn capture_spa_path(window: &WebviewWindow) -> String {
     }
 }
 
+/// Windows при сворачивании отдаёт координаты около -32000; такое нельзя восстанавливать.
+fn is_offscreen_layout_pos(x: i32, y: i32) -> bool {
+    x <= -16_000 || y <= -16_000
+}
+
 fn capture_layout(window: &WebviewWindow) -> Option<WindowLayout> {
     let label = window.label().to_string();
+    if window.is_minimized().unwrap_or(false) {
+        return None;
+    }
     let position = window.outer_position().ok()?;
+    if is_offscreen_layout_pos(position.x, position.y) {
+        return None;
+    }
     let size = window.outer_size().ok()?;
     let maximized = window.is_maximized().unwrap_or(false);
     let (min_w, min_h) = min_size_for_label(&label);
@@ -273,11 +284,18 @@ pub fn persist_all(app: &AppHandle) {
 }
 
 fn apply_geometry(window: &WebviewWindow, layout: &WindowLayout) {
-    let _ = window.set_position(PhysicalPosition::new(layout.x, layout.y));
+    let (x, y) = if is_offscreen_layout_pos(layout.x, layout.y) {
+        (80, 80)
+    } else {
+        (layout.x, layout.y)
+    };
+    let _ = window.unminimize();
+    let _ = window.set_position(PhysicalPosition::new(x, y));
     let _ = window.set_size(PhysicalSize::new(layout.width, layout.height));
     if layout.maximized {
         let _ = window.maximize();
     }
+    let _ = window.show();
 }
 
 fn is_http_scheme(url: &url::Url) -> bool {
@@ -406,6 +424,7 @@ pub fn restore_windows(app: &AppHandle) -> Result<(), String> {
         return Err("окно main не найдено".into());
     };
     apply_geometry(&main, &layout);
+    let _ = main.set_focus();
     Ok(())
 }
 
@@ -628,6 +647,14 @@ mod tests {
             url.as_str(),
             "http://tauri.localhost/index.html#/scalp-twap?symbol=SI-3.27"
         );
+    }
+
+    #[test]
+    fn координаты_свёрнутого_окна_считаются_заэкранными() {
+        assert!(super::is_offscreen_layout_pos(-32000, -32000));
+        assert!(super::is_offscreen_layout_pos(-21333, -21333));
+        assert!(!super::is_offscreen_layout_pos(80, 80));
+        assert!(!super::is_offscreen_layout_pos(-12, 1165));
     }
 
     #[test]
