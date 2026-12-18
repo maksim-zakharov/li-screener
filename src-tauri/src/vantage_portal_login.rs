@@ -35,9 +35,7 @@ pub async fn vantage_portal_browser_login(
     }
     let base = portal_base.trim_end_matches('/').to_string();
     let login_url = format!("{base}/login");
-    let parsed = login_url
-        .parse()
-        .map_err(|e| format!("portal url: {e}"))?;
+    let parsed = login_url.parse().map_err(|e| format!("portal url: {e}"))?;
 
     const LABEL: &str = "vantage_portal_login";
     if let Some(existing) = app.get_webview_window(LABEL) {

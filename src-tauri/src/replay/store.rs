@@ -231,16 +231,14 @@ impl Store {
             }
         });
         // Fix equal-time: orderbook before trade
-        merged.sort_by(|a, b| {
-            match a.t.cmp(&b.t) {
-                std::cmp::Ordering::Equal => match (a.kind, b.kind) {
-                    (EventKind::Orderbook, EventKind::Trade) => std::cmp::Ordering::Less,
-                    (EventKind::Trade, EventKind::Orderbook) => std::cmp::Ordering::Greater,
-                    _ => std::cmp::Ordering::Equal,
-                },
-                ord if desc => ord.reverse(),
-                ord => ord,
-            }
+        merged.sort_by(|a, b| match a.t.cmp(&b.t) {
+            std::cmp::Ordering::Equal => match (a.kind, b.kind) {
+                (EventKind::Orderbook, EventKind::Trade) => std::cmp::Ordering::Less,
+                (EventKind::Trade, EventKind::Orderbook) => std::cmp::Ordering::Greater,
+                _ => std::cmp::Ordering::Equal,
+            },
+            ord if desc => ord.reverse(),
+            ord => ord,
         });
 
         let has_more = merged.len() > limit;
@@ -388,18 +386,18 @@ impl Store {
     async fn load_day(&self, symbol: &str, day: &str) -> Result<DayData, String> {
         let mut qscalp_name = to_qscalp_name(symbol)?;
         let cached = self.client.has_local_pair(day, &qscalp_name);
-        let (deals_path, quotes_path) =
-            match self.client.ensure_downloaded(day, &qscalp_name).await {
-                Ok(p) => p,
-                Err(err) => {
-                    let alt = self.resolve_ticker_from_day(symbol, day).await?;
-                    qscalp_name = alt;
-                    self.client
-                        .ensure_downloaded(day, &qscalp_name)
-                        .await
-                        .map_err(|_| err)?
-                }
-            };
+        let (deals_path, quotes_path) = match self.client.ensure_downloaded(day, &qscalp_name).await
+        {
+            Ok(p) => p,
+            Err(err) => {
+                let alt = self.resolve_ticker_from_day(symbol, day).await?;
+                qscalp_name = alt;
+                self.client
+                    .ensure_downloaded(day, &qscalp_name)
+                    .await
+                    .map_err(|_| err)?
+            }
+        };
         if cached {
             eprintln!(
                 "qscalp: локальный кэш {} ({})",
@@ -507,7 +505,11 @@ impl Store {
         })
     }
 
-    async fn resolve_ticker_from_day(&self, alor_symbol: &str, day: &str) -> Result<String, String> {
+    async fn resolve_ticker_from_day(
+        &self,
+        alor_symbol: &str,
+        day: &str,
+    ) -> Result<String, String> {
         let want = to_qscalp_name(alor_symbol)?;
         let tickers = self.client.tickers_with_deals_and_quotes(day).await?;
         for t in tickers {
@@ -518,9 +520,7 @@ impl Store {
                 return Ok(t);
             }
         }
-        Err(format!(
-            "тикер {alor_symbol} не найден в архиве за {day}"
-        ))
+        Err(format!("тикер {alor_symbol} не найден в архиве за {day}"))
     }
 }
 

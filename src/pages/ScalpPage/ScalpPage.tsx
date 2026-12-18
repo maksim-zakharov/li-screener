@@ -21,7 +21,6 @@ import {
   type ScalpWidgetKind,
   type ScalpWorkspaceState,
 } from '@/pages/ScalpPage/scalp-workspace-storage'
-import { openScalpTwapOverlayWindow } from '@/tauri/scalp-twap-overlay-window'
 
 type PendingAdd = {
   tabId: string
@@ -85,18 +84,6 @@ export function ScalpPage() {
     const tabId = pendingAdd.tabId
     const kind = pendingAdd.kind
     setPendingAdd(null)
-
-    if (kind === 'twap') {
-      void openScalpTwapOverlayWindow(symbol)
-        .then((opened) => {
-          if (!opened) addWidgetToTab(tabId, kind, symbol)
-        })
-        .catch(() => {
-          addWidgetToTab(tabId, kind, symbol)
-        })
-      return
-    }
-
     addWidgetToTab(tabId, kind, symbol)
   }
 

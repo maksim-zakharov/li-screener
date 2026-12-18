@@ -7,6 +7,7 @@ mod metatrader_hub;
 mod replay;
 mod vantage_hub;
 mod vantage_portal_login;
+mod windows_state;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -65,10 +66,7 @@ async fn fetch_moex_oi(url: String, token: String) -> Result<String, String> {
         .await
         .map_err(|e| format!("OI-запрос: {e}"))?;
     let status = response.status();
-    let body = response
-        .text()
-        .await
-        .map_err(|e| format!("OI-тело: {e}"))?;
+    let body = response.text().await.map_err(|e| format!("OI-тело: {e}"))?;
     if !status.is_success() {
         let preview: String = body.chars().take(240).collect();
         return Err(format!("OI-сервис HTTP {}: {preview}", status.as_u16()));
@@ -226,8 +224,7 @@ fn get_vantage_api_base() -> Result<String, String> {
  */
 #[tauri::command]
 fn get_alor_trades_api_base() -> Result<String, String> {
-    alor_trades_hub::alor_trades_api_base()
-        .ok_or_else(|| "Alor trades hub ещё не запущен".into())
+    alor_trades_hub::alor_trades_api_base().ok_or_else(|| "Alor trades hub ещё не запущен".into())
 }
 
 /**
@@ -251,8 +248,8 @@ async fn ctrader_auth_status(
                     .text()
                     .await
                     .map_err(|e| format!("ctrader health body: {e}"))?;
-                let status: ctrader_hub::AuthStatus = serde_json::from_str(&body)
-                    .map_err(|e| format!("ctrader health json: {e}"))?;
+                let status: ctrader_hub::AuthStatus =
+                    serde_json::from_str(&body).map_err(|e| format!("ctrader health json: {e}"))?;
                 return Ok(status);
             }
             Err(e) => {
@@ -314,6 +311,7 @@ fn main() {
     let _ = dotenvy::dotenv();
     tauri::Builder::default()
         .setup(|app| {
+            app.manage(windows_state::WindowsState::load(app.handle()));
             let app_data = app
                 .path()
                 .app_data_dir()
@@ -364,6 +362,8 @@ fn main() {
                     Err(err) => eprintln!("Не удалось стартовать Alor trades hub: {err}"),
                 }
             });
+            windows_state::restore_windows(app.handle())
+                .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -381,8 +381,13 @@ fn main() {
             vantage_portal_login::vantage_portal_browser_login,
             ctrader_auth_status,
             ctrader_oauth_login,
-            ctrader_oauth_logout
+            ctrader_oauth_logout,
+            windows_state::report_window_route,
+            windows_state::persist_window_layout
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app_handle, event| {
+            windows_state::attach_window_event_persistence(app_handle, &event);
+        });
 }

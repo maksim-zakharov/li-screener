@@ -13,9 +13,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use parking_lot::Mutex;
-use rust_vantage_connector::{
-    VantageClient, VantageConfig, VantageEndpoint, WsQuote,
-};
+use rust_vantage_connector::{VantageClient, VantageConfig, VantageEndpoint, WsQuote};
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
 use tokio::sync::broadcast;
@@ -95,7 +93,14 @@ pub struct AuthStatus {
     pub error: Option<String>,
 }
 
-fn session_fields(client: &VantageClient) -> (Option<String>, Option<String>, Option<String>, Option<String>) {
+fn session_fields(
+    client: &VantageClient,
+) -> (
+    Option<String>,
+    Option<String>,
+    Option<String>,
+    Option<String>,
+) {
     let s = client.session();
     (
         non_empty_opt(&s.account_id),
@@ -314,12 +319,17 @@ async fn login(State(hub): State<VantageHub>, Json(body): Json<LoginBody>) -> im
         .api_base
         .as_deref()
         .unwrap_or("https://appv2.nv.maikaihonua.com:18008");
-    let ws_public = body.ws_public.as_deref().unwrap_or(
-        "wss://appv2.nv.maikaihonua.com:18008/ws/v2/public",
-    );
+    let ws_public = body
+        .ws_public
+        .as_deref()
+        .unwrap_or("wss://appv2.nv.maikaihonua.com:18008/ws/v2/public");
     let server_id = body.server_id.unwrap_or(401);
     let mut endpoint = VantageEndpoint::new(api_base, ws_public, server_id);
-    if let Some(portal) = body.portal_base.as_deref().map(str::trim).filter(|s| !s.is_empty())
+    if let Some(portal) = body
+        .portal_base
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
     {
         endpoint = endpoint.with_portal_base(portal);
     }
@@ -339,7 +349,11 @@ async fn login(State(hub): State<VantageHub>, Json(body): Json<LoginBody>) -> im
     {
         cfg = cfg.with_session(account_id.trim(), crm_user_id.trim(), trade_token.trim());
     }
-    if let Some(user_token) = body.user_token.as_deref().map(str::trim).filter(|s| !s.is_empty())
+    if let Some(user_token) = body
+        .user_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
     {
         cfg = cfg.with_user_token(user_token);
     }
@@ -486,10 +500,11 @@ async fn logout(State(hub): State<VantageHub>) -> Json<AuthStatus> {
 }
 
 fn client_or_err(hub: &VantageHub) -> Result<Arc<VantageClient>, (StatusCode, String)> {
-    hub.inner.lock().client.clone().ok_or((
-        StatusCode::UNAUTHORIZED,
-        "Сначала войдите в Vantage".into(),
-    ))
+    hub.inner
+        .lock()
+        .client
+        .clone()
+        .ok_or((StatusCode::UNAUTHORIZED, "Сначала войдите в Vantage".into()))
 }
 
 async fn account(State(hub): State<VantageHub>) -> impl IntoResponse {
@@ -613,10 +628,7 @@ async fn tickers(State(hub): State<VantageHub>) -> impl IntoResponse {
     }
 }
 
-async fn quotes(
-    State(hub): State<VantageHub>,
-    Query(q): Query<QuotesQuery>,
-) -> impl IntoResponse {
+async fn quotes(State(hub): State<VantageHub>, Query(q): Query<QuotesQuery>) -> impl IntoResponse {
     let client = match client_or_err(&hub) {
         Ok(c) => c,
         Err((code, msg)) => {

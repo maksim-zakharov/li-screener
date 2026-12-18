@@ -1,6 +1,16 @@
-import type { PointerEvent as ReactPointerEvent } from 'react'
+import type { PointerEvent as ReactPointerEvent, ReactNode } from 'react'
 import { X } from 'lucide-react'
 import { cn } from '@/lib/utils'
+
+/** Доп. кнопка шапки слева от закрытия. */
+export interface ScalpWidgetHeaderAction {
+  /** Подпись для a11y */
+  label: string
+  /** Клик */
+  onClick: () => void
+  /** Иконка */
+  icon: ReactNode
+}
 
 interface ScalpWidgetHeaderProps {
   /** Тикер */
@@ -13,6 +23,8 @@ interface ScalpWidgetHeaderProps {
   className?: string
   /** Pointer down по шапке */
   onPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void
+  /** Кнопка слева от крестика */
+  extraAction?: ScalpWidgetHeaderAction
 }
 
 /**
@@ -24,6 +36,7 @@ export function ScalpWidgetHeader({
   onRemove,
   className,
   onPointerDown,
+  extraAction,
 }: ScalpWidgetHeaderProps) {
   return (
     <header
@@ -31,6 +44,16 @@ export function ScalpWidgetHeader({
       onPointerDown={onPointerDown}
     >
       <span className="min-w-0 flex-1 truncate text-[11px] font-semibold leading-none tabular-nums">{symbol}</span>
+      {extraAction ? (
+        <button
+          type="button"
+          className="inline-flex size-4 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
+          aria-label={extraAction.label}
+          onClick={extraAction.onClick}
+        >
+          {extraAction.icon}
+        </button>
+      ) : null}
       <button
         type="button"
         className="inline-flex size-4 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"

@@ -7,7 +7,11 @@ import {
   groupScalpTwapTableRows,
   reverseScalpTwapTableGroupsNewestFirst,
 } from './scalp-twap-table'
-import { clampScalpTwapScroll, maxScalpTwapScroll } from './scalp-twap-canvas-draw'
+import {
+  clampScalpTwapScroll,
+  maxScalpTwapScroll,
+  resolveScalpTwapColumnLayout,
+} from './scalp-twap-canvas-draw'
 
 describe('groupScalpTwapTableRows', () => {
   it('склеивает соседних роботов с одним шагом в rowspan', () => {
@@ -75,5 +79,15 @@ describe('clampScalpTwapScroll', () => {
     expect(maxScalpTwapScroll(20, 80)).toBeGreaterThan(0)
     expect(clampScalpTwapScroll(9999, 20, 80)).toBe(maxScalpTwapScroll(20, 80))
     expect(clampScalpTwapScroll(-10, 20, 80)).toBe(0)
+  })
+})
+
+describe('resolveScalpTwapColumnLayout', () => {
+  it('растягивает колонки вместе с шириной окна', () => {
+    const narrow = resolveScalpTwapColumnLayout(320)
+    const wide = resolveScalpTwapColumnLayout(520)
+    expect(wide.timeW).toBeGreaterThan(narrow.timeW)
+    expect(wide.qtyW).toBeGreaterThan(narrow.qtyW)
+    expect(wide.hitsX).toBeGreaterThan(narrow.hitsX)
   })
 })

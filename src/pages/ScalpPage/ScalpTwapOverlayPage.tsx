@@ -1,4 +1,4 @@
-import { useMemo, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, type PointerEvent as ReactPointerEvent } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
@@ -6,6 +6,7 @@ import { ScalpTwapCanvas } from '@/pages/ScalpPage/ScalpTwapCanvas'
 import { ScalpWidgetHeader } from '@/pages/ScalpPage/ScalpWidgetHeader'
 import { useScalpTwapTape } from '@/pages/ScalpPage/use-scalp-twap-tape'
 import { hasTauriWindowIpc } from '@/tauri/scalp-twap-overlay-window'
+import { persistTauriWindowLayout } from '@/tauri/tauri-window-layout'
 
 /**
  * Закрывает overlay-окно TWAP.
@@ -75,6 +76,10 @@ interface ScalpTwapOverlayBodyProps {
  */
 function ScalpTwapOverlayBody({ symbol }: ScalpTwapOverlayBodyProps) {
   const { groups, tokenMissing, emptyText } = useScalpTwapTape(symbol)
+
+  useEffect(() => {
+    void persistTauriWindowLayout()
+  }, [])
 
   return (
     <div className="flex h-svh flex-col overflow-hidden border border-border bg-card text-foreground">

@@ -353,10 +353,7 @@ async fn health(State(hub): State<MetatraderHub>) -> Json<AuthStatus> {
     Json(auth_from_sessions(collect_sessions(&hub).await))
 }
 
-async fn login(
-    State(hub): State<MetatraderHub>,
-    Json(body): Json<LoginBody>,
-) -> impl IntoResponse {
+async fn login(State(hub): State<MetatraderHub>, Json(body): Json<LoginBody>) -> impl IntoResponse {
     if body.ws_url.trim().is_empty() || body.origin.trim().is_empty() {
         return (
             StatusCode::BAD_REQUEST,
@@ -466,12 +463,10 @@ fn client_for_broker(
 }
 
 fn require_broker(q: Option<&str>) -> Result<String, (StatusCode, String)> {
-    q.map(normalize_broker)
-        .filter(|s| !s.is_empty())
-        .ok_or((
-            StatusCode::BAD_REQUEST,
-            "Нужен query broker=alfaforex|bcsforex|gerchik".into(),
-        ))
+    q.map(normalize_broker).filter(|s| !s.is_empty()).ok_or((
+        StatusCode::BAD_REQUEST,
+        "Нужен query broker=alfaforex|bcsforex|gerchik".into(),
+    ))
 }
 
 async fn account(

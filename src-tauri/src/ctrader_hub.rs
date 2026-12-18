@@ -20,8 +20,8 @@ use parking_lot::Mutex;
 use rust_ctrader_connector::payload::{decode_payload, message_payload, PayloadMessage};
 use rust_ctrader_connector::proto::*;
 use rust_ctrader_connector::{
-    load_session_fresh, run_oauth_login, save_session, Config, OpenApiClient, OAuthLoginOptions,
-    ClientEvent, DEFAULT_REDIRECT_URI,
+    load_session_fresh, run_oauth_login, save_session, ClientEvent, Config, OAuthLoginOptions,
+    OpenApiClient, DEFAULT_REDIRECT_URI,
 };
 use serde::{Deserialize, Serialize};
 use tokio::net::TcpListener;
@@ -425,9 +425,7 @@ fn env_creds() -> Result<(String, String), String> {
         .trim()
         .to_string();
     if id.is_empty() || secret.is_empty() {
-        return Err(
-            "CTRADER_CLIENT_ID/SECRET не вшиты в билд и не заданы в окружении/.env".into(),
-        );
+        return Err("CTRADER_CLIENT_ID/SECRET не вшиты в билд и не заданы в окружении/.env".into());
     }
     Ok((id, secret))
 }
@@ -536,9 +534,7 @@ impl HubState {
             match rx.recv().await {
                 Ok(ClientEvent::Message(msg)) => {
                     if msg.payload_type == rust_ctrader_connector::payload::oa::SPOT_EVENT {
-                        if let Ok(ev) =
-                            decode_payload::<ProtoOaSpotEvent>(message_payload(&msg))
-                        {
+                        if let Ok(ev) = decode_payload::<ProtoOaSpotEvent>(message_payload(&msg)) {
                             self.on_spot(ev).await;
                         }
                     }
@@ -866,7 +862,11 @@ impl HubState {
         Ok(())
     }
 
-    async fn retain_trendbar(&self, symbol_id: i64, period: ProtoOaTrendbarPeriod) -> Result<(), String> {
+    async fn retain_trendbar(
+        &self,
+        symbol_id: i64,
+        period: ProtoOaTrendbarPeriod,
+    ) -> Result<(), String> {
         self.ensure_ready().await?;
         let account_id = self
             .inner
@@ -905,7 +905,11 @@ impl HubState {
         Ok(())
     }
 
-    async fn release_trendbar(&self, symbol_id: i64, period: ProtoOaTrendbarPeriod) -> Result<(), String> {
+    async fn release_trendbar(
+        &self,
+        symbol_id: i64,
+        period: ProtoOaTrendbarPeriod,
+    ) -> Result<(), String> {
         let account_id = match *self.inner.account_id.read().await {
             Some(id) => id,
             None => return Ok(()),
@@ -990,10 +994,7 @@ impl HubState {
             .read()
             .await
             .ok_or_else(|| "нет account_id".to_string())?;
-        let res = client
-            .trader(account_id)
-            .await
-            .map_err(|e| e.to_string())?;
+        let res = client.trader(account_id).await.map_err(|e| e.to_string())?;
         let trader = res.trader;
         let digits = trader.money_digits.unwrap_or(0);
         let scale = 10f64.powi(digits as i32);
@@ -1069,9 +1070,7 @@ async fn symbol_swap(
         .map_err(|e| (StatusCode::BAD_REQUEST, e))
 }
 
-async fn summary(
-    State(hub): State<HubState>,
-) -> Result<Json<SummaryDto>, (StatusCode, String)> {
+async fn summary(State(hub): State<HubState>) -> Result<Json<SummaryDto>, (StatusCode, String)> {
     hub.summary()
         .await
         .map(Json)
@@ -1138,7 +1137,10 @@ async fn quotes(
         } else {
             // поиск по alias
             for (k, v) in cache.iter() {
-                if symbol_candidates(s).iter().any(|c| c.eq_ignore_ascii_case(k)) {
+                if symbol_candidates(s)
+                    .iter()
+                    .any(|c| c.eq_ignore_ascii_case(k))
+                {
                     let mut q = v.clone();
                     q.symbol = s.clone();
                     out.push(q);

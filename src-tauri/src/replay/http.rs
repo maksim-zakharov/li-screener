@@ -33,8 +33,7 @@ pub async fn start_replay_server(cache_dir: PathBuf) -> Result<String, String> {
     if let Some(base) = replay_api_base() {
         return Ok(base.to_string());
     }
-    std::fs::create_dir_all(&cache_dir)
-        .map_err(|e| format!("mkdir replay cache: {e}"))?;
+    std::fs::create_dir_all(&cache_dir).map_err(|e| format!("mkdir replay cache: {e}"))?;
     let client = Client::new("https://erinrv.qscalp.ru", cache_dir)?;
     let store = Arc::new(Store::new(client));
     let state = AppState { store };
@@ -117,14 +116,15 @@ fn parse_counts(raw: Option<&str>) -> bool {
 async fn handle_archive_days(State(state): State<AppState>) -> Response {
     match state.store.list_archive_days().await {
         Ok(days) => Json(json!({ "days": days })).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response(),
     }
 }
 
-async fn handle_symbols(
-    State(state): State<AppState>,
-    Query(q): Query<CountsQuery>,
-) -> Response {
+async fn handle_symbols(State(state): State<AppState>, Query(q): Query<CountsQuery>) -> Response {
     let with_counts = parse_counts(q.counts.as_deref());
     let day = q.day.as_deref().map(str::trim).filter(|d| !d.is_empty());
     match state.store.list_symbols(day).await {
@@ -134,7 +134,11 @@ async fn handle_symbols(
             "day": day.unwrap_or("")
         }))
         .into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -150,18 +154,18 @@ async fn handle_availability(
     Query(q): Query<AvailabilityQuery>,
 ) -> Response {
     let with_counts = parse_counts(q.counts.as_deref());
-    match state
-        .store
-        .list_availability(&q.symbol, with_counts)
-        .await
-    {
+    match state.store.list_availability(&q.symbol, with_counts).await {
         Ok(days) => Json(json!({
             "symbol": q.symbol,
             "days": days,
             "counts": with_counts
         }))
         .into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -177,7 +181,11 @@ async fn handle_day_stats(
 ) -> Response {
     match state.store.day_stats(&q.symbol, &q.day).await {
         Ok(day) => Json(json!({ "day": day })).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response(),
     }
 }
 
@@ -286,7 +294,11 @@ async fn handle_events(State(state): State<AppState>, Query(q): Query<EventsQuer
             .await
         {
             Ok(result) => Json(result).into_response(),
-            Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))).into_response(),
+            Err(e) => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                Json(json!({ "error": e })),
+            )
+                .into_response(),
         };
     }
 
@@ -363,7 +375,11 @@ async fn handle_events(State(state): State<AppState>, Query(q): Query<EventsQuer
         .await
     {
         Ok(result) => Json(result).into_response(),
-        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "error": e }))).into_response(),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(json!({ "error": e })),
+        )
+            .into_response(),
     }
 }
 

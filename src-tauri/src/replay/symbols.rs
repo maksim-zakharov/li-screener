@@ -216,7 +216,10 @@ pub fn to_alor_name_with_day(qscalp_name: &str, day: &str) -> String {
     } else {
         alor_root.to_string()
     };
-    let month = month_number_by_code().get(&month_code).copied().unwrap_or(1);
+    let month = month_number_by_code()
+        .get(&month_code)
+        .copied()
+        .unwrap_or(1);
     format!("{alor_root}-{month:02}.{:02}", year % 100)
 }
 

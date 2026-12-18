@@ -176,9 +176,7 @@ impl Reader {
     }
 
     fn read_header(&mut self) -> Result<Header, String> {
-        let sig = self
-            .consume(SIGNATURE.len())
-            .map_err(|e| e.to_string())?;
+        let sig = self.consume(SIGNATURE.len()).map_err(|e| e.to_string())?;
         if sig != SIGNATURE {
             return Err("неверная сигнатура qsh".into());
         }
@@ -247,7 +245,8 @@ fn msk_fixed() -> chrono::FixedOffset {
 /// ms с 0001-01-01 → UTC (компоненты как MSK wall).
 fn time_from_year1_millis(ms: i64) -> DateTime<Utc> {
     let unix_ms = ms - MS_YEAR1_TO_UNIX;
-    let utc_wall = DateTime::<Utc>::from_timestamp_millis(unix_ms).unwrap_or(DateTime::<Utc>::UNIX_EPOCH);
+    let utc_wall =
+        DateTime::<Utc>::from_timestamp_millis(unix_ms).unwrap_or(DateTime::<Utc>::UNIX_EPOCH);
     let naive = NaiveDateTime::new(utc_wall.date_naive(), utc_wall.time());
     msk_fixed()
         .from_local_datetime(&naive)
@@ -412,8 +411,16 @@ fn materialize_book(
             });
         }
     }
-    bids.sort_by(|a, b| b.price.partial_cmp(&a.price).unwrap_or(std::cmp::Ordering::Equal));
-    asks.sort_by(|a, b| a.price.partial_cmp(&b.price).unwrap_or(std::cmp::Ordering::Equal));
+    bids.sort_by(|a, b| {
+        b.price
+            .partial_cmp(&a.price)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    asks.sort_by(|a, b| {
+        a.price
+            .partial_cmp(&b.price)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     if depth > 0 {
         if bids.len() > depth {
             bids.truncate(depth);

@@ -21,6 +21,7 @@ import { ScalpPage } from '@/pages/ScalpPage/ScalpPage'
 import { ScalpTwapOverlayPage } from '@/pages/ScalpPage/ScalpTwapOverlayPage'
 import { TradesPage } from '@/pages/TradesPage/TradesPage'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
+import { useTauriWindowRouteSync } from '@/tauri/useTauriWindowRouteSync'
 import { useIsMobile } from '@/useIsMobile'
 
 const BacktestingReplayPage = lazy(() =>
@@ -67,6 +68,12 @@ function BalancesRoute() {
   return <BalancesPage />
 }
 
+/** Пишет текущий маршрут окна в layout Tauri. */
+function TauriWindowRouteSync() {
+  useTauriWindowRouteSync()
+  return null
+}
+
 /** Корневой роутер приложения (HashRouter для GitHub Pages). */
 function App() {
   /** После рестарта Tauri — тихий логин MT5 / Vantage (балансы и котировки, не фильтры арбов). */
@@ -81,6 +88,7 @@ function App() {
   return (
     <ThemeProvider defaultTheme="dark" storageKey="li-screener-ui-theme">
       <HashRouter>
+        <TauriWindowRouteSync />
         <YandexMetrikaHits />
         <YandexMetrikaAlorUser />
         <Routes>

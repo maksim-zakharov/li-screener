@@ -3,6 +3,7 @@ import { SCALP_TWAP_DEFAULT_H, SCALP_TWAP_DEFAULT_W } from '@/pages/ScalpPage/sc
 import {
   hasTauriWindowIpc,
   resolveScalpTwapOverlayLabel,
+  resolveScalpTwapOverlayOpenSize,
   resolveScalpTwapOverlayUrl,
   SCALP_TWAP_OVERLAY_H,
   SCALP_TWAP_OVERLAY_W,
@@ -34,6 +35,13 @@ describe('размер overlay TWAP', () => {
     expect(SCALP_TWAP_OVERLAY_H).toBe(SCALP_TWAP_DEFAULT_H)
     expect(SCALP_TWAP_OVERLAY_W).toBe(320)
     expect(SCALP_TWAP_OVERLAY_H).toBe(360)
+  })
+
+  it('берёт размер текущего виджета', () => {
+    expect(resolveScalpTwapOverlayOpenSize({ width: 480, height: 420 })).toEqual({
+      width: 480,
+      height: 420,
+    })
   })
 })
 

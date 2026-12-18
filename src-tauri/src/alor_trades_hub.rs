@@ -121,16 +121,9 @@ struct RawPrint {
 }
 
 enum AlorCmd {
-    Subscribe {
-        guid: String,
-        symbol: String,
-    },
-    Unsubscribe {
-        guid: String,
-    },
-    SetToken {
-        access: String,
-    },
+    Subscribe { guid: String, symbol: String },
+    Unsubscribe { guid: String },
+    SetToken { access: String },
 }
 
 #[derive(Debug, Deserialize)]
@@ -199,12 +192,12 @@ fn trade_key(time_ms: i64, side: &str) -> (String, i64) {
     (format!("{bucket}|{side}"), bucket)
 }
 
-fn merge_prints(rows: &mut Vec<AggregatedTradeRow>, incoming: &[RawPrint]) -> Vec<AggregatedTradeRow> {
-    let mut map: HashMap<String, AggregatedTradeRow> = rows
-        .iter()
-        .cloned()
-        .map(|r| (r.key.clone(), r))
-        .collect();
+fn merge_prints(
+    rows: &mut Vec<AggregatedTradeRow>,
+    incoming: &[RawPrint],
+) -> Vec<AggregatedTradeRow> {
+    let mut map: HashMap<String, AggregatedTradeRow> =
+        rows.iter().cloned().map(|r| (r.key.clone(), r)).collect();
     let mut changed_keys = HashSet::new();
     for trade in incoming {
         if !(trade.time_ms > 0 && trade.price > 0.0 && trade.qty > 0.0) {
@@ -310,7 +303,10 @@ fn parse_trade_value(v: &Value, force_existing: bool) -> Option<(RawPrint, bool)
         time_ms = now_ms();
     }
     let existing = force_existing
-        || obj.get("existing").and_then(|x| x.as_bool()).unwrap_or(false)
+        || obj
+            .get("existing")
+            .and_then(|x| x.as_bool())
+            .unwrap_or(false)
         || obj.get("h").and_then(|x| x.as_bool()).unwrap_or(false);
     let id = obj.get("id").and_then(|x| match x {
         Value::String(s) if !s.trim().is_empty() => Some(s.trim().to_string()),
@@ -393,7 +389,11 @@ impl Hub {
             .await
             .map_err(|e| format!("Alor OAuth body: {e}"))?;
         if !status.is_success() {
-            return Err(format!("Alor OAuth HTTP {}: {}", status.as_u16(), &body[..body.len().min(200)]));
+            return Err(format!(
+                "Alor OAuth HTTP {}: {}",
+                status.as_u16(),
+                &body[..body.len().min(200)]
+            ));
         }
         let parsed: Value =
             serde_json::from_str(&body).map_err(|e| format!("Alor OAuth json: {e}"))?;
@@ -583,7 +583,8 @@ impl Hub {
                 st.flush_started = true;
                 let room_flush = room.clone();
                 tokio::spawn(async move {
-                    let mut tick = tokio::time::interval(Duration::from_millis(AGGREGATE_MS as u64));
+                    let mut tick =
+                        tokio::time::interval(Duration::from_millis(AGGREGATE_MS as u64));
                     loop {
                         tick.tick().await;
                         let listeners = room_flush.state.lock().listeners;
@@ -716,8 +717,7 @@ impl Hub {
                 *hub.inner.alor_cmd_tx.lock() = Some(new_tx);
                 cmd_rx = new_rx;
                 // resubscribe active rooms
-                let rooms: Vec<Arc<TapeRoom>> =
-                    hub.inner.rooms.lock().values().cloned().collect();
+                let rooms: Vec<Arc<TapeRoom>> = hub.inner.rooms.lock().values().cloned().collect();
                 for room in rooms {
                     let listeners = room.state.lock().listeners;
                     if listeners == 0 {
@@ -969,16 +969,13 @@ async fn ws_handler(ws: WebSocketUpgrade, State(hub): State<Hub>) -> impl IntoRe
 async fn client_ws(socket: WebSocket, hub: Hub) {
     let (mut sink, mut stream) = socket.split();
     let _ = sink
-        .send(Message::Text(
-            json!({ "type": "ready" }).to_string().into(),
-        ))
+        .send(Message::Text(json!({ "type": "ready" }).to_string().into()))
         .await;
 
     // subId → symbol
     let mut subs: HashMap<String, String> = HashMap::new();
     // symbol → broadcast receiver task cancel via drop of oneshot? use join handles
-    let mut room_tasks: HashMap<String, oneshot::Sender<()>> =
-        HashMap::new();
+    let mut room_tasks: HashMap<String, oneshot::Sender<()>> = HashMap::new();
     let (out_tx, mut out_rx) = mpsc::unbounded_channel::<String>();
 
     loop {

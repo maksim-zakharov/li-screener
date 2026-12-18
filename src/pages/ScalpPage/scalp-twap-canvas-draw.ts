@@ -21,6 +21,45 @@ export const SCALP_TWAP_PAD_X = 6
 /** Толщина левой полоски стороны, как в списке TWAP. */
 export const SCALP_TWAP_SIDE_BORDER_W = 3
 
+/** Раскладка колонок таблицы TWAP. */
+export interface ScalpTwapColumnLayout {
+  /** Ширина колонки времени */
+  timeW: number
+  /** Ширина колонки объёма */
+  qtyW: number
+  /** Ширина колонки ударов */
+  hitsW: number
+  /** Правый край колонки ударов */
+  hitsX: number
+}
+
+/**
+ * Колонки таблицы TWAP тянутся вместе с шириной окна.
+ */
+export function resolveScalpTwapColumnLayout(cssW: number): ScalpTwapColumnLayout {
+  const width = Math.max(1, cssW)
+  const timeW = Math.round(width * 0.36)
+  const qtyW = Math.round(width * 0.16)
+  const hitsW = Math.round(width * 0.2)
+  return {
+    timeW,
+    qtyW,
+    hitsW,
+    hitsX: timeW + qtyW + hitsW - SCALP_TWAP_PAD_X,
+  }
+}
+
+/**
+ * CSS-размер canvas: сначала контейнер, иначе сам canvas.
+ */
+export function resolveScalpTwapCanvasCssSize(canvas: HTMLCanvasElement): { w: number; h: number } {
+  const host = canvas.parentElement
+  return {
+    w: Math.max(1, host?.clientWidth || canvas.clientWidth || 1),
+    h: Math.max(1, host?.clientHeight || canvas.clientHeight || 1),
+  }
+}
+
 /** Тема canvas-таблицы TWAP. */
 export interface ScalpTwapCanvasTheme {
   /** Фон окна */
@@ -97,8 +136,7 @@ export function drawScalpTwapCanvas(
   emptyText: string,
   theme: ScalpTwapCanvasTheme,
 ): void {
-  const cssW = Math.max(1, canvas.clientWidth || canvas.parentElement?.clientWidth || 1)
-  const cssH = Math.max(1, canvas.clientHeight || canvas.parentElement?.clientHeight || 1)
+  const { w: cssW, h: cssH } = resolveScalpTwapCanvasCssSize(canvas)
   const { dpr } = syncScalpingOrderbookCanvasSize(canvas, cssW, cssH)
   const ctx = canvas.getContext('2d')
   if (!ctx) return
@@ -107,10 +145,7 @@ export function drawScalpTwapCanvas(
   ctx.fillStyle = theme.card
   ctx.fillRect(0, 0, cssW, cssH)
 
-  const timeW = Math.round(cssW * 0.36)
-  const qtyW = Math.round(cssW * 0.16)
-  const hitsW = Math.round(cssW * 0.2)
-  const hitsX = timeW + qtyW + hitsW - SCALP_TWAP_PAD_X
+  const { timeW, qtyW, hitsX } = resolveScalpTwapColumnLayout(cssW)
   const bodyTop = SCALP_TWAP_HEADER_H
   const bodyH = Math.max(0, cssH - bodyTop)
   const clampedScroll = clampScalpTwapScroll(scrollY, rows.length, cssH)

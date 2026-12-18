@@ -1,4 +1,3 @@
-import { LogicalSize } from '@tauri-apps/api/dpi'
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow'
 import {
   SCALP_TWAP_DEFAULT_H,
@@ -45,13 +44,32 @@ export function resolveScalpTwapOverlayUrl(
   return `${normalizedBase}index.html#/scalp-twap?symbol=${encodeURIComponent(symbol.trim())}`
 }
 
+/** Размер overlay при открытии из виджета. */
+export interface ScalpTwapOverlayOpenSize {
+  /** Ширина окна */
+  width: number
+  /** Высота окна */
+  height: number
+}
+
+/**
+ * Размер нового overlay: как у виджета, не меньше минимума.
+ */
+export function resolveScalpTwapOverlayOpenSize(
+  size?: Partial<ScalpTwapOverlayOpenSize>,
+): ScalpTwapOverlayOpenSize {
+  return {
+    width: Math.max(SCALP_TWAP_MIN_W, Math.round(size?.width ?? SCALP_TWAP_OVERLAY_W)),
+    height: Math.max(SCALP_TWAP_MIN_H, Math.round(size?.height ?? SCALP_TWAP_OVERLAY_H)),
+  }
+}
+
 /**
  * Поднимает уже открытое overlay-окно TWAP.
  */
 async function focusScalpTwapOverlayWindow(win: WebviewWindow): Promise<void> {
   await win.unminimize().catch(() => undefined)
   await win.show().catch(() => undefined)
-  await win.setSize(new LogicalSize(SCALP_TWAP_OVERLAY_W, SCALP_TWAP_OVERLAY_H)).catch(() => undefined)
   await win.setAlwaysOnTop(true).catch(() => undefined)
   await win.setFocus().catch(() => undefined)
 }
@@ -60,7 +78,10 @@ async function focusScalpTwapOverlayWindow(win: WebviewWindow): Promise<void> {
  * Открывает (или фокусирует) отдельное always-on-top окно TWAP поверх других программ.
  * Без Tauri IPC возвращает `false`.
  */
-export async function openScalpTwapOverlayWindow(symbol: string): Promise<boolean> {
+export async function openScalpTwapOverlayWindow(
+  symbol: string,
+  size?: Partial<ScalpTwapOverlayOpenSize>,
+): Promise<boolean> {
   const nextSymbol = symbol.trim()
   if (!nextSymbol || !hasTauriWindowIpc()) {
     return false
@@ -73,12 +94,13 @@ export async function openScalpTwapOverlayWindow(symbol: string): Promise<boolea
     return true
   }
 
+  const overlaySize = resolveScalpTwapOverlayOpenSize(size)
   return await new Promise<boolean>((resolve, reject) => {
     const win = new WebviewWindow(label, {
       url: resolveScalpTwapOverlayUrl(nextSymbol),
       title: `TWAP ${nextSymbol}`,
-      width: SCALP_TWAP_OVERLAY_W,
-      height: SCALP_TWAP_OVERLAY_H,
+      width: overlaySize.width,
+      height: overlaySize.height,
       minWidth: SCALP_TWAP_MIN_W,
       minHeight: SCALP_TWAP_MIN_H,
       decorations: false,

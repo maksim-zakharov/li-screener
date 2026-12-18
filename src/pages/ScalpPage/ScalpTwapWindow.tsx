@@ -1,4 +1,5 @@
 import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { ExternalLink } from 'lucide-react'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
 import { cn } from '@/lib/utils'
 import {
@@ -11,6 +12,7 @@ import { ScalpTwapCanvas } from '@/pages/ScalpPage/ScalpTwapCanvas'
 import { useScalpTwapTape } from '@/pages/ScalpPage/use-scalp-twap-tape'
 import { ScalpWidgetHeader } from '@/pages/ScalpPage/ScalpWidgetHeader'
 import type { ScalpChartDockSide, ScalpChartFloatLayout } from '@/pages/ScalpPage/scalp-workspace-storage'
+import { hasTauriWindowIpc, openScalpTwapOverlayWindow } from '@/tauri/scalp-twap-overlay-window'
 
 interface ScalpTwapWindowProps {
   /** Тикер */
@@ -55,6 +57,15 @@ export function ScalpTwapWindow({
 }: ScalpTwapWindowProps) {
   const rootRef = useRef<HTMLElement | null>(null)
   const { groups, tokenMissing, emptyText } = useScalpTwapTape(symbol)
+  const canPopOut = hasTauriWindowIpc()
+
+  const onPopOut = () => {
+    void openScalpTwapOverlayWindow(symbol, { width: layout.w, height: layout.h })
+      .then((opened) => {
+        if (opened) onRemove()
+      })
+      .catch(() => undefined)
+  }
 
   const onDockResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!dockSide) return
@@ -131,6 +142,15 @@ export function ScalpTwapWindow({
           if (!origin) return
           onHeaderPointerDown(event, origin)
         }}
+        extraAction={
+          canPopOut
+            ? {
+                label: `Открыть TWAP ${symbol} в отдельном окне`,
+                onClick: onPopOut,
+                icon: <ExternalLink className="size-3" />,
+              }
+            : undefined
+        }
       />
       <div className="relative min-h-0 flex-1">
         {tokenMissing ? (

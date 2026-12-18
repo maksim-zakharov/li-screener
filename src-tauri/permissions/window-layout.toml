@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-window-layout"
+description = "Сохранение маршрута и геометрии окон Tauri"
+commands.allow = ["report_window_route", "persist_window_layout"]

@@ -193,12 +193,11 @@ async fn api_entry(State(hub): State<CassandraHub>, req: Request) -> Response {
     let path = uri.path().to_string();
     let query = uri.query().map(str::to_string);
     let email_from_query = query_param(query.as_deref(), "email");
-    let sub = path.strip_prefix("/cassandra-api").unwrap_or("").to_string();
-    let upstream_path = if sub.is_empty() {
-        "/".to_string()
-    } else {
-        sub
-    };
+    let sub = path
+        .strip_prefix("/cassandra-api")
+        .unwrap_or("")
+        .to_string();
+    let upstream_path = if sub.is_empty() { "/".to_string() } else { sub };
 
     let body_bytes = match axum::body::to_bytes(req.into_body(), 8 * 1024 * 1024).await {
         Ok(b) => b,
