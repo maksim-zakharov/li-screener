@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { flushSync } from 'react-dom'
 import { cn } from '@/lib/utils'
+import type { ArbPair } from '@/arbitrages/arb-pairs'
 import { formatArbNumber, type ArbQuoteRow } from '@/arbitrages/arb-quote'
 import {
   setArbBrokerChartPositions,
@@ -79,6 +80,8 @@ interface ArbPositionRowView {
 interface ArbPositionsPanelProps {
   /** Текущий спред на графике — дефолт в модалке */
   selectedTicker: string
+  /** Доступные спреды для «Добавить позицию» (включая FXPRO) */
+  pairs: readonly ArbPair[]
   /** Live-котировки спредов (тот же store, что список слева) */
   quotes: Readonly<Record<string, ArbQuoteRow>>
   /** Выбор спреда в вотчлисте и на графике */
@@ -93,6 +96,7 @@ interface ArbPositionsPanelProps {
  */
 export function ArbPositionsPanel({
   selectedTicker,
+  pairs,
   quotes,
   onSelectTicker,
   className,
@@ -289,6 +293,7 @@ export function ArbPositionsPanel({
         onOpenChange={onDialogOpenChange}
         defaultTicker={selectedTicker}
         editingPosition={editingPosition}
+        pairs={pairs}
         onSave={onSave}
       />
 

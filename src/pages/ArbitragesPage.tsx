@@ -378,6 +378,7 @@ export function ArbitragesPage() {
           {mobileTab === 'positions' ? (
             <ArbPositionsPanel
               selectedTicker={selected.ticker}
+              pairs={allPairs}
               quotes={quotes}
               onSelectTicker={(ticker) => {
                 const pair = allPairs.find((item) => item.ticker === ticker)
@@ -437,6 +438,7 @@ export function ArbitragesPage() {
         </div>
         <ArbPositionsPanel
           selectedTicker={selected.ticker}
+          pairs={allPairs}
           quotes={quotes}
           onSelectTicker={(ticker) => {
             const pair = allPairs.find((item) => item.ticker === ticker)

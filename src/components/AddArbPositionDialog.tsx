@@ -3,6 +3,7 @@ import {
   ARB_PAIRS,
   arbPairLegCodes,
   resolveLegLots,
+  roundLotQty,
   type ArbPair,
 } from '@/arbitrages/arb-pairs'
 import { formatArbNumber } from '@/arbitrages/arb-quote'
@@ -47,6 +48,8 @@ interface AddArbPositionDialogProps {
   defaultTicker?: string
   /** Редактируемая позиция (null/undefined = создание) */
   editingPosition?: ArbPosition | null
+  /** Доступные спреды (MOEX + FXPRO / брокеры + кастом) */
+  pairs: readonly ArbPair[]
   /** Сохранение (создать или обновить) */
   onSave: (position: ArbPosition) => void
 }
@@ -68,15 +71,17 @@ export function AddArbPositionDialog({
   onOpenChange,
   defaultTicker,
   editingPosition,
+  pairs,
   onSave,
 }: AddArbPositionDialogProps) {
   const isEdit = editingPosition != null
+  const fallbackPair = pairs[0] ?? ARB_PAIRS[0]!
   const initialPair = useMemo(() => {
     if (editingPosition) {
-      return resolvePair(editingPosition.ticker) ?? ARB_PAIRS[0]!
+      return resolvePair(editingPosition.ticker, pairs) ?? fallbackPair
     }
-    return resolvePair(defaultTicker) ?? ARB_PAIRS[0]!
-  }, [defaultTicker, editingPosition])
+    return resolvePair(defaultTicker, pairs) ?? fallbackPair
+  }, [defaultTicker, editingPosition, fallbackPair, pairs])
 
   const [ticker, setTicker] = useState(initialPair.ticker)
   const [side, setSide] = useState<ArbPositionSide>('buy')
@@ -85,7 +90,10 @@ export function AddArbPositionDialog({
   const [stopLoss, setStopLoss] = useState('')
   const [error, setError] = useState<string | null>(null)
 
-  const selectedPair = useMemo(() => resolvePair(ticker) ?? initialPair, [initialPair, ticker])
+  const selectedPair = useMemo(
+    () => resolvePair(ticker, pairs) ?? initialPair,
+    [initialPair, pairs, ticker],
+  )
   const selectedCodes = useMemo(() => arbPairLegCodes(selectedPair), [selectedPair])
   const dynamicLots = useMetalTripleLots(selectedPair, selectedCodes)
   const effectivePair = useMemo(
@@ -101,8 +109,11 @@ export function AddArbPositionDialog({
     if (!open) {
       return
     }
+    if (!fallbackPair) {
+      return
+    }
     if (editingPosition) {
-      const pair = resolvePair(editingPosition.ticker) ?? ARB_PAIRS[0]!
+      const pair = resolvePair(editingPosition.ticker, pairs) ?? fallbackPair
       setTicker(pair.ticker)
       setSide(resolvePositionSide(editingPosition))
       setLegs(buildLegDraftsFromPosition(pair, editingPosition))
@@ -111,14 +122,14 @@ export function AddArbPositionDialog({
       setError(null)
       return
     }
-    const pair = resolvePair(defaultTicker) ?? ARB_PAIRS[0]!
+    const pair = resolvePair(defaultTicker, pairs) ?? fallbackPair
     setTicker(pair.ticker)
     setSide('buy')
     setLegs(buildLegDrafts(pair))
     setTakeProfit('')
     setStopLoss('')
     setError(null)
-  }, [open, defaultTicker, editingPosition])
+  }, [open, defaultTicker, editingPosition, fallbackPair, pairs])
 
   /** Для новых позиций подставляем qty после прихода LAST ED/металла. */
   useEffect(() => {
@@ -145,7 +156,7 @@ export function AddArbPositionDialog({
 
   const onTickerChange = (nextTicker: string) => {
     setTicker(nextTicker)
-    const pair = resolvePair(nextTicker)
+    const pair = resolvePair(nextTicker, pairs)
     if (pair) {
       setLegs(buildLegDrafts(pair))
     }
@@ -169,7 +180,7 @@ export function AddArbPositionDialog({
   }, [legs, ticker])
 
   const onSubmit = () => {
-    const pair = resolvePair(ticker)
+    const pair = resolvePair(ticker, pairs)
     if (!pair) {
       setError('Выберите спред')
       return
@@ -187,7 +198,7 @@ export function AddArbPositionDialog({
         setError(`Укажите объём для ${leg.code}`)
         return
       }
-      parsedLegs.push({ code: leg.code, avgPrice, qty: Math.round(qty) })
+      parsedLegs.push({ code: leg.code, avgPrice, qty: roundLotQty(qty) })
       priceByCode[leg.code] = avgPrice
     }
     const avgSpread = computeCompositePriceFromLegPrices(pair.ticker, priceByCode)
@@ -237,7 +248,7 @@ export function AddArbPositionDialog({
                 <SelectValue placeholder="Спред" />
               </SelectTrigger>
               <SelectContent className="max-h-72">
-                {ARB_PAIRS.map((pair) => (
+                {pairs.map((pair) => (
                   <SelectItem key={pair.id} value={pair.ticker}>
                     {pair.ticker}
                   </SelectItem>
@@ -295,9 +306,9 @@ export function AddArbPositionDialog({
                   Объём, лот
                   <Input
                     type="number"
-                    inputMode="numeric"
-                    min={1}
-                    step={1}
+                    inputMode="decimal"
+                    min={0}
+                    step="any"
                     value={leg.qty}
                     onChange={(e) => onLegChange(index, { qty: e.target.value })}
                     className="h-8"
@@ -356,11 +367,14 @@ export function AddArbPositionDialog({
   )
 }
 
-function resolvePair(ticker: string | undefined): ArbPair | undefined {
+function resolvePair(
+  ticker: string | undefined,
+  pairs: readonly ArbPair[],
+): ArbPair | undefined {
   if (!ticker?.trim()) {
     return undefined
   }
-  return ARB_PAIRS.find((pair) => pair.ticker === ticker || pair.id === ticker)
+  return pairs.find((pair) => pair.ticker === ticker || pair.id === ticker)
 }
 
 function buildLegDrafts(pair: ArbPair): LegDraft[] {
