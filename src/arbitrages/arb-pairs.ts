@@ -262,6 +262,8 @@ export interface ForexBrokerSymbolMask {
   eurRub?: string
   /** CNY/RUB спот */
   cnyRub?: string
+  /** EUR/USD спот для хеджа ED (FXPRO `EURUSD`) */
+  eurUsd?: string
 }
 
 /**
@@ -282,6 +284,7 @@ export const FOREX_BROKER_SYMBOL_MASKS: Record<
     natgas: 'NAT.GAS',
     usdCnh: 'USDCNH',
     eurCnh: 'EURCNH',
+    eurUsd: 'EURUSD',
   },
   ALFAFX: {
     xau: 'XAUUSD',
@@ -381,11 +384,13 @@ function fxproCnhTriplePair(ticker: string, description = ''): ArbPair {
 
 /**
  * Лотности MOEX ↔ FXPRO из arbitrage-calculator `XpbeeCalculator`
- * (GOLD/XAUUSD_xp, SILV/XAGUSD_xp, PLT/XPTUSD_xp, PLD/XPDUSD_xp).
+ * (GOLD/XAUUSD_xp, SILV/XAGUSD_xp, PLT/XPTUSD_xp, PLD/XPDUSD_xp, ED/EURUSD).
  */
 const FXPRO_XP_LOTS_BY_MOEX_ROOT: Readonly<
   Record<string, { lotRatios: number[]; defaultBaseLots: number }>
 > = {
+  /** 1 ED ↔ 0.01 EURUSD (FxproCalculator ED/EURUSD) */
+  ED: { lotRatios: [1, 0.01], defaultBaseLots: 1 },
   /** 1 GOLD ↔ 0.01 XAUUSD */
   GOLD: { lotRatios: [1, 0.01], defaultBaseLots: 1 },
   /** 5 SILV ↔ 0.01 XAGUSD (ratio 1 : 0.002) */
@@ -446,12 +451,18 @@ function forexBrokerGoldSilverBasisPair(
 
 /**
  * Набор MOEX ↔ forex по маске брокера.
- * FXPRO: металлы + CNH-тройники; Alfa/BCS: металлы + RUB-пары (+ CNY-cross если есть в маске).
+ * FXPRO: металлы + ED/EURUSD + CNH-тройники; Alfa/BCS: металлы + RUB-пары (+ CNY-cross если есть в маске).
  */
 function buildForexBrokerPairs(broker: ArbForexBrokerPrefix, label: string): ArbPair[] {
   const mask = FOREX_BROKER_SYMBOL_MASKS[broker]
   const out: ArbPair[] = []
 
+  if (mask.eurUsd) {
+    out.push(
+      forexBrokerMoexPair(broker, 'ED-3.27', mask.eurUsd, `ED · FORTS / ${label}`),
+      forexBrokerMoexPair(broker, 'ED-6.27', mask.eurUsd, `ED · FORTS / ${label}`),
+    )
+  }
   if (mask.xau) {
     out.push(
       forexBrokerMoexPair(broker, 'GOLD-3.27', mask.xau, `GOLD · FORTS / ${label}`),
@@ -1281,7 +1292,7 @@ export const ARB_GATE_PAIRS: ArbPair[] = [
 
 /**
  * MOEX ↔ FXPRO (только Tauri / локальный cTrader hub).
- * Металлы / CNH-тройки: лотности из arbitrage-calculator XpbeeCalculator (`*_xp`).
+ * Металлы / ED/EURUSD / CNH-тройки: лотности из arbitrage-calculator FxproCalculator.
  */
 export const ARB_FXPRO_PAIRS: ArbPair[] = buildForexBrokerPairs('FXPRO', 'FXPRO')
 

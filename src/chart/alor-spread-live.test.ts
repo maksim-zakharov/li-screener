@@ -93,6 +93,16 @@ describe('mergeSpreadHistoryForwardFill', () => {
   })
 })
 
+describe('parseCompositeTicker ED/FXPRO:EURUSD', () => {
+  it('обе ноги без display-делителя: котировки уже в одном масштабе EURUSD', () => {
+    const legs = parseCompositeTicker('ED-3.27/FXPRO:EURUSD')
+    expect(legs).toEqual([
+      { code: 'ED-3.27', factor: 1, divisor: 1 },
+      { code: 'FXPRO:EURUSD', factor: 1, divisor: 1 },
+    ])
+  })
+})
+
 describe('mergeCompositeHistory + external', () => {
   it('BYBIT-нога включает forward-fill', () => {
     expect(isExternalCompositeLegCode('BYBIT:XPTUSDT')).toBe(true)

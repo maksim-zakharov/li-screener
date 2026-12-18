@@ -14,6 +14,7 @@ const FXPRO_BARE = new Set([
   'XPDUSD',
   'USDCNH',
   'EURCNH',
+  'EURUSD',
 ])
 
 /**
