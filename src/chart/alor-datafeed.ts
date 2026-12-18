@@ -3,10 +3,12 @@ import type {
   Bar,
   DatafeedConfiguration,
   DatafeedErrorCallback,
+  GetMarksCallback,
   HistoryCallback,
   IBasicDataFeed,
   IDatafeedQuotesApi,
   LibrarySymbolInfo,
+  Mark,
   OnReadyCallback,
   PeriodParams,
   QuoteData,
@@ -123,6 +125,7 @@ import {
   type FairRateSeries,
 } from '@/chart/chart-fair-quarterly'
 import { processChartBarForAlerts } from '@/chart/chart-price-alerts'
+import { getArbSiTwapMarksForRange } from '@/chart/arb-si-twap'
 
 /** Нога Alor/MOEX (не CEX / FXPRO / MT5 / Vantage). */
 function isAlorLegCode(code: string): boolean {
@@ -173,7 +176,7 @@ const configurationData: DatafeedConfiguration = {
     { name: 'Акции', value: 'stock' },
     { name: 'Forex', value: 'forex' },
   ],
-  supports_marks: false,
+  supports_marks: true,
   supports_timescale_marks: false,
   supports_time: true,
 }
@@ -547,6 +550,20 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     onError: DatafeedErrorCallback,
   ): void {
     void this.fetchBars(symbolInfo, resolution, periodParams, onResult, onError)
+  }
+
+  /**
+   * Bar marks TWAP SI (точки). Пусто, если оверлей не загружен.
+   */
+  getMarks(
+    symbolInfo: LibrarySymbolInfo,
+    from: number,
+    to: number,
+    onDataCallback: GetMarksCallback<Mark>,
+    resolution: ResolutionString,
+  ): void {
+    const ticker = String(symbolInfo.ticker || symbolInfo.name || '')
+    onDataCallback(getArbSiTwapMarksForRange(ticker, from, to, resolution))
   }
 
   subscribeBars(

@@ -1,9 +1,14 @@
+import { useState } from 'react'
 import {
   type ArbCategoryId,
   type ArbForexAvailability,
   type ArbSourceId,
   type ArbSpreadTypeId,
 } from '@/arbitrages/arb-pairs'
+import {
+  loadArbSiTwapEnabled,
+  saveArbSiTwapEnabled,
+} from '@/arbitrages/arb-si-twap-settings'
 import { Button } from '@/components/ui/button'
 import { Checkbox, CheckboxLabel } from '@/components/ui/checkbox'
 import {
@@ -14,6 +19,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
+import { isTauriShell } from '@/tauri/is-tauri-shell'
 
 /** Иконки источников. */
 const SOURCE_ICON: Partial<Record<ArbSourceId, string>> = {
@@ -134,6 +140,15 @@ export function ArbListSettingsDialog({
     onCategoriesChange(next)
   }
 
+  const showSiTwap = isTauriShell()
+  const [siTwapEnabled, setSiTwapEnabled] = useState(() => loadArbSiTwapEnabled())
+
+  const toggleSiTwap = () => {
+    const next = !siTwapEnabled
+    setSiTwapEnabled(next)
+    saveArbSiTwapEnabled(next)
+  }
+
   const toggleSpreadType = (id: ArbSpreadTypeId) => {
     const next = new Set(spreadTypes)
     if (next.has(id)) {
@@ -230,6 +245,25 @@ export function ArbListSettingsDialog({
               })}
             </div>
           </section>
+
+          {showSiTwap ? (
+            <section className="flex flex-col gap-2">
+              <h3 className="text-sm font-medium text-foreground">График</h3>
+              <CheckboxLabel className="flex min-w-0 cursor-pointer items-center gap-2 rounded-md px-1 py-1.5 hover:bg-muted/50">
+                <Checkbox
+                  checked={siTwapEnabled}
+                  onCheckedChange={() => toggleSiTwap()}
+                  aria-label="TWAP SI на графике"
+                />
+                <span className="flex min-w-0 flex-col">
+                  <span className="truncate text-sm">TWAP SI на графике</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    Архив qscalp и сделки SI, точки и тултип
+                  </span>
+                </span>
+              </CheckboxLabel>
+            </section>
+          ) : null}
 
           <Button type="button" variant="secondary" className="self-end" onClick={() => onOpenChange(false)}>
             Готово

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import type {
   ChartingLibraryFeatureset,
   IBrokerTerminal,
@@ -26,7 +26,71 @@ import {
 import { createLocalChartSaveLoadAdapter } from '@/chart/chart-save-load-adapter'
 import { useChartAlertLines } from '@/chart/use-chart-alert-lines'
 import { useChartFairSiOverlay } from '@/chart/use-chart-fair-si-overlay'
+import { getArbSiTwapMarkTooltip } from '@/chart/arb-si-twap'
+import { useChartSiTwapOverlay } from '@/chart/use-chart-si-twap-overlay'
 import { CHARTING_LIBRARY_PATH } from '@/lib/charting-library-path'
+
+/** Строка pinned-тултипа TWAP. */
+interface AlorChartTwapTooltipLine {
+  /** Ключ */
+  key: string
+  /** Заголовок TWAP */
+  header: boolean
+  /** Префикс ноги */
+  prefix: string
+  /** BUY / SELL */
+  side: string
+  /** Хвост строки */
+  rest: string
+  /** Цвет стороны */
+  sideClass: string
+}
+
+/**
+ * Разбирает текст тултипа TWAP на строки UI.
+ */
+function parseAlorChartTwapTooltipLines(text: string): AlorChartTwapTooltipLine[] {
+  const out: AlorChartTwapTooltipLine[] = []
+  const lines = text.split('\n')
+  for (let index = 0; index < lines.length; index += 1) {
+    const trimmed = lines[index]?.trim() ?? ''
+    if (!trimmed) {
+      continue
+    }
+    if (trimmed === 'TWAP') {
+      out.push({
+        key: `h-${index}`,
+        header: true,
+        prefix: '',
+        side: '',
+        rest: 'TWAP',
+        sideClass: '',
+      })
+      continue
+    }
+    const sideMatch = /^(.*?· )?(BUY|SELL)(.*)$/.exec(trimmed)
+    if (!sideMatch) {
+      out.push({
+        key: `l-${index}`,
+        header: false,
+        prefix: '',
+        side: '',
+        rest: trimmed,
+        sideClass: '',
+      })
+      continue
+    }
+    out.push({
+      key: `l-${index}`,
+      header: false,
+      prefix: sideMatch[1] ?? '',
+      side: sideMatch[2] ?? '',
+      rest: sideMatch[3] ?? '',
+      sideClass: sideMatch[2] === 'BUY' ? 'text-emerald-400' : 'text-red-400',
+    })
+  }
+  return out
+}
 
 interface AlorChartProps {
   /** Тикер MOEX */
@@ -165,6 +229,13 @@ export function AlorChart({
   const [chartEpoch, setChartEpoch] = useState(0)
   /** Бамп после chartReady — чтобы setSymbol сработал, когда iframe уже есть. */
   const [chartReadyVersion, setChartReadyVersion] = useState(0)
+  const pointerRef = useRef({ x: 0, y: 0 })
+  const [twapTooltip, setTwapTooltip] = useState<{
+    id: string
+    text: string
+    x: number
+    y: number
+  } | null>(null)
 
   useEffect(() => {
     const onTokenChanged = () => {
@@ -316,6 +387,42 @@ export function AlorChart({
       } catch (err) {
         console.warn('AlorChart onPlusClick:', err)
       }
+      try {
+        chartWidget.subscribe('mouse_down', (params) => {
+          const rect = containerRef.current?.getBoundingClientRect()
+          pointerRef.current = {
+            x: params.clientX - (rect?.left ?? 0),
+            y: params.clientY - (rect?.top ?? 0),
+          }
+        })
+      } catch (err) {
+        console.warn('AlorChart mouse_down:', err)
+      }
+      try {
+        chartWidget.subscribe('onMarkClick', (markId) => {
+          if (widgetRef.current !== chartWidget) {
+            return
+          }
+          const tip = getArbSiTwapMarkTooltip(markId)
+          if (!tip) {
+            setTwapTooltip(null)
+            return
+          }
+          const id = String(markId)
+          setTwapTooltip((prev) =>
+            prev?.id === id
+              ? null
+              : {
+                  id,
+                  text: tip,
+                  x: pointerRef.current.x,
+                  y: pointerRef.current.y,
+                },
+          )
+        })
+      } catch (err) {
+        console.warn('AlorChart onMarkClick:', err)
+      }
       setChartReadyVersion((v) => v + 1)
       /**
        * load_last_chart подменяет тикер после ready — ещё раз жёстко ставим props.
@@ -336,6 +443,7 @@ export function AlorChart({
       } catch {
         // ignore
       }
+      setTwapTooltip(null)
       try {
         brokerRef.current?.destroy()
       } catch {
@@ -368,11 +476,34 @@ export function AlorChart({
 
   useChartAlertLines(widgetRef, symbol, chartReadyVersion)
   useChartFairSiOverlay(widgetRef, chartReadyVersion, symbol)
+  const siTwap = useChartSiTwapOverlay(widgetRef, chartReadyVersion, symbol)
 
   const sizeStyle = typeof height === 'number' ? { height } : { height }
+  const twapStatusText = siTwap.status
+  const twapLines = twapTooltip ? parseAlorChartTwapTooltipLines(twapTooltip.text) : []
+  const twapTooltipStyle = twapTooltip
+    ? { left: twapTooltip.x + 12, top: twapTooltip.y + 12 }
+    : undefined
+
+  const handleChartMouseMove = (event: MouseEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect()
+    pointerRef.current = {
+      x: event.clientX - rect.left,
+      y: event.clientY - rect.top,
+    }
+  }
+
+  const handleChartMouseDown = () => {
+    setTwapTooltip(null)
+  }
 
   return (
-    <div className="relative size-full min-h-0 overflow-hidden bg-tmp-17181e" style={sizeStyle}>
+    <div
+      className="relative size-full min-h-0 overflow-hidden bg-tmp-17181e"
+      style={sizeStyle}
+      onMouseMove={handleChartMouseMove}
+      onMouseDown={handleChartMouseDown}
+    >
       {tokenMissing ? (
         <div className="absolute inset-0 z-10 flex items-center justify-center bg-tmp-17181e px-4">
           <div className="w-full max-w-md rounded-md border border-[rgba(166,189,213,0.2)] bg-[rgb(19,19,23)] px-4 py-4 shadow-lg">
@@ -387,6 +518,37 @@ export function AlorChart({
       {error ? (
         <div className="absolute inset-x-0 top-0 z-10 bg-destructive/20 px-3 py-2 text-sm text-destructive">
           {error}
+        </div>
+      ) : null}
+      {twapStatusText ? (
+        <div className="pointer-events-none absolute left-2 top-2 z-10 rounded bg-black/55 px-2 py-1 text-[11px] text-muted-foreground">
+          {twapStatusText}
+        </div>
+      ) : null}
+      {twapTooltip ? (
+        <div
+          className="pointer-events-auto absolute z-20 max-w-xs rounded-md border border-[rgba(166,189,213,0.25)] bg-[rgb(19,19,23)] px-2.5 py-2 text-xs shadow-lg"
+          style={twapTooltipStyle}
+          role="status"
+          onMouseDown={(event) => event.stopPropagation()}
+        >
+          {twapLines.map((line) =>
+            line.header ? (
+              <div key={line.key} className="mb-0.5 font-semibold text-foreground">
+                {line.rest}
+              </div>
+            ) : line.side ? (
+              <div key={line.key}>
+                {line.prefix ? <span className="text-muted-foreground">{line.prefix}</span> : null}
+                <span className={`font-semibold ${line.sideClass}`}>{line.side}</span>
+                <span className="text-muted-foreground">{line.rest}</span>
+              </div>
+            ) : (
+              <div key={line.key} className="text-muted-foreground">
+                {line.rest}
+              </div>
+            ),
+          )}
         </div>
       ) : null}
       <div ref={containerRef} className="size-full min-h-0" />
