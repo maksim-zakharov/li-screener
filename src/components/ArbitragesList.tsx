@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { Plus, Search, Settings2, Star, Trash2 } from 'lucide-react'
 import {
   loadArbListFavorites,
@@ -20,6 +27,11 @@ import { useArbBbDelta } from '@/arbitrages/useArbBbDelta'
 import { useArbQuotes } from '@/arbitrages/useArbQuotes'
 import { ArbInstrumentSearchDialog } from '@/components/ArbInstrumentSearchDialog'
 import { ArbListSettingsDialog } from '@/components/ArbListSettingsDialog'
+import {
+  clampArbDetailsCardHeight,
+  loadArbDetailsCardHeight,
+  saveArbDetailsCardHeight,
+} from '@/arbitrages/arb-details-card-height-storage'
 import { ArbSpreadDetailsCard } from '@/components/ArbSpreadDetailsCard'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -107,6 +119,40 @@ export function ArbitragesList({
   const [addOpen, setAddOpen] = useState(false)
   const [sortKey, setSortKey] = useState<SortKey>('maDelta')
   const [sortDir, setSortDir] = useState<SortDir>('desc')
+  const asideRef = useRef<HTMLElement>(null)
+  const [detailsHeight, setDetailsHeight] = useState(() => loadArbDetailsCardHeight())
+  const detailsHeightRef = useRef(detailsHeight)
+
+  useEffect(() => {
+    detailsHeightRef.current = detailsHeight
+  }, [detailsHeight])
+
+  useEffect(() => {
+    const el = asideRef.current
+    if (!el) {
+      return
+    }
+    const clampToParent = () => {
+      const parentH = el.clientHeight
+      if (!(parentH > 0)) {
+        return
+      }
+      const maxH = Math.max(160, parentH - 180)
+      const next = clampArbDetailsCardHeight(detailsHeightRef.current, maxH)
+      if (next === detailsHeightRef.current) {
+        return
+      }
+      detailsHeightRef.current = next
+      setDetailsHeight(next)
+      saveArbDetailsCardHeight(next)
+    }
+    clampToParent()
+    const observer = new ResizeObserver(clampToParent)
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+    }
+  }, [])
   const quotesFromHook = useArbQuotes(quotesProp ? [] : pairs)
   const quotes = quotesProp ?? quotesFromHook
   const bbByTicker = useArbBbDelta(pairs, quotes)
@@ -203,8 +249,39 @@ export function ArbitragesList({
       ? 'Нет избранных'
       : 'Ничего не найдено'
 
+  const resolveDetailsMaxHeight = useCallback(() => {
+    const parentH = asideRef.current?.clientHeight ?? 0
+    if (!(parentH > 0)) {
+      return undefined
+    }
+    return Math.max(160, parentH - 180)
+  }, [])
+
+  const handleDetailsResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) {
+      return
+    }
+    event.preventDefault()
+    const startY = event.clientY
+    const startH = detailsHeightRef.current
+    const maxH = resolveDetailsMaxHeight()
+    const onMove = (moveEvent: globalThis.PointerEvent) => {
+      const next = clampArbDetailsCardHeight(startH + (startY - moveEvent.clientY), maxH)
+      detailsHeightRef.current = next
+      setDetailsHeight(next)
+    }
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      saveArbDetailsCardHeight(detailsHeightRef.current)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
+
   return (
     <aside
+      ref={asideRef}
       className={cn(
         'flex min-h-0 w-[520px] shrink-0 flex-col gap-1',
         className,
@@ -425,10 +502,27 @@ export function ArbitragesList({
       </div>
 
       {showDetails && selected ? (
-        <ArbSpreadDetailsCard
-          pair={selected}
-          currentSpread={quotes[selected.ticker]?.last ?? null}
-        />
+        <div
+          className="relative flex shrink-0 flex-col overflow-hidden rounded-none bg-card"
+          style={{ height: detailsHeight }}
+        >
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Изменить высоту карточки"
+            title="Потяните, чтобы изменить высоту"
+            className="absolute inset-x-0 top-0 z-10 flex h-2.5 cursor-ns-resize touch-none items-center justify-center hover:bg-primary/20"
+            onPointerDown={handleDetailsResizePointerDown}
+          >
+            <span className="h-0.5 w-10 rounded-full bg-border" />
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto pt-1">
+            <ArbSpreadDetailsCard
+              pair={selected}
+              currentSpread={quotes[selected.ticker]?.last ?? null}
+            />
+          </div>
+        </div>
       ) : null}
 
       <ArbListSettingsDialog
