@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { resolveCanvasChartPriceCoverage } from '@/ClusterChart/deps/canvas-chart';
 import {
+  resolveClusterChartAutoFollowPriceY,
   resolveClusterChartAutoFollowView,
   type ClusterChartAutoFollowColumn,
 } from './cluster-chart-autoscale';
@@ -19,11 +19,14 @@ describe('resolveClusterChartAutoFollowView', () => {
       col(2, { open: 82100, high: 82800, low: 82050, close: 82750 }),
       col(3, { open: 82750, high: 83600, low: 82700, close: 83580 }),
     ];
+    const overlayHeightPx = 160;
+    const panelHeightPx = 700;
     const view = resolveClusterChartAutoFollowView({
       visibleCols,
       sticky: null,
       stickyKey: '',
-      panelHeightPx: 700,
+      panelHeightPx,
+      overlayHeightPx,
       baseTick: 1,
       currentRowH: 14,
       minRowH: 1,
@@ -33,14 +36,53 @@ describe('resolveClusterChartAutoFollowView', () => {
     });
     expect(view.center).not.toBeNull();
     expect(view.rowH).toBe(1);
-    const coverage = resolveCanvasChartPriceCoverage({
-      panelHeightPx: 700,
-      pxPerPriceUnit: view.rowH,
+    const y = resolveClusterChartAutoFollowPriceY({
+      price: 83580,
+      center: view.center!,
+      panelHeightPx,
+      pxPerPrice: view.rowH,
     });
-    const visMin = view.center! - coverage / 2;
-    const visMax = view.center! + coverage / 2;
-    expect(83580).toBeGreaterThanOrEqual(visMin);
-    expect(83580).toBeLessThanOrEqual(visMax);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y).toBeLessThanOrEqual(panelHeightPx - overlayHeightPx);
+  });
+
+  it('не кладёт last под индикаторы при падении цены', () => {
+    const visibleCols = [
+      col(1, { open: 83600, high: 83620, low: 83500, close: 83540 }),
+      col(2, { open: 83540, high: 83550, low: 82800, close: 82820 }),
+      col(3, { open: 82820, high: 82840, low: 81900, close: 81920 }),
+    ];
+    const overlayHeightPx = 160;
+    const panelHeightPx = 700;
+    const view = resolveClusterChartAutoFollowView({
+      visibleCols,
+      sticky: null,
+      stickyKey: '',
+      panelHeightPx,
+      overlayHeightPx,
+      baseTick: 1,
+      currentRowH: 14,
+      minRowH: 1,
+      maxRowH: 48,
+      scrollFromEnd: 0,
+      visibleColumnCount: 3,
+    });
+    expect(view.center).not.toBeNull();
+    const y = resolveClusterChartAutoFollowPriceY({
+      price: 81920,
+      center: view.center!,
+      panelHeightPx,
+      pxPerPrice: view.rowH / 1,
+    });
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y).toBeLessThan(panelHeightPx - overlayHeightPx);
+    const yLow = resolveClusterChartAutoFollowPriceY({
+      price: 81900,
+      center: view.center!,
+      panelHeightPx,
+      pxPerPrice: view.rowH / 1,
+    });
+    expect(yLow).toBeLessThan(panelHeightPx - overlayHeightPx);
   });
 
   it('включает high/low последней колонки в диапазон', () => {
@@ -54,6 +96,7 @@ describe('resolveClusterChartAutoFollowView', () => {
       sticky: null,
       stickyKey: '',
       panelHeightPx: 700,
+      overlayHeightPx: 160,
       baseTick: 1,
       currentRowH: 14,
       minRowH: 1,
@@ -66,17 +109,20 @@ describe('resolveClusterChartAutoFollowView', () => {
     expect(view.range!.min).toBeLessThanOrEqual(82980);
   });
 
-  it('на узком диапазоне центрирует шкалу и не выталкивает last', () => {
+  it('на узком диапазоне держит last над индикаторами', () => {
     const visibleCols = [
       col(1, { open: 11.2, high: 11.22, low: 11.19, close: 11.21 }),
       col(2, { open: 11.21, high: 11.23, low: 11.2, close: 11.22 }),
       col(3, { open: 11.22, high: 11.3, low: 11.22, close: 11.3 }),
     ];
+    const overlayHeightPx = 160;
+    const panelHeightPx = 700;
     const view = resolveClusterChartAutoFollowView({
       visibleCols,
       sticky: null,
       stickyKey: '',
-      panelHeightPx: 700,
+      panelHeightPx,
+      overlayHeightPx,
       baseTick: 0.001,
       currentRowH: 14,
       minRowH: 1,
@@ -85,11 +131,13 @@ describe('resolveClusterChartAutoFollowView', () => {
       visibleColumnCount: 3,
     });
     expect(view.center).not.toBeNull();
-    const coverage = resolveCanvasChartPriceCoverage({
-      panelHeightPx: 700,
-      pxPerPriceUnit: view.rowH / 0.001,
+    const y = resolveClusterChartAutoFollowPriceY({
+      price: 11.3,
+      center: view.center!,
+      panelHeightPx,
+      pxPerPrice: view.rowH / 0.001,
     });
-    expect(11.3).toBeGreaterThanOrEqual(view.center! - coverage / 2);
-    expect(11.3).toBeLessThanOrEqual(view.center! + coverage / 2);
+    expect(y).toBeGreaterThanOrEqual(0);
+    expect(y).toBeLessThan(panelHeightPx - overlayHeightPx);
   });
 });

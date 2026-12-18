@@ -505,7 +505,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   const drawRef = useRef<() => boolean>(() => false);
   const loadingRef = useRef(loading);
   /**
-   * Авто-шкала цены: sticky range + fit, last всегда в окне.
+   * Авто-шкала цены: sticky range + fit над Vol/OI/TWAP, last не уходит под индикаторы.
    * Выключается вертикальным pan; double-click — снова вкл.
    */
   const autoPriceFollowRef = useRef(true);
@@ -828,6 +828,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
           sticky: stickyPriceRangeRef.current,
           stickyKey: stickyPriceRangeKeyRef.current,
           panelHeightPx: ladderH,
+          overlayHeightPx: stack.volumeH + stack.oiH + stack.twapH,
           baseTick,
           currentRowH: priceRowHRef.current,
           minRowH: CLUSTER_CHART_PRICE_ROW_H_MIN,
