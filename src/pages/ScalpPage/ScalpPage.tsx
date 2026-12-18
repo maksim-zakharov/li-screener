@@ -1,0 +1,328 @@
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import { AppWindowPlus, ChartCandlestick, List, ListPlus, X } from 'lucide-react'
+import { cn } from '@/lib/utils'
+import { ScalpChartPanel } from '@/pages/ScalpPage/ScalpChartPanel'
+import { ScalpInstrumentSearchDialog } from '@/pages/ScalpPage/ScalpInstrumentSearchDialog'
+import type { ScalpInstrumentRow } from '@/pages/ScalpPage/scalp-instrument-catalog'
+import { ScalpOrderbookPanel } from '@/pages/ScalpPage/ScalpOrderbookPanel'
+import {
+  createScalpTab,
+  createScalpWidgetId,
+  loadScalpWorkspace,
+  pushScalpRecent,
+  saveScalpWorkspace,
+  type ScalpTab,
+  type ScalpWidgetKind,
+  type ScalpWorkspaceState,
+} from '@/pages/ScalpPage/scalp-workspace-storage'
+
+type PendingAdd = {
+  tabId: string
+  kind: ScalpWidgetKind
+}
+
+/**
+ * Страница «Скальп»: вкладки снизу, на пустой вкладке — стакан и график.
+ */
+export function ScalpPage() {
+  const [workspace, setWorkspace] = useState<ScalpWorkspaceState>(() => loadScalpWorkspace())
+  const [pendingAdd, setPendingAdd] = useState<PendingAdd | null>(null)
+
+  const activeTab = useMemo(
+    () => workspace.tabs.find((tab) => tab.id === workspace.activeTabId) ?? workspace.tabs[0],
+    [workspace],
+  )
+
+  useEffect(() => {
+    saveScalpWorkspace(workspace)
+  }, [workspace])
+
+  const openPicker = (kind: ScalpWidgetKind) => {
+    if (!activeTab) return
+    setPendingAdd({ tabId: activeTab.id, kind })
+  }
+
+  const onInstrumentSelected = (row: ScalpInstrumentRow) => {
+    if (!pendingAdd) return
+    const symbol = row.symbol.trim()
+    if (!symbol) return
+    pushScalpRecent(symbol)
+    setWorkspace((prev) => ({
+      ...prev,
+      tabs: prev.tabs.map((tab) =>
+        tab.id === pendingAdd.tabId
+          ? {
+              ...tab,
+              widgets: [
+                ...tab.widgets,
+                { id: createScalpWidgetId(), kind: pendingAdd.kind, symbol },
+              ],
+            }
+          : tab,
+      ),
+    }))
+    setPendingAdd(null)
+  }
+
+  const removeWidget = (tabId: string, widgetId: string) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      tabs: prev.tabs.map((tab) =>
+        tab.id === tabId
+          ? { ...tab, widgets: tab.widgets.filter((widget) => widget.id !== widgetId) }
+          : tab,
+      ),
+    }))
+  }
+
+  const addTab = () => {
+    setWorkspace((prev) => {
+      const tab = createScalpTab(prev.tabs.length + 1)
+      return { activeTabId: tab.id, tabs: [...prev.tabs, tab] }
+    })
+  }
+
+  const closeTab = (tabId: string) => {
+    setWorkspace((prev) => {
+      if (prev.tabs.length <= 1) return prev
+      const tabs = prev.tabs.filter((tab) => tab.id !== tabId)
+      const activeTabId = prev.activeTabId === tabId ? tabs[tabs.length - 1]!.id : prev.activeTabId
+      return { activeTabId, tabs }
+    })
+  }
+
+  const selectTab = (tabId: string) => {
+    setWorkspace((prev) => ({ ...prev, activeTabId: tabId }))
+  }
+
+  const renameTab = (tabId: string, title: string) => {
+    const nextTitle = title.trim()
+    if (!nextTitle) return
+    setWorkspace((prev) => ({
+      ...prev,
+      tabs: prev.tabs.map((tab) => (tab.id === tabId ? { ...tab, title: nextTitle } : tab)),
+    }))
+  }
+
+  if (!activeTab) {
+    return null
+  }
+
+  const empty = activeTab.widgets.length === 0
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col bg-background">
+      <div className="relative min-h-0 flex-1">
+        {empty ? (
+          <EmptyTabActions onAddOrderbook={() => openPicker('orderbook')} onAddChart={() => openPicker('chart')} />
+        ) : (
+          <div className="flex h-full min-h-0 w-full overflow-x-auto">
+            {activeTab.widgets.map((widget) =>
+              widget.kind === 'orderbook' ? (
+                <ScalpOrderbookPanel
+                  key={widget.id}
+                  symbol={widget.symbol}
+                  onRemove={() => removeWidget(activeTab.id, widget.id)}
+                />
+              ) : (
+                <ScalpChartPanel
+                  key={widget.id}
+                  symbol={widget.symbol}
+                  onRemove={() => removeWidget(activeTab.id, widget.id)}
+                />
+              ),
+            )}
+          </div>
+        )}
+      </div>
+
+      <ScalpTabBar
+        tabs={workspace.tabs}
+        activeTabId={activeTab.id}
+        onSelect={selectTab}
+        onAdd={addTab}
+        onAddOrderbook={() => openPicker('orderbook')}
+        onClose={closeTab}
+        onRename={renameTab}
+      />
+
+      <ScalpInstrumentSearchDialog
+        open={pendingAdd != null}
+        onOpenChange={(open) => {
+          if (!open) setPendingAdd(null)
+        }}
+        onSelect={onInstrumentSelected}
+      />
+    </div>
+  )
+}
+
+function EmptyTabActions({
+  onAddOrderbook,
+  onAddChart,
+}: {
+  onAddOrderbook: () => void
+  onAddChart: () => void
+}) {
+  return (
+    <div className="flex h-full items-center justify-center gap-3">
+      <AddWidgetButton label="Добавить стакан" onClick={onAddOrderbook} icon="orderbook" />
+      <AddWidgetButton label="Добавить график" onClick={onAddChart} icon="chart" />
+    </div>
+  )
+}
+
+function AddWidgetButton({
+  label,
+  onClick,
+  icon,
+}: {
+  label: string
+  onClick: () => void
+  icon: 'orderbook' | 'chart'
+}) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      className="inline-flex size-10 items-center justify-center rounded border border-border bg-card text-muted-foreground shadow-xs hover:bg-accent hover:text-foreground"
+      onClick={onClick}
+    >
+      {icon === 'orderbook' ? <List className="size-5" /> : <ChartCandlestick className="size-5" />}
+    </button>
+  )
+}
+
+function ScalpTabBar({
+  tabs,
+  activeTabId,
+  onSelect,
+  onAdd,
+  onAddOrderbook,
+  onClose,
+  onRename,
+}: {
+  tabs: readonly ScalpTab[]
+  activeTabId: string
+  onSelect: (tabId: string) => void
+  onAdd: () => void
+  onAddOrderbook: () => void
+  onClose: (tabId: string) => void
+  onRename: (tabId: string, title: string) => void
+}) {
+  const [editingTabId, setEditingTabId] = useState<string | null>(null)
+  const [draftTitle, setDraftTitle] = useState('')
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const skipBlurCommitRef = useRef(false)
+
+  useEffect(() => {
+    if (!editingTabId) return
+    const input = inputRef.current
+    if (!input) return
+    input.focus()
+    input.select()
+  }, [editingTabId])
+
+  const startRename = (tab: ScalpTab) => {
+    onSelect(tab.id)
+    setEditingTabId(tab.id)
+    setDraftTitle(tab.title)
+  }
+
+  const commitRename = () => {
+    if (skipBlurCommitRef.current) {
+      skipBlurCommitRef.current = false
+      return
+    }
+    if (!editingTabId) return
+    onRename(editingTabId, draftTitle)
+    setEditingTabId(null)
+  }
+
+  const cancelRename = () => {
+    skipBlurCommitRef.current = true
+    setEditingTabId(null)
+  }
+
+  const onTitleKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === 'Enter') {
+      event.preventDefault()
+      commitRename()
+      return
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault()
+      cancelRename()
+    }
+  }
+
+  return (
+    <div className="flex h-8 shrink-0 items-stretch border-t border-border bg-muted/40">
+      <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
+        {tabs.map((tab) => {
+          const active = tab.id === activeTabId
+          const editing = tab.id === editingTabId
+          return (
+            <div
+              key={tab.id}
+              className={cn(
+                'group flex shrink-0 items-center border-r border-border',
+                active ? 'bg-background text-foreground' : 'text-muted-foreground hover:bg-accent/40',
+              )}
+            >
+              {editing ? (
+                <input
+                  ref={inputRef}
+                  value={draftTitle}
+                  aria-label="Название вкладки"
+                  className="mx-1 h-6 min-w-[5.5rem] max-w-[12rem] rounded border border-primary bg-background px-1.5 text-xs text-foreground outline-none"
+                  onChange={(event) => setDraftTitle(event.target.value)}
+                  onBlur={commitRename}
+                  onKeyDown={onTitleKeyDown}
+                />
+              ) : (
+                <button
+                  type="button"
+                  className="h-full px-3 text-xs"
+                  onClick={() => onSelect(tab.id)}
+                  onDoubleClick={() => startRename(tab)}
+                >
+                  {tab.title}
+                </button>
+              )}
+              {tabs.length > 1 && !editing ? (
+                <button
+                  type="button"
+                  className="mr-1 inline-flex size-5 items-center justify-center rounded opacity-0 hover:bg-accent group-hover:opacity-100"
+                  aria-label={`Закрыть ${tab.title}`}
+                  onClick={() => onClose(tab.id)}
+                >
+                  <X className="size-3" />
+                </button>
+              ) : null}
+            </div>
+          )
+        })}
+      </div>
+      <button
+        type="button"
+        className="inline-flex w-8 items-center justify-center border-l border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+        aria-label="Добавить стакан"
+        title="Добавить стакан"
+        onClick={onAddOrderbook}
+      >
+        <ListPlus className="size-4" />
+      </button>
+      <button
+        type="button"
+        className="inline-flex w-8 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
+        aria-label="Новая вкладка"
+        title="Новая вкладка"
+        onClick={onAdd}
+      >
+        <AppWindowPlus className="size-4" />
+      </button>
+    </div>
+  )
+}

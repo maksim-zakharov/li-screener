@@ -17,6 +17,7 @@ import { ClustersPage } from '@/pages/ClustersPage'
 import { HomePage } from '@/pages/HomePage'
 import { OiScreenerPage } from '@/pages/OiScreenerPage/OiScreenerPage'
 import { OpenInterestPage } from '@/pages/OpenInterestPage'
+import { ScalpPage } from '@/pages/ScalpPage/ScalpPage'
 import { TradesPage } from '@/pages/TradesPage/TradesPage'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 import { useIsMobile } from '@/useIsMobile'
@@ -87,6 +88,7 @@ function App() {
             <Route path="arbitrages" element={<ArbitragesPage />} />
             <Route path="clusters" element={<ClustersPage />} />
             <Route path="trades" element={<TradesPage />} />
+            <Route path="scalp" element={<ScalpPage />} />
             <Route path="oi" element={<OpenInterestRoute />} />
             <Route path="oi-screener" element={<OiScreenerRoute />} />
             <Route path="balances" element={<BalancesRoute />} />

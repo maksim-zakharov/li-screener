@@ -33,6 +33,7 @@ const DEFAULT_NAV_ITEMS: AppHeaderNavItem[] = [
   { to: '/arbitrages', label: 'Арбитражи' },
   { to: '/clusters', label: 'Кластера' },
   { to: '/trades', label: 'Сделки' },
+  { to: '/scalp', label: 'Скальп' },
   { to: '/oi', label: 'ОИ' },
   { to: '/oi-screener', label: 'Скринер ОИ' },
   { to: '/balances', label: 'Балансы' },

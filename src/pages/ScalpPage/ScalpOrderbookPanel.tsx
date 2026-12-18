@@ -1,0 +1,243 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import type { Orderbook } from 'alor-api'
+import { X } from 'lucide-react'
+import { getAlorRefreshToken } from '@/api/alor-client'
+import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
+import {
+  fetchAlorAlltrades,
+  subscribeAlorAlltrades,
+  subscribeAlorOrderbook,
+} from '@/ClusterChart/cluster-chart-alor-data'
+import { fetchMoexSecurityMinstep } from '@/ClusterChart/cluster-chart-moex-meta'
+import type { AlorMoexAlltrade } from '@/ClusterChart/alor-moex-types'
+import { cn } from '@/lib/utils'
+import { ScalpingOrderbookCanvas, type ScalpingOrderbookCanvasHandle } from '@/pages/Scalping/ScalpingOrderbookCanvas'
+import { ScalpingOrderbookSettingsControls } from '@/pages/Scalping/ScalpingOrderbookSettingsControls'
+import { mergeScalpingOrderbookTradeClusters } from '@/pages/Scalping/scalping-orderbook-draw'
+import {
+  getScalpingOrderbookTickerSettings,
+  loadScalpingOrderbookSettingsMap,
+  upsertScalpingOrderbookTickerSettings,
+  type ScalpingOrderbookTickerSettings,
+} from '@/pages/Scalping/scalping-orderbook-settings'
+import type {
+  ScalpingOrderbookBook,
+  ScalpingOrderbookTrade,
+  ScalpingOrderbookTradeCluster,
+} from '@/pages/Scalping/scalping-orderbook-types'
+
+const TRADE_SEED_LOOKBACK_MS = 15 * 60_000
+const MAX_TRADES = 4000
+
+interface ScalpOrderbookPanelProps {
+  /** Тикер */
+  symbol: string
+  /** Закрыть виджет */
+  onRemove: () => void
+}
+
+/**
+ * Live скальперский стакан MOEX: Alor WS + canvas-виджет.
+ */
+export function ScalpOrderbookPanel({ symbol, onRemove }: ScalpOrderbookPanelProps) {
+  const canvasRef = useRef<ScalpingOrderbookCanvasHandle | null>(null)
+  const bookRef = useRef<ScalpingOrderbookBook | null>(null)
+  const tradesRef = useRef<ScalpingOrderbookTrade[]>([])
+  const clustersRef = useRef<ScalpingOrderbookTradeCluster[]>([])
+  const seenTradeIdsRef = useRef<Set<string>>(new Set())
+  const [priceTick, setPriceTick] = useState<number | null>(null)
+  const [emptyMessage, setEmptyMessage] = useState<string | undefined>('Подключение…')
+  const [settings, setSettings] = useState<ScalpingOrderbookTickerSettings>(() =>
+    getScalpingOrderbookTickerSettings(loadScalpingOrderbookSettingsMap(), symbol),
+  )
+  const tokenMissing = !getAlorRefreshToken()
+  const aggregateMs = settings.ticksAggregateMs
+
+  const paint = useCallback(() => {
+    canvasRef.current?.applySnapshot({
+      book: bookRef.current,
+      clusters: clustersRef.current,
+      trades: tradesRef.current,
+      playheadMs: Date.now(),
+    })
+  }, [])
+
+  const onSettingsChange = useCallback((next: ScalpingOrderbookTickerSettings) => {
+    setSettings(next)
+  }, [])
+
+  const onBookCompressionChange = useCallback(
+    (next: number) => {
+      setSettings(upsertScalpingOrderbookTickerSettings(symbol, { bookCompression: next }))
+    },
+    [symbol],
+  )
+
+  useEffect(() => {
+    setSettings(getScalpingOrderbookTickerSettings(loadScalpingOrderbookSettingsMap(), symbol))
+  }, [symbol])
+
+  useEffect(() => {
+    let cancelled = false
+    setPriceTick(null)
+    void fetchMoexSecurityMinstep(symbol).then((tick) => {
+      if (!cancelled) setPriceTick(tick)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [symbol])
+
+  useEffect(() => {
+    if (tokenMissing) {
+      setEmptyMessage('Нужен токен Alor')
+      return
+    }
+
+    bookRef.current = null
+    tradesRef.current = []
+    clustersRef.current = []
+    seenTradeIdsRef.current = new Set()
+    setEmptyMessage('Подключение…')
+
+    const bookSub = subscribeAlorOrderbook(symbol, settings.moexOrderbookDepth ?? 50).subscribe({
+      next: (book: Orderbook) => {
+        const mapped = mapAlorOrderbook(book)
+        bookRef.current = mapped
+        setEmptyMessage(undefined)
+        paint()
+      },
+      error: () => {
+        setEmptyMessage('Не удалось получить стакан')
+      },
+    })
+
+    const tradesSub = subscribeAlorAlltrades(symbol).subscribe({
+      next: (trade: AlorMoexAlltrade) => {
+        pushTrade(trade, true)
+      },
+      error: () => {
+        // лента не критична для стакана
+      },
+    })
+
+    const abort = new AbortController()
+    const fromSec = Math.floor((Date.now() - TRADE_SEED_LOOKBACK_MS) / 1000)
+    void fetchAlorAlltrades(symbol, { fromSec, descending: false, signal: abort.signal })
+      .then((rows) => {
+        if (abort.signal.aborted) return
+        for (const trade of rows) {
+          pushTrade(trade, false)
+        }
+        clustersRef.current = mergeScalpingOrderbookTradeClusters([], tradesRef.current, aggregateMs)
+        paint()
+      })
+      .catch(() => {
+        // seed опционален
+      })
+
+    function pushTrade(trade: AlorMoexAlltrade, live: boolean) {
+      const id = trade.id != null && String(trade.id) !== '' ? String(trade.id) : ''
+      if (id) {
+        if (seenTradeIdsRef.current.has(id)) return
+        seenTradeIdsRef.current.add(id)
+      }
+      const mapped = mapAlorTrade(trade, live)
+      tradesRef.current = [...tradesRef.current, mapped].slice(-MAX_TRADES)
+      clustersRef.current = mergeScalpingOrderbookTradeClusters(
+        clustersRef.current,
+        [mapped],
+        aggregateMs,
+      )
+      if (live) paint()
+    }
+
+    return () => {
+      abort.abort()
+      bookSub.unsubscribe()
+      tradesSub.unsubscribe()
+    }
+  }, [symbol, tokenMissing, settings.moexOrderbookDepth, aggregateMs, paint])
+
+  return (
+    <section className="flex h-full min-h-0 min-w-[280px] flex-1 flex-col overflow-hidden border-r border-border bg-card last:border-r-0">
+      <header className="flex h-8 shrink-0 items-center gap-1 border-b border-border px-2">
+        <span className="min-w-0 flex-1 truncate text-xs font-semibold tabular-nums">{symbol}</span>
+        <button
+          type="button"
+          className="inline-flex size-6 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+          aria-label={`Закрыть стакан ${symbol}`}
+          onClick={onRemove}
+        >
+          <X className="size-3.5" />
+        </button>
+      </header>
+      <div className={cn('relative min-h-0 flex-1', tokenMissing && 'overflow-auto p-3')}>
+        {tokenMissing ? (
+          <AlorTokenSetupGuide />
+        ) : (
+          <ScalpingOrderbookCanvas
+            ref={canvasRef}
+            resetKey={symbol}
+            emptyMessage={emptyMessage}
+            noBookMessage="Нет данных стакана"
+            loadingMessage="Загрузка стакана…"
+            theme="css"
+            bookVolumeUnit="lots"
+            tapeVolumeUnit={settings.ticksVolumeUnit}
+            volumeGoldMax={settings.volumeRowFill}
+            largeVolume1={settings.largeVolume1}
+            largeVolume2={settings.largeVolume2}
+            ticksMinLots={settings.ticksMinLots}
+            ticksHideFiltered={settings.ticksHideFiltered}
+            bookQtyFormat={settings.bookQtyFormat}
+            tapeQtyFormat={settings.tapeQtyFormat}
+            avgVolumeWindowSec={settings.avgVolumeWindowSec}
+            bookCompression={settings.bookCompression}
+            useWebGl={settings.useWebGl}
+            showClusterColumns={settings.showClusterColumns}
+            clusterBucketMs={settings.clusterBucketMs}
+            onBookCompressionChange={onBookCompressionChange}
+            bookCumulativeVolumes={settings.bookCumulativeVolumes === true}
+            priceTick={priceTick}
+            className="absolute inset-0"
+          >
+            <ScalpingOrderbookSettingsControls
+              settingsKey={symbol}
+              tickerLabel={symbol}
+              onSettingsChange={onSettingsChange}
+              showClusterColumns={settings.showClusterColumns}
+            />
+          </ScalpingOrderbookCanvas>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function mapAlorOrderbook(book: Orderbook): ScalpingOrderbookBook {
+  const mapSide = (side: Orderbook['bids'] | Orderbook['asks'] | undefined) =>
+    (side ?? [])
+      .map((row) => ({
+        price: Number(row?.price),
+        qty: Number(row?.volume),
+      }))
+      .filter((row) => Number.isFinite(row.price) && Number.isFinite(row.qty) && row.price > 0)
+
+  return {
+    bids: mapSide(book.bids).sort((a, b) => b.price - a.price),
+    asks: mapSide(book.asks).sort((a, b) => a.price - b.price),
+  }
+}
+
+function mapAlorTrade(trade: AlorMoexAlltrade, live: boolean): ScalpingOrderbookTrade {
+  const qty = Number(trade.qty)
+  const price = Number(trade.price)
+  return {
+    timeMs: live && trade.existing !== true ? Date.now() : trade.timestamp,
+    price,
+    qty,
+    quoteQty: Number.isFinite(qty) && Number.isFinite(price) ? qty * price : 0,
+    side: trade.side === 'sell' ? 'sell' : 'buy',
+  }
+}
