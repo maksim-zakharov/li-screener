@@ -99,7 +99,13 @@ export function ScalpTwapWindow({
       })
     }
 
+    const applySeed = (trades: readonly ClusterChartTrade[]) => {
+      tradesRef.current = mergeClusterChartTrades(trades, wsBuffer)
+      scheduleBump()
+    }
+
     const applyLiveTrade = (mapped: ClusterChartTrade) => {
+      wsBuffer.push(mapped)
       tradesRef.current = mergeClusterChartTrades(tradesRef.current, [mapped])
       scheduleBump()
     }
@@ -123,16 +129,17 @@ export function ScalpTwapWindow({
       signal: abort.signal,
       onChunk: (trades) => {
         if (abort.signal.aborted) return
-        tradesRef.current = trades.slice()
-        bumpRows()
+        applySeed(trades)
+        if (!seedReady) {
+          seedReady = true
+        }
       },
     })
       .then((seed) => {
         if (abort.signal.aborted) return
-        tradesRef.current = mergeClusterChartTrades(seed, wsBuffer)
         seedReady = true
+        applySeed(seed)
         setStatus('')
-        bumpRows()
       })
       .catch(() => {
         if (!abort.signal.aborted) setStatus('Не удалось загрузить историю')

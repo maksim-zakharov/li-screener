@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   flattenScalpTwapTableGroups,
+  formatScalpTwapHits,
   formatScalpTwapStep,
   formatScalpTwapTime,
   groupScalpTwapTableRows,
@@ -11,9 +12,9 @@ import { clampScalpTwapScroll, maxScalpTwapScroll } from './scalp-twap-canvas-dr
 describe('groupScalpTwapTableRows', () => {
   it('склеивает соседних роботов с одним шагом в rowspan', () => {
     const groups = groupScalpTwapTableRows([
-      { timeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, seriesId: 'a' },
-      { timeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, seriesId: 'b' },
-      { timeMs: 3, qty: 200, side: 'sell', stepSec: 1480.197, seriesId: 'c' },
+      { timeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
+      { timeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
+      { timeMs: 3, qty: 200, side: 'sell', stepSec: 1480.197, hits: 7, seriesId: 'c' },
     ])
     expect(groups).toHaveLength(2)
     expect(groups[0]?.rows).toHaveLength(2)
@@ -35,13 +36,19 @@ describe('formatScalpTwapStep', () => {
   })
 })
 
+describe('formatScalpTwapHits', () => {
+  it('пишет число ударов как ×N', () => {
+    expect(formatScalpTwapHits(10)).toBe('×10')
+  })
+})
+
 describe('reverseScalpTwapTableGroupsNewestFirst', () => {
   it('ставит новые группы и роботов сверху', () => {
     const reversed = reverseScalpTwapTableGroupsNewestFirst(
       groupScalpTwapTableRows([
-        { timeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, seriesId: 'a' },
-        { timeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, seriesId: 'b' },
-        { timeMs: 3, qty: 200, side: 'sell', stepSec: 1480.197, seriesId: 'c' },
+        { timeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
+        { timeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
+        { timeMs: 3, qty: 200, side: 'sell', stepSec: 1480.197, hits: 7, seriesId: 'c' },
       ]),
     )
     expect(reversed[0]?.seriesId).toBe('c')
@@ -53,8 +60,8 @@ describe('flattenScalpTwapTableGroups', () => {
   it('ставит шаг в секундах на каждую строку робота', () => {
     const flat = flattenScalpTwapTableGroups(
       groupScalpTwapTableRows([
-        { timeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, seriesId: 'a' },
-        { timeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, seriesId: 'b' },
+        { timeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
+        { timeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
       ]),
     )
     expect(flat[0]?.stepSec).toBe(4062.007)

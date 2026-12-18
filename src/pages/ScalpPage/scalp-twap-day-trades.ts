@@ -2,15 +2,15 @@ import { fetchAlorAlltrades } from '@/ClusterChart/cluster-chart-alor-data'
 import {
   mapAlorAlltradeToClusterChartTrade,
   mergeClusterChartTrades,
+  resolveClusterChartChunkCoverageAfterFetch,
   resolveMoscowDayStartMs,
+  splitClusterChartCoverageNewestFirst,
   type ClusterChartLoadedCoverage,
 } from '@/ClusterChart/cluster-chart-today'
 import type { ClusterChartTrade } from '@/ClusterChart/cluster-chart-types'
 
 /** Длина REST-чанка ленты TWAP за день: короткие окна без глубокого offset. */
 export const SCALP_TWAP_DAY_CHUNK_MS = 15 * 60_000
-/** Ниже этого чанк при truncated больше не дробим. */
-export const SCALP_TWAP_DAY_CHUNK_MIN_MS = 60_000
 
 /** Окно ленты TWAP: с начала дня MSK до сейчас. */
 export interface ScalpTwapDayWindow {
@@ -29,28 +29,17 @@ export function resolveScalpTwapDayWindow(nowMs: number = Date.now()): ScalpTwap
 }
 
 /**
- * Режет день на чанки от утра к текущему моменту.
+ * Режет день на чанки от текущего момента к утру, как кластерный график.
  */
-export function splitScalpTwapDayChunksOldestFirst(
+export function splitScalpTwapDayChunksNewestFirst(
   range: ClusterChartLoadedCoverage,
   chunkMs: number = SCALP_TWAP_DAY_CHUNK_MS,
 ): ClusterChartLoadedCoverage[] {
-  if (!(range.toMs > range.fromMs)) return []
-  const step =
-    Number.isFinite(chunkMs) && chunkMs > 0 ? Math.floor(chunkMs) : SCALP_TWAP_DAY_CHUNK_MS
-  const out: ClusterChartLoadedCoverage[] = []
-  let from = range.fromMs
-  while (from < range.toMs) {
-    const to = Math.min(range.toMs, from + step)
-    out.push({ fromMs: from, toMs: to })
-    if (!(to > from)) break
-    from = to
-  }
-  return out
+  return splitClusterChartCoverageNewestFirst(range, chunkMs)
 }
 
 /**
- * Грузит один интервал alltrades; при truncated дробит окно пополам.
+ * Грузит один интервал alltrades; при truncated догружает хвост, как кластерный график.
  */
 export async function fetchScalpTwapDayTradesRange(
   symbol: string,
@@ -60,6 +49,8 @@ export async function fetchScalpTwapDayTradesRange(
   if (signal?.aborted) {
     throw new DOMException('Aborted', 'AbortError')
   }
+  if (!(range.toMs > range.fromMs)) return []
+
   const truncatedOut = { value: false }
   const raw = await fetchAlorAlltrades(symbol, {
     fromSec: Math.floor(range.fromMs / 1000),
@@ -73,18 +64,27 @@ export async function fetchScalpTwapDayTradesRange(
     const trade = mapAlorAlltradeToClusterChartTrade(item)
     if (trade) mapped.push(trade)
   }
-  const spanMs = range.toMs - range.fromMs
-  if (truncatedOut.value && spanMs > SCALP_TWAP_DAY_CHUNK_MIN_MS) {
-    const mid = range.fromMs + Math.floor(spanMs / 2)
-    const left = await fetchScalpTwapDayTradesRange(symbol, { fromMs: range.fromMs, toMs: mid }, signal)
-    const right = await fetchScalpTwapDayTradesRange(symbol, { fromMs: mid, toMs: range.toMs }, signal)
-    return mergeClusterChartTrades(left, right)
+  if (!truncatedOut.value) return mapped
+
+  const covered = resolveClusterChartChunkCoverageAfterFetch({
+    chunk: range,
+    trades: mapped,
+    truncated: true,
+    descending: false,
+  })
+  if (!(covered.toMs < range.toMs) || !(covered.toMs > range.fromMs)) {
+    return mapped
   }
-  return mapped
+  const rest = await fetchScalpTwapDayTradesRange(
+    symbol,
+    { fromMs: covered.toMs, toMs: range.toMs },
+    signal,
+  )
+  return mergeClusterChartTrades(mapped, rest)
 }
 
 /**
- * Грузит все сделки дня чанками и отдаёт накопленную ленту после каждого чанка.
+ * Грузит все сделки дня чанками от новых к старым и отдаёт накопленную ленту после каждого чанка.
  */
 export async function fetchScalpTwapDayTrades(
   symbol: string,
@@ -98,7 +98,7 @@ export async function fetchScalpTwapDayTrades(
   } = {},
 ): Promise<ClusterChartTrade[]> {
   const window = resolveScalpTwapDayWindow(options.nowMs)
-  const chunks = splitScalpTwapDayChunksOldestFirst(window)
+  const chunks = splitScalpTwapDayChunksNewestFirst(window)
   let trades: ClusterChartTrade[] = []
   for (const chunk of chunks) {
     if (options.signal?.aborted) {

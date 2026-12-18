@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { resolveMoscowDayStartMs } from '@/ClusterChart/cluster-chart-today'
 import {
   resolveScalpTwapDayWindow,
-  splitScalpTwapDayChunksOldestFirst,
+  splitScalpTwapDayChunksNewestFirst,
 } from './scalp-twap-day-trades'
 
 describe('resolveScalpTwapDayWindow', () => {
@@ -15,13 +15,13 @@ describe('resolveScalpTwapDayWindow', () => {
   })
 })
 
-describe('splitScalpTwapDayChunksOldestFirst', () => {
-  it('покрывает день чанками без дыр от утра к вечеру', () => {
-    const chunks = splitScalpTwapDayChunksOldestFirst({ fromMs: 0, toMs: 40 * 60_000 }, 15 * 60_000)
+describe('splitScalpTwapDayChunksNewestFirst', () => {
+  it('покрывает день чанками без дыр от текущего момента к утру', () => {
+    const chunks = splitScalpTwapDayChunksNewestFirst({ fromMs: 0, toMs: 40 * 60_000 }, 15 * 60_000)
     expect(chunks).toEqual([
-      { fromMs: 0, toMs: 15 * 60_000 },
-      { fromMs: 15 * 60_000, toMs: 30 * 60_000 },
-      { fromMs: 30 * 60_000, toMs: 40 * 60_000 },
+      { fromMs: 25 * 60_000, toMs: 40 * 60_000 },
+      { fromMs: 10 * 60_000, toMs: 25 * 60_000 },
+      { fromMs: 0, toMs: 10 * 60_000 },
     ])
   })
 })

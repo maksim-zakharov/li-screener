@@ -18,11 +18,11 @@ export const SCALP_CHART_DOCK_SIDE_SIZE = 420
 /** Высота графика сверху/снизу от стакана. */
 export const SCALP_CHART_DOCK_STACK_SIZE = 260
 /** Минимальная ширина окна TWAP. */
-export const SCALP_TWAP_MIN_W = 220
+export const SCALP_TWAP_MIN_W = 260
 /** Минимальная высота окна TWAP. */
 export const SCALP_TWAP_MIN_H = 160
 /** Ширина нового окна TWAP. */
-export const SCALP_TWAP_DEFAULT_W = 280
+export const SCALP_TWAP_DEFAULT_W = 320
 /** Высота нового окна TWAP. */
 export const SCALP_TWAP_DEFAULT_H = 360
 /** z-index пристыкованного графика: ниже плавающих окон. */

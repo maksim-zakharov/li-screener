@@ -144,7 +144,7 @@ describe('cluster-tape-twap-detect', () => {
     detector.sync(trades);
     const rows = detector.snapshotTapeRows();
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ timeMs: 1_004_000, qty: 250, side: 'buy' });
+    expect(rows[0]).toMatchObject({ timeMs: 1_004_000, qty: 250, side: 'buy', hits: 5 });
     expect(rows[0]!.stepSec).toBeGreaterThanOrEqual(0.99);
     expect(rows[0]!.stepSec).toBeLessThanOrEqual(1.01);
   });

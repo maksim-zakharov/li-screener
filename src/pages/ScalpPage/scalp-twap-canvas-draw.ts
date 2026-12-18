@@ -1,6 +1,7 @@
 import { readCssVar } from '@/lib/css-color'
 import { resolveOrderbookSideColors } from '@/pages/Scalping/orderbook-side-colors'
 import {
+  formatScalpTwapHits,
   formatScalpTwapQty,
   formatScalpTwapStep,
   formatScalpTwapTime,
@@ -98,8 +99,10 @@ export function drawScalpTwapCanvas(
   ctx.fillStyle = theme.card
   ctx.fillRect(0, 0, cssW, cssH)
 
-  const timeW = Math.round(cssW * 0.42)
-  const qtyW = Math.round(cssW * 0.28)
+  const timeW = Math.round(cssW * 0.36)
+  const qtyW = Math.round(cssW * 0.16)
+  const hitsW = Math.round(cssW * 0.2)
+  const hitsX = timeW + qtyW + hitsW - SCALP_TWAP_PAD_X
   const bodyTop = SCALP_TWAP_HEADER_H
   const bodyH = Math.max(0, cssH - bodyTop)
   const clampedScroll = clampScalpTwapScroll(scrollY, rows.length, cssH)
@@ -132,6 +135,7 @@ export function drawScalpTwapCanvas(
       ctx.fillText(formatScalpTwapTime(item.row.timeMs), SCALP_TWAP_PAD_X, y + SCALP_TWAP_ROW_H / 2)
       ctx.textAlign = 'right'
       ctx.fillText(formatScalpTwapQty(item.row.qty), timeW + qtyW - SCALP_TWAP_PAD_X, y + SCALP_TWAP_ROW_H / 2)
+      ctx.fillText(formatScalpTwapHits(item.row.hits), hitsX, y + SCALP_TWAP_ROW_H / 2)
       ctx.fillText(formatScalpTwapStep(item.row.stepSec), cssW - SCALP_TWAP_PAD_X, y + SCALP_TWAP_ROW_H / 2)
       ctx.strokeStyle = theme.border
       ctx.globalAlpha = 0.45
@@ -153,6 +157,7 @@ export function drawScalpTwapCanvas(
   ctx.fillText('Время', SCALP_TWAP_PAD_X, SCALP_TWAP_HEADER_H / 2)
   ctx.textAlign = 'right'
   ctx.fillText('Объём', timeW + qtyW - SCALP_TWAP_PAD_X, SCALP_TWAP_HEADER_H / 2)
+  ctx.fillText('Удары', hitsX, SCALP_TWAP_HEADER_H / 2)
   ctx.fillText('Шаг, с', cssW - SCALP_TWAP_PAD_X, SCALP_TWAP_HEADER_H / 2)
   ctx.strokeStyle = theme.border
   ctx.beginPath()

@@ -11,6 +11,8 @@ export interface ScalpTwapTableRow {
   side: ClusterChartTradeSide
   /** Шаг серии, сек */
   stepSec: number
+  /** Число ударов робота */
+  hits: number
   /** Id серии */
   seriesId: string
 }
@@ -113,4 +115,12 @@ export function formatScalpTwapStep(stepSec: number): string {
 export function formatScalpTwapQty(qty: number): string {
   if (!Number.isFinite(qty)) return ''
   return Number.isInteger(qty) ? String(qty) : String(qty)
+}
+
+/**
+ * Удары робота: ×N, как на кластерном графике.
+ */
+export function formatScalpTwapHits(hits: number): string {
+  if (!Number.isFinite(hits) || hits <= 0) return ''
+  return `×${Math.floor(hits)}`
 }

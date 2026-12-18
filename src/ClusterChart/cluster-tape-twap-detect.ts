@@ -145,6 +145,8 @@ export interface ClusterTapeTwapTapeRow {
   side: ClusterChartTradeSide;
   /** Шаг серии, сек */
   stepSec: number;
+  /** Число ударов серии */
+  hits: number;
   /** Id серии */
   seriesId: string;
 }
@@ -571,6 +573,7 @@ function seriesListToTapeRows(
       qty: item.qty.toNumber(),
       side: seriesDisplaySide(item.hits),
       stepSec: item.g.toDecimalPlaces(3, Decimal.ROUND_HALF_UP).toNumber(),
+      hits: item.hits.length,
       seriesId: `${qtyKey(item.qty)}|${item.mode}|${secToMs(first.ts)}`,
     });
   }
