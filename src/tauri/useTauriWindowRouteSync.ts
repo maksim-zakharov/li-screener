@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
+import { getCurrentWindow } from '@tauri-apps/api/window'
 import { hasTauriWindowIpc } from '@/tauri/scalp-twap-overlay-window'
 import {
   getSavedTauriMainRoute,
@@ -7,6 +8,21 @@ import {
   reportTauriWindowRoute,
   restoreSavedTauriTwapOverlays,
 } from '@/tauri/tauri-window-layout'
+
+/** Overlay TWAP — отдельное окно, маршрут main сюда не поднимаем. */
+function isTwapOverlayWindow(pathname: string): boolean {
+  if (pathname.startsWith('/scalp-twap')) {
+    return true
+  }
+  if (!hasTauriWindowIpc()) {
+    return false
+  }
+  try {
+    return getCurrentWindow().label.startsWith('scalp-twap-')
+  } catch {
+    return false
+  }
+}
 
 /**
  * Синхронизирует location SPA с layout-файлом Tauri (restore окон).
@@ -23,7 +39,7 @@ export function useTauriWindowRouteSync(): void {
     }
     let cancelled = false
     const restore = async () => {
-      const isOverlay = location.pathname.startsWith('/scalp-twap')
+      const isOverlay = isTwapOverlayWindow(location.pathname)
       if (!isOverlay) {
         const saved = await getSavedTauriMainRoute()
         const current = normalizeReportedWindowPath(location.pathname, location.search)

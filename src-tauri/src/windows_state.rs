@@ -280,8 +280,46 @@ fn apply_geometry(window: &WebviewWindow, layout: &WindowLayout) {
     }
 }
 
-fn is_loadable_app_url(url: &url::Url) -> bool {
+fn is_http_scheme(url: &url::Url) -> bool {
     matches!(url.scheme(), "http" | "https" | "tauri")
+}
+
+/// Origin, с которого реально отдаётся SPA: в релизе только tauri.localhost.
+fn is_app_origin(url: &url::Url) -> bool {
+    if !is_http_scheme(url) {
+        return false;
+    }
+    let host = url.host_str().unwrap_or("");
+    if host.eq_ignore_ascii_case("tauri.localhost") {
+        return true;
+    }
+    #[cfg(debug_assertions)]
+    {
+        return host == "127.0.0.1" || host.eq_ignore_ascii_case("localhost");
+    }
+    #[cfg(not(debug_assertions))]
+    {
+        false
+    }
+}
+
+fn main_app_url(app: &AppHandle) -> Option<url::Url> {
+    let main = app.get_webview_window(MAIN_LABEL)?;
+    let url = main.url().ok()?;
+    if is_app_origin(&url) {
+        Some(url)
+    } else {
+        None
+    }
+}
+
+async fn wait_for_main_app_origin(app: &AppHandle) {
+    for _ in 0..40 {
+        if main_app_url(app).is_some() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
 }
 
 fn apply_spa_hash(url: &mut url::Url, spa_path: &str) {
@@ -295,14 +333,11 @@ fn apply_spa_hash(url: &mut url::Url, spa_path: &str) {
 
 /// Абсолютный URL страницы: origin главного окна + HashRouter.
 fn resolve_app_page_url(app: &AppHandle, spa_path: &str) -> Result<url::Url, String> {
-    if let Some(main) = app.get_webview_window(MAIN_LABEL) {
-        if let Ok(mut url) = main.url() {
-            if is_loadable_app_url(&url) {
-                apply_spa_hash(&mut url, spa_path);
-                return Ok(url);
-            }
-        }
+    if let Some(mut url) = main_app_url(app) {
+        apply_spa_hash(&mut url, spa_path);
+        return Ok(url);
     }
+    #[cfg(debug_assertions)]
     if let Some(dev_url) = app.config().build.dev_url.as_ref() {
         let origin = dev_url.as_str().trim_end_matches('/');
         let full = format!("{origin}/index.html#{}", normalize_spa_path(spa_path));
@@ -375,7 +410,8 @@ pub fn restore_windows(app: &AppHandle) -> Result<(), String> {
 }
 
 /// Восстанавливает TWAP-оверлеи после старта, когда у main уже есть URL приложения.
-pub fn restore_twap_overlays(app: &AppHandle) {
+pub async fn restore_twap_overlays(app: &AppHandle) {
+    wait_for_main_app_origin(app).await;
     let Some(state) = app.try_state::<WindowsState>() else {
         return;
     };
@@ -406,6 +442,7 @@ pub fn restore_twap_overlays(app: &AppHandle) {
             }
             Err(err) => eprintln!("Не удалось восстановить окно {}: {err}", layout.label),
         }
+        tokio::time::sleep(std::time::Duration::from_millis(80)).await;
     }
 }
 
@@ -459,7 +496,7 @@ pub struct OpenTwapOverlayArgs {
 /// Важно: `async` — иначе на Windows создание окна из sync-команды даёт пустой about:blank.
 #[tauri::command]
 pub async fn restore_saved_twap_overlays(app: AppHandle) -> Result<(), String> {
-    restore_twap_overlays(&app);
+    restore_twap_overlays(&app).await;
     Ok(())
 }
 
@@ -498,6 +535,7 @@ pub async fn open_scalp_twap_overlay(
     let spa_path = format!("/scalp-twap?symbol={}", urlencoding_encode(symbol));
     let width = args.width.unwrap_or(TWAP_DEFAULT_W).max(TWAP_MIN_W);
     let height = args.height.unwrap_or(TWAP_DEFAULT_H).max(TWAP_MIN_H);
+    wait_for_main_app_origin(&app).await;
     let win = build_twap_overlay_window(&app, &label, &spa_path, width, height)?;
     if let Some(layout) = capture_layout(&win) {
         if let Some(state) = app.try_state::<WindowsState>() {
@@ -551,7 +589,10 @@ pub fn attach_window_event_persistence(app: &AppHandle, event: &RunEvent) {
             _ => {}
         },
         RunEvent::Ready => {
-            restore_twap_overlays(app);
+            let handle = app.clone();
+            tauri::async_runtime::spawn(async move {
+                restore_twap_overlays(&handle).await;
+            });
         }
         RunEvent::ExitRequested { .. } | RunEvent::Exit => {
             APP_SHUTTING_DOWN.store(true, Ordering::SeqCst);
@@ -587,5 +628,18 @@ mod tests {
             url.as_str(),
             "http://tauri.localhost/index.html#/scalp-twap?symbol=SI-3.27"
         );
+    }
+
+    #[test]
+    fn релизный_origin_только_tauri_localhost() {
+        let app: url::Url = "http://tauri.localhost/index.html#/scalp".parse().unwrap();
+        let blank: url::Url = "about:blank".parse().unwrap();
+        let vite: url::Url = "http://127.0.0.1:5173/index.html".parse().unwrap();
+        assert!(super::is_app_origin(&app));
+        assert!(!super::is_app_origin(&blank));
+        #[cfg(not(debug_assertions))]
+        assert!(!super::is_app_origin(&vite));
+        #[cfg(debug_assertions)]
+        assert!(super::is_app_origin(&vite));
     }
 }
