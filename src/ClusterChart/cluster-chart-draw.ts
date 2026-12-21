@@ -160,7 +160,7 @@ export const CLUSTER_CHART_VOLUME_BAR_RATIO = 0.88;
 export const CLUSTER_CHART_VOLUME_BAR_ALPHA = 0.35;
 
 /** Полоса над барами Vol под цифру объёма, px. */
-export const CLUSTER_CHART_VOLUME_BAR_LABEL_H = 11;
+export const CLUSTER_CHART_VOLUME_BAR_LABEL_H = 13;
 
 /** Шрифт цифры объёма над баром гистограммы. */
 const CLUSTER_CHART_VOLUME_BAR_LABEL_FONT =
@@ -602,17 +602,19 @@ export function resolveClusterChartVolumeBarMaxHeight(volumeH: number): number {
 }
 
 /**
- * Подпись объёма над баром: точное число, если влезает в колонку, иначе compact.
+ * Подпись объёма над баром: compact, чтобы цифра не наезжала на соседний столбик.
+ * Точное число — только если колонка широкая и оно влезает целиком.
  */
 export function resolveClusterChartVolumeBarLabel(
   vol: number,
   maxWidth: number,
   measureWidth: (text: string) => number,
 ): string {
+  const compact = formatClusterChartQty(vol);
+  if (!compact) return '';
   const exact = formatClusterChartQtyExact(vol);
-  if (!exact) return '';
-  if (measureWidth(exact) <= maxWidth) return exact;
-  return formatClusterChartQty(vol) || exact;
+  if (exact && maxWidth >= 48 && measureWidth(exact) <= maxWidth) return exact;
+  return compact;
 }
 
 /**
@@ -987,7 +989,7 @@ function drawClusterChartVolumeAndTime(
       ctx.measureText(text).width,
     );
     if (!volLabel) continue;
-    ctx.fillStyle = filtered ? withAlpha(theme.muted, 0.75) : withAlpha(barColor, 0.98);
+    ctx.fillStyle = filtered ? withAlpha(theme.muted, 0.75) : withAlpha(theme.fg, 0.95);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     const labelY = Math.max(volumeTop + volumeLabelFontPx + 1, yVolTop - 1);
