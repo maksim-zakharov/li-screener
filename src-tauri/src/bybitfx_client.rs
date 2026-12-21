@@ -49,6 +49,8 @@ pub struct Instrument {
     pub tick_size: f64,
     pub digits: i32,
     pub currency: String,
+    pub price_currency: String,
+    pub profit_currency: String,
     pub bid: f64,
     pub ask: f64,
     pub prev_close: f64,
@@ -1206,6 +1208,16 @@ pub fn parse_symbol_list(value: &Value) -> Result<Vec<Instrument>, String> {
                 digits: row.get("digits").and_then(|v| v.as_i64()).unwrap_or(0) as i32,
                 currency: row
                     .get("currency")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                price_currency: row
+                    .get("priceCurrency")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
+                profit_currency: row
+                    .get("profitCurrency")
                     .and_then(|v| v.as_str())
                     .unwrap_or("")
                     .to_string(),

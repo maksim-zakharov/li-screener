@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Bar } from '@/assets/charting_library'
 import {
+  foldCompositeScaledPrices,
   isExternalCompositeLegCode,
+  isGoldSilverBasisFourLeg,
   mergeCompositeHistory,
   mergeCompositeLiveBars,
   mergeCompositeLiveBarsRelaxed,
@@ -100,6 +102,22 @@ describe('parseCompositeTicker ED/FXPRO:EURUSD', () => {
       { code: 'ED-3.27', factor: 1, divisor: 1 },
       { code: 'FXPRO:EURUSD', factor: 1, divisor: 1 },
     ])
+  })
+})
+
+describe('isGoldSilverBasisFourLeg + BybitFX', () => {
+  const ticker = 'GOLD-3.27/BYBITFX:XAUUSD+/SILV-3.27/BYBITFX:XAGUSD'
+
+  it('XAUUSD+ считается золотом в $/oz', () => {
+    const legs = parseCompositeTicker(ticker)
+    expect(legs).not.toBeNull()
+    expect(isGoldSilverBasisFourLeg(legs!)).toBe(true)
+  })
+
+  it('склеивает парные базисы, а не left-assoc', () => {
+    const legs = parseCompositeTicker(ticker)!
+    const value = foldCompositeScaledPrices([1_000_000, 2650, 80_000, 30], legs, ticker)
+    expect(value).toBeCloseTo(((1_000_000 / 2650) / (80_000 / 30)) * 100, 6)
   })
 })
 

@@ -333,6 +333,8 @@ fn instrument_json(inst: Instrument) -> serde_json::Value {
         "tickSize": inst.tick_size,
         "digits": inst.digits,
         "currency": inst.currency,
+        "priceCurrency": inst.price_currency,
+        "profitCurrency": inst.profit_currency,
     })
 }
 
@@ -402,6 +404,10 @@ fn symbol_json(
         "digits": inst.map(|i| i.digits),
         "tickSize": inst.map(|i| i.tick_size),
         "contractSize": inst.map(|i| i.contract_size),
+        "leverage": inst.map(|i| i.leverage),
+        "currency": inst.map(|i| i.currency.clone()),
+        "priceCurrency": inst.map(|i| i.price_currency.clone()),
+        "profitCurrency": inst.map(|i| i.profit_currency.clone()),
         "swapLong": swap.map(|s| s.swap_long),
         "swapShort": swap.map(|s| s.swap_short),
         "swapLongUsdPerLot": swap.map(|s| s.swap_long),

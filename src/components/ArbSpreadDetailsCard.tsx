@@ -17,7 +17,7 @@ import { useBybitfxLegSwaps } from '@/arbitrages/useBybitfxLegSwaps'
 import { normalizeFxproTicker } from '@/api/ctrader-fxpro'
 import { normalizeMetatraderTicker } from '@/api/metatrader.api'
 import { normalizeVantageTicker } from '@/api/vantage.api'
-import { normalizeBybitfxTicker } from '@/api/bybitfx.api'
+import { isBybitfxChartTicker, normalizeBybitfxTicker } from '@/api/bybitfx.api'
 import {
   calcSpreadMovePnlRub,
   calcSpreadPointValueRub,
@@ -140,6 +140,17 @@ export function ArbSpreadDetailsCard({
     }
     return map
   }, [cexLegs])
+  const bybitfxLeverageRows = useMemo(() => {
+    return codes.filter((code) => isBybitfxChartTicker(code)).map((code) => {
+      const key = normalizeBybitfxTicker(code)
+      const swap = bybitfxSwapByCode[key] ?? bybitfxSwapByCode[code]
+      const leverage =
+        swap?.leverage != null && Number.isFinite(swap.leverage) && swap.leverage > 0
+          ? swap.leverage
+          : null
+      return { code, leverage, loading: bybitfxSwapLoading }
+    })
+  }, [bybitfxSwapByCode, bybitfxSwapLoading, codes])
 
   useEffect(() => {
     setBaseLots(effectivePair.defaultBaseLots)
@@ -345,6 +356,16 @@ export function ArbSpreadDetailsCard({
                   </span>
                 ))
               : null}
+            {bybitfxLeverageRows.map((row) => (
+              <span key={`bybitfx-lev-${row.code}`}>
+                Макс. плечо {shortCexLegLabel(row.code)}:{' '}
+                <span className="tabular-nums text-foreground">
+                  {row.loading && row.leverage == null
+                    ? '…'
+                    : formatCexMaxLeverage(row.leverage)}
+                </span>
+              </span>
+            ))}
           </div>
 
           <div

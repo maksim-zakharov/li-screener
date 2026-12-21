@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   bybitfxBareSymbol,
+  calcBybitfxUsdNotionalPerLot,
   canonicalBybitfxTf,
   isBybitfxAvailable,
   isBybitfxChartTicker,
@@ -34,5 +35,37 @@ describe('BybitFX ticker helpers', () => {
 
   it('вне Tauri площадка недоступна', () => {
     expect(isBybitfxAvailable()).toBe(false)
+  })
+})
+
+describe('calcBybitfxUsdNotionalPerLot', () => {
+  it('XAUUSD+: last × 100 oz', () => {
+    expect(
+      calcBybitfxUsdNotionalPerLot(2650, {
+        contractSize: 100,
+        currency: 'USD',
+        priceCurrency: 'USD',
+      }),
+    ).toBe(265_000)
+  })
+
+  it('USDCNH+: нотионал = contractSize USD', () => {
+    expect(
+      calcBybitfxUsdNotionalPerLot(7.2, {
+        contractSize: 100_000,
+        currency: 'USD',
+        priceCurrency: 'CNH',
+      }),
+    ).toBe(100_000)
+  })
+
+  it('EURUSD+: last × 100000', () => {
+    expect(
+      calcBybitfxUsdNotionalPerLot(1.08, {
+        contractSize: 100_000,
+        currency: 'EUR',
+        priceCurrency: 'USD',
+      }),
+    ).toBeCloseTo(108_000, 6)
   })
 })

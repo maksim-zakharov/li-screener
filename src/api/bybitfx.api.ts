@@ -8,6 +8,8 @@ import { isTauriShell } from '@/tauri/is-tauri-shell'
 const BYBITFX_PREFIX = /^BYBITFX:/i
 
 let cachedApiBase: string | null = null
+let cachedSymbols: { rows: BybitFxSymbolRow[]; expiresAt: number } | null = null
+const SYMBOLS_CACHE_TTL_MS = 60_000
 
 /** Котировка BybitFX. */
 export interface BybitFxQuote {
@@ -38,6 +40,13 @@ export interface BybitFxSymbolRow {
   symbolType?: string
   enable?: number
   status?: string
+  /** Размер 1 лота (XAUUSD+ = 100 oz, EURUSD+ = 100000) */
+  contractSize?: number
+  /** Макс. плечо символа */
+  leverage?: number
+  currency?: string
+  priceCurrency?: string
+  profitCurrency?: string
 }
 
 /** Своп Bybit CFD. */
@@ -50,6 +59,11 @@ export interface BybitFxSymbolSwap {
   swap3Days?: string | null
   swapType?: string | null
   swapMode?: string | null
+  contractSize?: number | null
+  leverage?: number | null
+  currency?: string | null
+  priceCurrency?: string | null
+  profitCurrency?: string | null
 }
 
 type QuoteListener = (quote: BybitFxQuote) => void
@@ -153,12 +167,75 @@ async function hubGet<T>(path: string): Promise<T> {
   return (await resp.json()) as T
 }
 
+function finiteNumber(value: unknown): number | undefined {
+  const n = typeof value === 'number' ? value : Number(value)
+  return Number.isFinite(n) ? n : undefined
+}
+
+function normalizeBybitfxSymbolRow(row: BybitFxSymbolRow): BybitFxSymbolRow {
+  return {
+    ...row,
+    contractSize: finiteNumber(row.contractSize),
+    leverage: finiteNumber(row.leverage),
+  }
+}
+
 /** Live-каталог CFD. */
 export async function fetchBybitfxSymbols(): Promise<BybitFxSymbolRow[]> {
   if (!isBybitfxAvailable()) {
     return []
   }
-  return hubGet<BybitFxSymbolRow[]>('/symbols')
+  const now = Date.now()
+  if (cachedSymbols && cachedSymbols.expiresAt > now) {
+    return cachedSymbols.rows
+  }
+  const rows = (await hubGet<BybitFxSymbolRow[]>('/symbols')).map(normalizeBybitfxSymbolRow)
+  cachedSymbols = { rows, expiresAt: now + SYMBOLS_CACHE_TTL_MS }
+  return rows
+}
+
+/**
+ * Каталог по bare-символу (`XAUUSD+`).
+ */
+export async function fetchBybitfxSymbolMetaMap(
+  symbols: string[],
+): Promise<Map<string, BybitFxSymbolRow>> {
+  const out = new Map<string, BybitFxSymbolRow>()
+  if (!isBybitfxAvailable() || symbols.length === 0) {
+    return out
+  }
+  const want = new Set(symbols.map((code) => bybitfxBareSymbol(code).toUpperCase()))
+  const list = await fetchBybitfxSymbols()
+  for (const row of list) {
+    const bare = bybitfxBareSymbol(row.symbol).toUpperCase()
+    if (want.has(bare)) {
+      out.set(bare, row)
+    }
+  }
+  return out
+}
+
+/**
+ * Нотионал 1 лота в USD: USD-quote → last × contractSize;
+ * USD-base (USDCNH+) → contractSize.
+ */
+export function calcBybitfxUsdNotionalPerLot(
+  last: number | null | undefined,
+  meta: Pick<BybitFxSymbolRow, 'contractSize' | 'currency' | 'priceCurrency'> | null | undefined,
+): number | null {
+  const size =
+    meta?.contractSize != null && Number.isFinite(meta.contractSize) && meta.contractSize > 0
+      ? meta.contractSize
+      : 1
+  const priceCcy = (meta?.priceCurrency ?? '').trim().toUpperCase()
+  const baseCcy = (meta?.currency ?? '').trim().toUpperCase()
+  if (priceCcy && priceCcy !== 'USD' && baseCcy === 'USD') {
+    return size
+  }
+  if (last == null || !(last > 0) || !Number.isFinite(last)) {
+    return null
+  }
+  return last * size
 }
 
 /** Поиск по каталогу. */
@@ -245,7 +322,12 @@ export async function fetchBybitfxSymbolSwap(symbol: string): Promise<BybitFxSym
   }
   const bare = bybitfxBareSymbol(symbol)
   try {
-    return await hubGet<BybitFxSymbolSwap>(`/symbol?symbol=${encodeURIComponent(bare)}`)
+    const row = await hubGet<BybitFxSymbolSwap>(`/symbol?symbol=${encodeURIComponent(bare)}`)
+    return {
+      ...row,
+      contractSize: finiteNumber(row.contractSize) ?? null,
+      leverage: finiteNumber(row.leverage) ?? null,
+    }
   } catch {
     return null
   }

@@ -370,10 +370,11 @@ export function parseCompositeTicker(
   return legs
 }
 
-/** Нога золота в $/oz (FXPRO / CEX / HL). */
+/** Нога золота в $/oz (FXPRO / CEX / HL / BybitFX `XAUUSD+`). */
 function isGoldUsdOzLeg(code: string): boolean {
   const u = code.trim().toUpperCase()
-  if (fxproBareSymbol(u) === 'XAUUSD') {
+  const bare = fxproBareSymbol(u)
+  if (bare === 'XAUUSD' || bare === 'XAUUSD+') {
     return true
   }
   if (/^(BINANCE|ASTER|BYBIT):XAUUSDT$/.test(u)) {
@@ -403,7 +404,7 @@ function isSilverUsdOzLeg(code: string): boolean {
 /**
  * GOLD-…/goldOz/SILV-…/silverOz — отношение базисов
  * (GOLD/XAU)/(SILV/XAG)×100, не left-assoc из 4 делений.
- * FXPRO, Binance, Aster, Bybit, Gate, Hyperliquid.
+ * FXPRO, Alfa, BCS, Vantage, Gerchik, BybitFX, Binance, Aster, Bybit, Gate, Hyperliquid.
  */
 export function isGoldSilverBasisFourLeg(
   legsOrCodes: readonly CompositeLeg[] | readonly string[],

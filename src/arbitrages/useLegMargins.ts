@@ -1,11 +1,16 @@
 import { useEffect, useMemo, useState } from 'react'
 import { isExternalArbLegCode } from '@/arbitrages/arb-leg-catalog'
-import { resolveExternalLegVolumesRub } from '@/arbitrages/arb-external-leg-volume'
+import {
+  resolveBybitfxLegMarginsRub,
+  resolveExternalLegVolumesRub,
+} from '@/arbitrages/arb-external-leg-volume'
+import { isBybitfxChartTicker } from '@/api/bybitfx.api'
 import { fetchAlorMoexLegMetricsByCode } from '@/arbitrages/alor-moex-leg-metrics'
 
 /**
  * ГО и объём контракта (₽) по кодам ног.
- * MOEX — Alor Security + Quotes; crypto/forex — lastUsd × курс ЦБ USD/RUB.
+ * MOEX — Alor Security + Quotes; crypto/forex — lastUsd × курс ЦБ USD/RUB;
+ * BybitFX — last × contractSize × курс, ГО = объём / плечо.
  */
 export function useLegMargins(codes: string[]): {
   /** code → ГО ₽ */
@@ -48,6 +53,10 @@ export function useLegMargins(codes: string[]): {
             ? resolveExternalLegVolumesRub(externalCodes)
             : Promise.resolve({} as Record<string, number | null>),
         ])
+        const bybitfxMargins =
+          externalCodes.some((code) => isBybitfxChartTicker(code))
+            ? await resolveBybitfxLegMarginsRub(externalCodes, externalVolumes)
+            : ({} as Record<string, number | null>)
         if (cancelled) {
           return
         }
@@ -55,7 +64,7 @@ export function useLegMargins(codes: string[]): {
         const nextVolume: Record<string, number | null> = {}
         for (const code of codes) {
           if (isExternalArbLegCode(code)) {
-            nextMargin[code] = null
+            nextMargin[code] = isBybitfxChartTicker(code) ? (bybitfxMargins[code] ?? null) : null
             nextVolume[code] = externalVolumes[code] ?? null
             continue
           }
