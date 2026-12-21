@@ -219,7 +219,16 @@ const VANTAGE_LEG_PRICE_SCALE: ForexLegPriceScale = ALFAFX_LEG_PRICE_SCALE
 /** Gerchik MT5 — тот же fair-экран ~100. */
 const GERCHIK_LEG_PRICE_SCALE: ForexLegPriceScale = ALFAFX_LEG_PRICE_SCALE
 
-type ForexBrokerScalePrefix = 'FXPRO' | 'ALFAFX' | 'BCSFX' | 'VANTAGE' | 'GERCHIK'
+/** BybitFX CFD — тот же fair-экран ~100. */
+const BYBITFX_LEG_PRICE_SCALE: ForexLegPriceScale = ALFAFX_LEG_PRICE_SCALE
+
+type ForexBrokerScalePrefix =
+  | 'FXPRO'
+  | 'ALFAFX'
+  | 'BCSFX'
+  | 'VANTAGE'
+  | 'GERCHIK'
+  | 'BYBITFX'
 
 /**
  * Префикс брокера и bare: `ALFAFX:XAUUSD` → `{ broker: ALFAFX, bare: XAUUSD }`.
@@ -233,7 +242,7 @@ function forexBrokerBareSymbol(
     return null
   }
   const u = trimmed.toUpperCase()
-  for (const prefix of ['FXPRO', 'ALFAFX', 'BCSFX', 'VANTAGE', 'GERCHIK'] as const) {
+  for (const prefix of ['FXPRO', 'ALFAFX', 'BCSFX', 'VANTAGE', 'GERCHIK', 'BYBITFX'] as const) {
     const head = `${prefix}:`
     if (u.startsWith(head)) {
       return { broker: prefix, bare: u.slice(head.length) }
@@ -260,6 +269,9 @@ function forexLegPriceScaleFor(
   }
   if (broker === 'GERCHIK') {
     return GERCHIK_LEG_PRICE_SCALE
+  }
+  if (broker === 'BYBITFX') {
+    return BYBITFX_LEG_PRICE_SCALE
   }
   return FXPRO_LEG_PRICE_SCALE
 }

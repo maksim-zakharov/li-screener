@@ -226,7 +226,13 @@ export function isSiCnyFxPair(codes: readonly string[]): boolean {
 }
 
 /** Префикс forex-брокера в тикере арбитража. */
-export type ArbForexBrokerPrefix = 'FXPRO' | 'ALFAFX' | 'BCSFX' | 'VANTAGE' | 'GERCHIK'
+export type ArbForexBrokerPrefix =
+  | 'FXPRO'
+  | 'ALFAFX'
+  | 'BCSFX'
+  | 'VANTAGE'
+  | 'GERCHIK'
+  | 'BYBITFX'
 
 /**
  * Канонические символы брокера в UI-тикере (`ALFAFX:XAUUSD`).
@@ -333,6 +339,17 @@ export const FOREX_BROKER_SYMBOL_MASKS: Record<
     usdCnh: 'USDCNH',
     eurCnh: 'EURCNH',
   },
+  /** Bybit TradFi CFD: форекс/золото с `+`, нефть `UKOUSD`, газ `NG-C`. */
+  BYBITFX: {
+    xau: 'XAUUSD+',
+    xag: 'XAGUSD',
+    xpt: 'XPTUSD',
+    xpd: 'XPDUSD',
+    brent: 'UKOUSD',
+    natgas: 'NG-C',
+    usdCnh: 'USDCNH+',
+    eurUsd: 'EURUSD+',
+  },
 }
 
 /** Forex CNH-нога тройника (`FXPRO:USDCNH` / `ALFAFX:…` / bare). */
@@ -341,7 +358,9 @@ function isForexCnhLeg(code: string): boolean {
   if (u === 'USDCNH' || u === 'EURCNH' || u === 'USDCNY' || u === 'EURCNY') {
     return true
   }
-  return /^(FXPRO|ALFAFX|BCSFX|VANTAGE|GERCHIK):(USDCNH|EURCNH|USDCNY|EURCNY)$/.test(u)
+  return /^(FXPRO|ALFAFX|BCSFX|VANTAGE|GERCHIK|BYBITFX):(USDCNH|EURCNH|USDCNY|EURCNY|USDCNH\+)$/.test(
+    u,
+  )
 }
 
 /**
@@ -1308,6 +1327,9 @@ export const ARB_VANTAGE_PAIRS: ArbPair[] = buildForexBrokerPairs('VANTAGE', 'Va
 /** MOEX ↔ Gerchik MT5 (Tauri hub, после login). */
 export const ARB_GERCHIK_PAIRS: ArbPair[] = buildForexBrokerPairs('GERCHIK', 'Gerchik')
 
+/** MOEX ↔ BybitFX CFD (Tauri hub, без логина). */
+export const ARB_BYBITFX_PAIRS: ArbPair[] = buildForexBrokerPairs('BYBITFX', 'BybitFX')
+
 /**
  * Forex-список: базовые FORTS + FXPRO (если передан includeFxpro).
  * @deprecated для UI — {@link getArbPairsBySelection}
@@ -1332,6 +1354,7 @@ export type ArbSourceId =
   | 'bcsfx'
   | 'vantage'
   | 'gerchik'
+  | 'bybitfx'
 
 /**
  * Категория спреда.
@@ -1363,6 +1386,8 @@ export interface ArbForexAvailability {
   vantage: boolean
   /** Gerchik MT5 Web (Tauri, после login). */
   gerchik: boolean
+  /** BybitFX CFD (только Tauri, публичные market-data). */
+  bybitfx: boolean
 }
 
 /** Источники по умолчанию. */
@@ -1395,6 +1420,7 @@ const ARB_FOREX_BROKER_SOURCES = new Set<ArbSourceId>([
   'bcsfx',
   'vantage',
   'gerchik',
+  'bybitfx',
 ])
 
 /** Источники CEX / крипты (хедж вместе с forex). */
@@ -1415,6 +1441,7 @@ const ARB_HEDGE_LEG_PREFIXES = [
   'BCSFX:',
   'VANTAGE:',
   'GERCHIK:',
+  'BYBITFX:',
   'HYPERLIQUID:',
   'BINANCE:',
   'BYBIT:',
@@ -1463,7 +1490,14 @@ export const ARB_PAIRS: ArbPair[] = [
 export function getArbPairs(availability: boolean | ArbForexAvailability): ArbPair[] {
   const avail =
     typeof availability === 'boolean'
-      ? { fxpro: availability, alfafx: false, bcsfx: false, vantage: false, gerchik: false }
+      ? {
+          fxpro: availability,
+          alfafx: false,
+          bcsfx: false,
+          vantage: false,
+          gerchik: false,
+          bybitfx: false,
+        }
       : availability
   const out = [...ARB_PAIRS]
   if (avail.fxpro) {
@@ -1480,6 +1514,9 @@ export function getArbPairs(availability: boolean | ArbForexAvailability): ArbPa
   }
   if (avail.gerchik) {
     out.push(...ARB_GERCHIK_PAIRS)
+  }
+  if (avail.bybitfx) {
+    out.push(...ARB_BYBITFX_PAIRS)
   }
   return out
 }
@@ -1721,6 +1758,9 @@ export function resolveArbSourceId(pair: ArbPair): ArbSourceId {
   if (ARB_GERCHIK_PAIRS.some((item) => item.id === pair.id)) {
     return 'gerchik'
   }
+  if (ARB_BYBITFX_PAIRS.some((item) => item.id === pair.id)) {
+    return 'bybitfx'
+  }
   return 'moex'
 }
 
@@ -1736,7 +1776,14 @@ export function getArbPairsBySelection(
 ): ArbPair[] {
   const avail =
     typeof availability === 'boolean'
-      ? { fxpro: availability, alfafx: false, bcsfx: false, vantage: false, gerchik: false }
+      ? {
+          fxpro: availability,
+          alfafx: false,
+          bcsfx: false,
+          vantage: false,
+          gerchik: false,
+          bybitfx: false,
+        }
       : availability
   const enabledSources = sources instanceof Set ? sources : new Set(sources)
   const enabledCategories = categories instanceof Set ? categories : new Set(categories)
@@ -1800,6 +1847,9 @@ export function getArbPairsBySelection(
   }
   if (enabledSources.has('gerchik') && avail.gerchik) {
     add(ARB_GERCHIK_PAIRS)
+  }
+  if (enabledSources.has('bybitfx') && avail.bybitfx) {
+    add(ARB_BYBITFX_PAIRS)
   }
   return out
 }

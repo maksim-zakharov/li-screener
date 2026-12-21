@@ -57,6 +57,7 @@ function resolveForexAvailability(): ArbForexAvailability {
     bcsfx: hasMetatraderBrokerSession('bcsforex'),
     vantage: isTauriShell() && hasVantageSession(),
     gerchik: hasMetatraderBrokerSession('gerchik'),
+    bybitfx: isTauriShell(),
   }
 }
 

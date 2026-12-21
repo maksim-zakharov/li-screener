@@ -21,6 +21,7 @@ import { isBinanceChartTicker } from '@/api/binance-futures'
 import { isBybitChartTicker } from '@/api/bybit-futures'
 import { isFxproChartTicker } from '@/api/ctrader-fxpro'
 import { isVantageChartTicker } from '@/api/vantage.api'
+import { isBybitfxChartTicker } from '@/api/bybitfx.api'
 import { isGateChartTicker } from '@/api/gate-futures'
 import { isHyperliquidChartTicker } from '@/api/hyperliquid-info'
 import { isMetatraderChartTicker } from '@/api/metatrader.api'
@@ -69,7 +70,8 @@ export function useArbBbDelta(
           !isGateChartTicker(code) &&
           !isFxproChartTicker(code) &&
           !isMetatraderChartTicker(code) &&
-          !isVantageChartTicker(code),
+          !isVantageChartTicker(code) &&
+          !isBybitfxChartTicker(code),
       ),
     )
     if (needsAlor && !getAlorRefreshToken()) {

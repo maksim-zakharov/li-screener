@@ -13,6 +13,7 @@ export interface ArbLegCatalogEntry {
 const VENUE_PREFIX_LABELS: ReadonlyArray<{ prefix: string; label: string }> = [
   { prefix: 'HYPERLIQUID:', label: 'Hyperliquid' },
   { prefix: 'BINANCE:', label: 'Binance' },
+  { prefix: 'BYBITFX:', label: 'BybitFX' },
   { prefix: 'BYBIT:', label: 'Bybit' },
   { prefix: 'ASTER:', label: 'Aster' },
   { prefix: 'GATEIO:', label: 'Gate' },

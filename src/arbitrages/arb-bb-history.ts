@@ -37,6 +37,7 @@ import {
   isMetatraderChartTicker,
 } from '@/api/metatrader.api'
 import { fetchVantageCandles, isVantageChartTicker } from '@/api/vantage.api'
+import { fetchBybitfxCandles, isBybitfxChartTicker } from '@/api/bybitfx.api'
 import {
   ARB_BB_PERIOD,
   ARB_BB_STD_DEV,
@@ -49,7 +50,7 @@ import {
   parseCompositeTicker,
 } from '@/chart/alor-spread'
 
-/** Нога истории не через Alor (HL / CEX / FXPRO / MT5 / Vantage). */
+/** Нога истории не через Alor (HL / CEX / FXPRO / MT5 / Vantage / BybitFX). */
 function isNonAlorLeg(code: string): boolean {
   return (
     isHyperliquidChartTicker(code) ||
@@ -59,7 +60,8 @@ function isNonAlorLeg(code: string): boolean {
     isGateChartTicker(code) ||
     isFxproChartTicker(code) ||
     isMetatraderChartTicker(code) ||
-    isVantageChartTicker(code)
+    isVantageChartTicker(code) ||
+    isBybitfxChartTicker(code)
   )
 }
 
@@ -309,6 +311,13 @@ async function fetchLegHistories(
                 toSec: to,
               }),
             ),
+          )
+          continue
+        }
+        if (isBybitfxChartTicker(code)) {
+          result.set(
+            code,
+            mapCandlesToBars(await fetchBybitfxCandles(code, from, to, ARB_BB_TF)),
           )
           continue
         }

@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-get-bybitfx-api-base"
+description = "Разрешает получить base URL локального BybitFX hub"
+commands.allow = ["get_bybitfx_api_base"]

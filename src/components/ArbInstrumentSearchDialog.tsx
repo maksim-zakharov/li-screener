@@ -3,6 +3,7 @@ import { Search, X } from 'lucide-react'
 import { searchAsterSymbols } from '@/api/aster-futures'
 import { searchBinanceSymbols } from '@/api/binance-futures'
 import { searchBybitSymbols } from '@/api/bybit-futures'
+import { isBybitfxAvailable, searchBybitfxSymbols } from '@/api/bybitfx.api'
 import { searchGateSymbols } from '@/api/gate-futures'
 import { applyCompositeLegSymbol } from '@/arbitrages/arb-custom-spread-input'
 import {
@@ -60,6 +61,7 @@ type ExchangeFilter =
   | 'BCSFX'
   | 'VANTAGE'
   | 'GERCHIK'
+  | 'BYBITFX'
 
 /** Строка результата поиска. */
 interface SearchRow {
@@ -111,6 +113,7 @@ export function ArbInstrumentSearchDialog({
   const [exchange, setExchange] = useState<ExchangeFilter>('all')
   const [moexHits, setMoexHits] = useState<MoexInstrumentSearchHit[]>([])
   const [cexHits, setCexHits] = useState<SearchRow[]>([])
+  const [bybitfxHits, setBybitfxHits] = useState<SearchRow[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [highlight, setHighlight] = useState(0)
@@ -133,9 +136,10 @@ export function ArbInstrumentSearchDialog({
       exchange,
       moexHits,
       cexHits,
+      bybitfxHits,
       legCatalog,
     })
-  }, [legQuery, symbolType, exchange, moexHits, cexHits, legCatalog])
+  }, [legQuery, symbolType, exchange, moexHits, cexHits, bybitfxHits, legCatalog])
 
   useEffect(() => {
     if (!open) {
@@ -146,6 +150,7 @@ export function ArbInstrumentSearchDialog({
     setExchange('all')
     setMoexHits([])
     setCexHits([])
+    setBybitfxHits([])
     setError(null)
     setHighlight(0)
     window.setTimeout(() => inputRef.current?.focus(), 0)
@@ -171,11 +176,19 @@ export function ArbInstrumentSearchDialog({
         exchange === 'ASTER' ||
         exchange === 'BYBIT' ||
         exchange === 'GATEIO' ||
-        queryVenue != null)
+        (queryVenue != null && queryVenue !== 'BYBITFX'))
+    const wantBybitfx =
+      availability.bybitfx &&
+      isBybitfxAvailable() &&
+      symbolType !== 'futures' &&
+      symbolType !== 'spot' &&
+      (queryVenue == null || queryVenue === 'BYBITFX') &&
+      (exchange === 'all' || exchange === 'BYBITFX' || queryVenue === 'BYBITFX')
 
     if (!query) {
       setMoexHits([])
       setCexHits([])
+      setBybitfxHits([])
       setLoading(false)
       return
     }
@@ -195,18 +208,27 @@ export function ArbInstrumentSearchDialog({
                 queryVenue,
               })
             : Promise.resolve([] as SearchRow[])
-          const [moex, cex] = await Promise.all([moexPromise, cexPromise])
+          const bybitfxPromise = wantBybitfx
+            ? searchBybitfxInstrumentRows({ needle, symbolType })
+            : Promise.resolve([] as SearchRow[])
+          const [moex, cex, bybitfx] = await Promise.all([
+            moexPromise,
+            cexPromise,
+            bybitfxPromise,
+          ])
           if (requestId !== requestIdRef.current) {
             return
           }
           setMoexHits(moex)
           setCexHits(cex)
+          setBybitfxHits(bybitfx)
         } catch {
           if (requestId !== requestIdRef.current) {
             return
           }
           setMoexHits([])
           setCexHits([])
+          setBybitfxHits([])
         } finally {
           if (requestId === requestIdRef.current) {
             setLoading(false)
@@ -218,7 +240,7 @@ export function ArbInstrumentSearchDialog({
     return () => {
       window.clearTimeout(timer)
     }
-  }, [open, legQuery, exchange, symbolType])
+  }, [open, legQuery, exchange, symbolType, availability.bybitfx])
 
   useEffect(() => {
     setHighlight(0)
@@ -443,6 +465,9 @@ function buildExchangeOptions(availability: ArbForexAvailability): {
   if (availability.gerchik) {
     out.push({ id: 'GERCHIK', label: 'GERCHIK' })
   }
+  if (availability.bybitfx) {
+    out.push({ id: 'BYBITFX', label: 'BYBITFX' })
+  }
   return out
 }
 
@@ -486,12 +511,15 @@ function catalogEntryMatchesFilters(
     }
   }
   if (symbolType === 'forex') {
-    return /^(FXPRO|ALFAFX|BCSFX|VANTAGE|GERCHIK):/i.test(entry.code)
+    return /^(FXPRO|ALFAFX|BCSFX|VANTAGE|GERCHIK|BYBITFX):/i.test(entry.code)
   }
   if (symbolType === 'futures') {
     return /^(BINANCE|BYBIT|ASTER|GATEIO|HYPERLIQUID):/i.test(entry.code)
   }
-  if (symbolType === 'stock' || symbolType === 'spot') {
+  if (symbolType === 'stock') {
+    return /^BYBITFX:/i.test(entry.code) || !external
+  }
+  if (symbolType === 'spot') {
     return !external
   }
   return true
@@ -549,15 +577,45 @@ async function searchCexInstrumentRows(params: {
   return batches.flat()
 }
 
+async function searchBybitfxInstrumentRows(params: {
+  needle: string
+  symbolType: SymbolTypeFilter
+}): Promise<SearchRow[]> {
+  try {
+    const rows = await searchBybitfxSymbols(params.needle)
+    return rows
+      .filter((row) => {
+        const isStock = row.symbolType === 'stock'
+        if (params.symbolType === 'stock') {
+          return isStock
+        }
+        if (params.symbolType === 'forex') {
+          return !isStock
+        }
+        return true
+      })
+      .map(
+        (row): SearchRow => ({
+          symbol: row.symbol,
+          description: row.description,
+          exchange: 'BYBITFX',
+        }),
+      )
+  } catch {
+    return []
+  }
+}
+
 function buildSearchRows(params: {
   legQuery: string
   symbolType: SymbolTypeFilter
   exchange: ExchangeFilter
   moexHits: MoexInstrumentSearchHit[]
   cexHits: SearchRow[]
+  bybitfxHits: SearchRow[]
   legCatalog: readonly ArbLegCatalogEntry[]
 }): SearchRow[] {
-  const { legQuery, symbolType, exchange, moexHits, cexHits, legCatalog } = params
+  const { legQuery, symbolType, exchange, moexHits, cexHits, bybitfxHits, legCatalog } = params
   const out: SearchRow[] = []
   const seen = new Set<string>()
 
@@ -572,6 +630,16 @@ function buildSearchRows(params: {
 
   for (const row of cexHits) {
     if (symbolType === 'stock' || symbolType === 'spot' || symbolType === 'forex') {
+      continue
+    }
+    push(row)
+    if (out.length >= RESULT_LIMIT) {
+      return out
+    }
+  }
+
+  for (const row of bybitfxHits) {
+    if (symbolType === 'futures' || symbolType === 'spot') {
       continue
     }
     push(row)

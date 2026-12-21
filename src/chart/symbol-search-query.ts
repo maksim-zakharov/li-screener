@@ -2,6 +2,7 @@
 const VENUE_SEARCH_PREFIXES = [
   'HYPERLIQUID',
   'BINANCE',
+  'BYBITFX',
   'BYBIT',
   'ASTER',
   'GATEIO',

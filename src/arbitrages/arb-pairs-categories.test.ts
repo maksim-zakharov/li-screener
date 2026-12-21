@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ARB_BYBITFX_PAIRS,
   ARB_FXPRO_PAIRS,
   DEFAULT_ARB_CATEGORIES,
   DEFAULT_ARB_SPREAD_TYPES,
+  FOREX_BROKER_SYMBOL_MASKS,
+  getArbPairs,
   resolveArbCategoryId,
   resolveArbSpreadTypeId,
   type ArbPair,
@@ -103,3 +106,55 @@ describe('ARB_FXPRO_PAIRS ED', () => {
     })
   })
 })
+
+describe('ARB_BYBITFX_PAIRS', () => {
+  it('маска Bybit CFD: золото/форекс с +, нефть UKOUSD, без RUB и EURCNH', () => {
+    expect(FOREX_BROKER_SYMBOL_MASKS.BYBITFX).toMatchObject({
+      xau: 'XAUUSD+',
+      xag: 'XAGUSD',
+      xpt: 'XPTUSD',
+      xpd: 'XPDUSD',
+      brent: 'UKOUSD',
+      natgas: 'NG-C',
+      usdCnh: 'USDCNH+',
+      eurUsd: 'EURUSD+',
+    })
+    expect(FOREX_BROKER_SYMBOL_MASKS.BYBITFX.eurCnh).toBeUndefined()
+    expect(FOREX_BROKER_SYMBOL_MASKS.BYBITFX.usdRub).toBeUndefined()
+  })
+
+  it('строит хеджи MOEX ↔ BybitFX', () => {
+    expect(ARB_BYBITFX_PAIRS.some((item) => item.ticker === 'GOLD-3.27/BYBITFX:XAUUSD+')).toBe(
+      true,
+    )
+    expect(ARB_BYBITFX_PAIRS.some((item) => item.ticker === 'BR-1.27/BYBITFX:UKOUSD')).toBe(true)
+    expect(ARB_BYBITFX_PAIRS.some((item) => item.ticker === 'NG-12.26/BYBITFX:NG-C')).toBe(true)
+    expect(
+      ARB_BYBITFX_PAIRS.some((item) => item.ticker === 'SI-3.27/CNY-3.27/BYBITFX:USDCNH+'),
+    ).toBe(true)
+    expect(ARB_BYBITFX_PAIRS.some((item) => item.ticker.includes('USDRUB'))).toBe(false)
+    expect(ARB_BYBITFX_PAIRS.some((item) => item.ticker.includes('EURCNH'))).toBe(false)
+  })
+
+  it('без availability.bybitfx пары не попадают в список', () => {
+    const hidden = getArbPairs({
+      fxpro: false,
+      alfafx: false,
+      bcsfx: false,
+      vantage: false,
+      gerchik: false,
+      bybitfx: false,
+    })
+    const shown = getArbPairs({
+      fxpro: false,
+      alfafx: false,
+      bcsfx: false,
+      vantage: false,
+      gerchik: false,
+      bybitfx: true,
+    })
+    expect(hidden.some((item) => item.ticker.includes('BYBITFX:'))).toBe(false)
+    expect(shown.some((item) => item.ticker === 'GOLD-3.27/BYBITFX:XAUUSD+')).toBe(true)
+  })
+})
+

@@ -28,6 +28,7 @@ const SOURCE_ICON: Partial<Record<ArbSourceId, string>> = {
   bn: 'https://s2.coinmarketcap.com/static/img/exchanges/64x64/270.png',
   aster: 'https://s2.coinmarketcap.com/static/img/coins/64x64/36341.png',
   bybit: 'https://s2.coinmarketcap.com/static/img/exchanges/64x64/521.png',
+  bybitfx: 'https://s2.coinmarketcap.com/static/img/exchanges/64x64/521.png',
   gate: 'https://s2.coinmarketcap.com/static/img/exchanges/64x64/302.png',
 }
 
@@ -44,6 +45,7 @@ const SOURCE_OPTIONS: { id: ArbSourceId; label: string; broker?: boolean }[] = [
   { id: 'bcsfx', label: 'BCSFX', broker: true },
   { id: 'vantage', label: 'Vantage', broker: true },
   { id: 'gerchik', label: 'Gerchik', broker: true },
+  { id: 'bybitfx', label: 'BybitFX', broker: true },
 ]
 
 /** Категории спредов. */
@@ -110,6 +112,7 @@ export function ArbListSettingsDialog({
     if (opt.id === 'bcsfx') return availability.bcsfx
     if (opt.id === 'vantage') return availability.vantage
     if (opt.id === 'gerchik') return availability.gerchik
+    if (opt.id === 'bybitfx') return availability.bybitfx
     return true
   })
   const visibleSpreadTypes = SPREAD_TYPE_OPTIONS

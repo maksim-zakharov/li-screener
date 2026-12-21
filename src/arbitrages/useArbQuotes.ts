@@ -42,6 +42,12 @@ import {
   vantageBareSymbol,
 } from '@/api/vantage.api'
 import {
+  fetchBybitfxQuotesMap,
+  isBybitfxChartTicker,
+  normalizeBybitfxTicker,
+  subscribeBybitfxQuotes,
+} from '@/api/bybitfx.api'
+import {
   fetchGateFuturesQuotes,
   gateSymbolFromChartTicker,
   isGateChartTicker,
@@ -76,7 +82,7 @@ function cexQuoteAsAlorSymbol(
   } as AlorSymbol
 }
 
-/** Нога Alor/MOEX (не CEX / FXPRO / MT5 / Vantage). */
+/** Нога Alor/MOEX (не CEX / FXPRO / MT5 / Vantage / BybitFX). */
 function isAlorLegCode(code: string): boolean {
   return (
     !isHyperliquidChartTicker(code) &&
@@ -86,7 +92,8 @@ function isAlorLegCode(code: string): boolean {
     !isGateChartTicker(code) &&
     !isFxproChartTicker(code) &&
     !isMetatraderChartTicker(code) &&
-    !isVantageChartTicker(code)
+    !isVantageChartTicker(code) &&
+    !isBybitfxChartTicker(code)
   )
 }
 
@@ -167,6 +174,8 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
     const mtSymbols = mtCodes.map((code) => normalizeMetatraderTicker(code))
     const vantCodes = codes.filter((code) => isVantageChartTicker(code))
     const vantSymbols = vantCodes.map((code) => normalizeVantageTicker(code))
+    const bybitfxCodes = codes.filter((code) => isBybitfxChartTicker(code))
+    const bybitfxSymbols = bybitfxCodes.map((code) => normalizeBybitfxTicker(code))
 
     const startAlor = async () => {
       if (moexCodes.length === 0 || !getAlorRefreshToken()) {
@@ -436,6 +445,44 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
       )
     }
 
+    const startBybitfx = async () => {
+      if (bybitfxSymbols.length === 0) {
+        return
+      }
+      try {
+        const quotes = await fetchBybitfxQuotesMap(bybitfxSymbols)
+        if (cancelled) {
+          return
+        }
+        for (const code of bybitfxCodes) {
+          const key = normalizeBybitfxTicker(code)
+          const q = quotes.get(key)
+          if (!q || q.last == null) {
+            continue
+          }
+          prevByCode.set(code, q.prevClose ?? null)
+          legs.set(code, cexQuoteAsAlorSymbol(code, q.last, q.prevClose ?? null))
+          legs.set(key, cexQuoteAsAlorSymbol(key, q.last, q.prevClose ?? null))
+        }
+        emitAll()
+      } catch (error) {
+        console.warn('Arb BybitFX quotes snapshot:', error)
+      }
+      for (const code of bybitfxCodes) {
+        unsubs.push(
+          subscribeBybitfxQuotes(code, (quote) => {
+            if (cancelled || quote.last == null) {
+              return
+            }
+            const key = normalizeBybitfxTicker(code)
+            legs.set(code, cexQuoteAsAlorSymbol(code, quote.last, quote.prevClose ?? null))
+            legs.set(key, cexQuoteAsAlorSymbol(key, quote.last, quote.prevClose ?? null))
+            emitAll()
+          }),
+        )
+      }
+    }
+
     void Promise.all([
       startAlor(),
       startHl(),
@@ -474,6 +521,7 @@ export function useArbQuotes(pairs: ArbPair[]): Record<string, ArbQuoteRow> {
       startFx(),
       startMt(),
       startVantage(),
+      startBybitfx(),
     ]).catch((error) => {
       console.warn('Arb quotes: ошибка подписки', error)
     })

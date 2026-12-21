@@ -2,6 +2,8 @@
 
 mod alor_md_hub;
 mod alor_trades_hub;
+mod bybitfx_client;
+mod bybitfx_hub;
 mod cassandra_hub;
 mod ctrader_hub;
 mod metatrader_hub;
@@ -9,6 +11,9 @@ mod replay;
 mod vantage_hub;
 mod vantage_portal_login;
 mod windows_state;
+
+#[cfg(test)]
+mod bybitfx_live_test;
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -221,6 +226,14 @@ fn get_vantage_api_base() -> Result<String, String> {
 }
 
 /**
+ * Base URL локального BybitFX hub.
+ */
+#[tauri::command]
+fn get_bybitfx_api_base() -> Result<String, String> {
+    bybitfx_hub::bybitfx_api_base().ok_or_else(|| "BybitFX hub ещё не запущен".into())
+}
+
+/**
  * Base URL локального Alor trades hub (лента «Сделки»).
  */
 #[tauri::command]
@@ -366,6 +379,13 @@ fn main() {
             });
 
             tauri::async_runtime::spawn(async move {
+                match bybitfx_hub::start_bybitfx_hub().await {
+                    Ok(base) => eprintln!("BybitFX hub: {base}"),
+                    Err(err) => eprintln!("Не удалось стартовать BybitFX hub: {err}"),
+                }
+            });
+
+            tauri::async_runtime::spawn(async move {
                 match alor_trades_hub::start_alor_trades_hub().await {
                     Ok(base) => eprintln!("Alor trades hub: {base}"),
                     Err(err) => eprintln!("Не удалось стартовать Alor trades hub: {err}"),
@@ -393,6 +413,7 @@ fn main() {
             get_cassandra_auth_base,
             get_metatrader_api_base,
             get_vantage_api_base,
+            get_bybitfx_api_base,
             get_alor_trades_api_base,
             get_alor_md_api_base,
             vantage_portal_login::vantage_portal_browser_login,

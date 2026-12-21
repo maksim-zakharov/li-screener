@@ -33,6 +33,12 @@ import {
   normalizeVantageTicker,
   subscribeVantageQuotes,
 } from '@/api/vantage.api'
+import {
+  fetchBybitfxQuotesMap,
+  isBybitfxChartTicker,
+  normalizeBybitfxTicker,
+  subscribeBybitfxQuotes,
+} from '@/api/bybitfx.api'
 
 /** Обновление LAST металла / ED / UCNY. */
 const POLL_MS = 30_000
@@ -97,7 +103,9 @@ export function useMetalTripleLots(
           : fxproCnhCode != null
             ? isVantageChartTicker(fxproCnhCode)
               ? 'Vantage CNH'
-              : 'FXPRO CNH'
+              : isBybitfxChartTicker(fxproCnhCode)
+                ? 'BybitFX CNH'
+                : 'FXPRO CNH'
             : siCnyPair
               ? `${leftCode?.split('-')[0] ?? 'FX'}/CNY`
               : fxCnyrubfPair
@@ -175,7 +183,7 @@ export function useMetalTripleLots(
     }
   }, [leftCode, rightCode, twoLegAlorPair])
 
-  /** Forex CNH (FXPRO / Vantage): quotes hub. */
+  /** Forex CNH (FXPRO / Vantage / BybitFX): quotes hub. */
   useEffect(() => {
     if (!fxproCnhTriple || !fxproCnhCode) {
       return
@@ -203,6 +211,37 @@ export function useMetalTripleLots(
           }
         })
       const unsub = subscribeVantageQuotes([key], (quote) => {
+        if (cancelled || quote.last == null) {
+          return
+        }
+        setQuotePrice(quote.last)
+      })
+      return () => {
+        cancelled = true
+        unsub()
+      }
+    }
+
+    if (isBybitfxChartTicker(fxproCnhCode)) {
+      const key = normalizeBybitfxTicker(fxproCnhCode)
+      void fetchBybitfxQuotesMap([key])
+        .then((quotes) => {
+          if (cancelled) {
+            return
+          }
+          const q = quotes.get(key)
+          if (q?.last != null) {
+            setQuotePrice(q.last)
+          }
+          setLoading(false)
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            console.warn('BybitFX CNH quotes:', err)
+            setLoading(false)
+          }
+        })
+      const unsub = subscribeBybitfxQuotes(key, (quote) => {
         if (cancelled || quote.last == null) {
           return
         }

@@ -79,6 +79,15 @@ import {
   vantageBareSymbol,
 } from '@/api/vantage.api'
 import {
+  fetchBybitfxCandles,
+  fetchBybitfxQuotesMap,
+  isBybitfxChartTicker,
+  normalizeBybitfxTicker,
+  searchBybitfxSymbols,
+  subscribeBybitfxCandles,
+  subscribeBybitfxQuotes,
+} from '@/api/bybitfx.api'
+import {
   fetchGateCandles,
   fetchGateFuturesQuotes,
   gateSymbolFromChartTicker,
@@ -127,7 +136,7 @@ import {
 import { processChartBarForAlerts } from '@/chart/chart-price-alerts'
 import { getArbSiTwapMarksForRange } from '@/chart/arb-si-twap'
 
-/** Нога Alor/MOEX (не CEX / FXPRO / MT5 / Vantage). */
+/** Нога Alor/MOEX (не CEX / FXPRO / MT5 / Vantage / BybitFX). */
 function isAlorLegCode(code: string): boolean {
   return (
     !isHyperliquidChartTicker(code) &&
@@ -137,7 +146,8 @@ function isAlorLegCode(code: string): boolean {
     !isGateChartTicker(code) &&
     !isFxproChartTicker(code) &&
     !isMetatraderChartTicker(code) &&
-    !isVantageChartTicker(code)
+    !isVantageChartTicker(code) &&
+    !isBybitfxChartTicker(code)
   )
 }
 
@@ -195,6 +205,9 @@ function resolveConfigurationData(): DatafeedConfiguration {
   }
   if (!exchanges.some((ex) => ex.value === 'VANTAGE')) {
     exchanges.push({ value: 'VANTAGE', name: 'Vantage', desc: 'Vantage Web Trading' })
+  }
+  if (!exchanges.some((ex) => ex.value === 'BYBITFX')) {
+    exchanges.push({ value: 'BYBITFX', name: 'BybitFX', desc: 'Bybit TradFi CFD' })
   }
   return {
     ...configurationData,
@@ -830,6 +843,31 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           console.warn('MetaTrader quotes snapshot:', error)
         }
       }
+      const bybitfxCodesSnap = allLegCodes.filter((code) => isBybitfxChartTicker(code))
+      if (bybitfxCodesSnap.length > 0) {
+        try {
+          const quotes = await fetchBybitfxQuotesMap(
+            bybitfxCodesSnap.map((c) => normalizeBybitfxTicker(c)),
+          )
+          for (const code of bybitfxCodesSnap) {
+            const key = normalizeBybitfxTicker(code)
+            const q = quotes.get(key)
+            if (!q || q.last == null) {
+              continue
+            }
+            byCode.set(code, {
+              symbol: code,
+              last_price: q.last,
+            } as AlorSymbol)
+            byCode.set(key, {
+              symbol: key,
+              last_price: q.last,
+            } as AlorSymbol)
+          }
+        } catch (error) {
+          console.warn('BybitFX quotes snapshot:', error)
+        }
+      }
       const vantCodesSnap = allLegCodes.filter((code) => isVantageChartTicker(code))
       if (vantCodesSnap.length > 0) {
         try {
@@ -912,6 +950,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const fxLegCodes = new Set<string>()
       const mtLegCodes = new Set<string>()
       const vantLegCodes = new Set<string>()
+      const bybitfxLegCodes = new Set<string>()
       for (const chartName of unique) {
         const legs = parseComposite(chartName)
         if (legs && legs.length >= 2) {
@@ -951,6 +990,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             }
             if (isVantageChartTicker(code)) {
               vantLegCodes.add(code)
+              continue
+            }
+            if (isBybitfxChartTicker(code)) {
+              bybitfxLegCodes.add(code)
               continue
             }
             unsubs.push(
@@ -999,6 +1042,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         }
         if (isVantageChartTicker(code)) {
           vantLegCodes.add(code)
+          continue
+        }
+        if (isBybitfxChartTicker(code)) {
+          bybitfxLegCodes.add(code)
           continue
         }
         if (isHyperliquidChartTicker(code)) {
@@ -1367,6 +1414,64 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         )
       }
 
+      if (bybitfxLegCodes.size > 0) {
+        const fxCodesList = [...bybitfxLegCodes]
+        void (async () => {
+          try {
+            const quotes = await fetchBybitfxQuotesMap(
+              fxCodesList.map((c) => normalizeBybitfxTicker(c)),
+            )
+            if (subState.cancelled) {
+              return
+            }
+            for (const code of fxCodesList) {
+              const key = normalizeBybitfxTicker(code)
+              const q = quotes.get(key)
+              if (!q || q.last == null) {
+                continue
+              }
+              compositeLegs.set(code, {
+                symbol: code,
+                last_price: q.last,
+              } as AlorSymbol)
+              if (!code.includes('/')) {
+                onRealtimeCallback([
+                  mapAlorSymbolToQuote(code, {
+                    symbol: code,
+                    last_price: q.last,
+                  } as AlorSymbol),
+                ])
+              }
+            }
+            emitComposites()
+          } catch (error) {
+            console.warn('BybitFX quotes snapshot:', error)
+          }
+        })()
+        for (const code of fxCodesList) {
+          unsubs.push(
+            subscribeBybitfxQuotes(code, (quote) => {
+              if (subState.cancelled || quote.last == null) {
+                return
+              }
+              compositeLegs.set(code, {
+                symbol: code,
+                last_price: quote.last,
+              } as AlorSymbol)
+              if (!code.includes('/')) {
+                onRealtimeCallback([
+                  mapAlorSymbolToQuote(code, {
+                    symbol: code,
+                    last_price: quote.last,
+                  } as AlorSymbol),
+                ])
+              }
+              emitComposites()
+            }),
+          )
+        }
+      }
+
       if (subState.cancelled) {
         for (const unsub of unsubs) {
           void unsub()
@@ -1403,6 +1508,13 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const includeCexFutures =
         (symbolType === '' || symbolType === 'futures') &&
         (queryVenue == null || CEX_SEARCH_EXCHANGES.has(queryVenue))
+      const includeBybitfx =
+        isTauriShell() &&
+        (symbolType === '' || symbolType === 'forex' || symbolType === 'stock') &&
+        (queryVenue == null || queryVenue === 'BYBITFX') &&
+        (parseExchangeFilter(exchange).length === 0 ||
+          parseExchangeFilter(exchange).includes('BYBITFX') ||
+          queryVenue === 'BYBITFX')
 
       const seen = new Set<string>()
       const mapped: SearchSymbolResultItem[] = []
@@ -1425,6 +1537,36 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           }
         } catch (error) {
           console.warn('FXPRO Symbol Search:', error)
+        }
+      }
+
+      if (includeBybitfx) {
+        try {
+          const fxNeedle =
+            searchNeedle || (queryVenue === 'BYBITFX' ? '' : query)
+          const fxRows = await searchBybitfxSymbols(fxNeedle)
+          for (const row of fxRows) {
+            const rowType = row.symbolType === 'stock' ? 'stock' : 'forex'
+            if (symbolType === 'stock' && rowType !== 'stock') {
+              continue
+            }
+            if (symbolType === 'forex' && rowType === 'stock') {
+              continue
+            }
+            if (seen.has(row.symbol)) {
+              continue
+            }
+            seen.add(row.symbol)
+            mapped.push({
+              symbol: row.symbol,
+              exchange: 'BYBITFX',
+              ticker: row.symbol,
+              description: row.description,
+              type: rowType,
+            })
+          }
+        } catch (error) {
+          console.warn('BybitFX Symbol Search:', error)
         }
       }
 
@@ -1478,7 +1620,16 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         )
       }
 
-      if (fxOnly || cexOnly || (queryVenue != null && CEX_SEARCH_EXCHANGES.has(queryVenue))) {
+      const bybitfxOnly =
+        parseExchangeFilter(exchange).length > 0 &&
+        parseExchangeFilter(exchange).every((ex) => ex === 'BYBITFX')
+      if (
+        fxOnly ||
+        cexOnly ||
+        bybitfxOnly ||
+        (queryVenue != null &&
+          (CEX_SEARCH_EXCHANGES.has(queryVenue) || queryVenue === 'BYBITFX'))
+      ) {
         onResult(mapped)
         return
       }
@@ -1487,6 +1638,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         (ex) =>
           ex !== 'FXPRO' &&
           ex !== 'VANTAGE' &&
+          ex !== 'BYBITFX' &&
           ex !== 'FOREX' &&
           ex !== 'CTRADER' &&
           !CEX_SEARCH_EXCHANGES.has(ex),
@@ -1738,6 +1890,37 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   }
 
   /**
+   * Синтетический LibrarySymbolInfo для BybitFX CFD.
+   */
+  private buildBybitfxSymbolInfo(symbolName: string): LibrarySymbolInfo {
+    const symbol = normalizeBybitfxTicker(symbolName)
+    const bare = symbol.replace(/^BYBITFX:/i, '')
+    const precision = 5
+    const pricescale = 10 ** precision
+    return {
+      ticker: symbol,
+      name: symbol,
+      description: bare,
+      type: 'forex',
+      session: '24x7',
+      timezone: MOEX_TIMEZONE,
+      exchange: 'BYBITFX',
+      listed_exchange: 'BYBITFX',
+      currency_code: 'USD',
+      format: 'price',
+      pricescale,
+      minmov: 1,
+      has_intraday: true,
+      has_daily: true,
+      has_seconds: false,
+      has_weekly_and_monthly: true,
+      supported_resolutions: SUPPORTED_RESOLUTIONS,
+      volume_precision: 0,
+      data_status: 'streaming',
+    }
+  }
+
+  /**
    * Синтетический LibrarySymbolInfo для Vantage Web.
    */
   private buildVantageSymbolInfo(symbolName: string): LibrarySymbolInfo {
@@ -1842,6 +2025,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           isFxproChartTicker(left) ||
           isMetatraderChartTicker(left) ||
           isVantageChartTicker(left) ||
+          isBybitfxChartTicker(left) ||
           isBinanceChartTicker(left) ||
           isAsterChartTicker(left) ||
           isBybitChartTicker(left) ||
@@ -1869,6 +2053,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
 
     if (isVantageChartTicker(symbol)) {
       onResolve(this.buildVantageSymbolInfo(symbol))
+      return
+    }
+
+    if (isBybitfxChartTicker(symbol)) {
+      onResolve(this.buildBybitfxSymbolInfo(symbol))
       return
     }
 
@@ -2118,6 +2307,22 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           low: px,
           close: px,
           volume: 0,
+        })
+      })
+    }
+
+    if (isBybitfxChartTicker(opts.code)) {
+      return subscribeBybitfxCandles(opts.code, opts.tf, (bar) => {
+        if (opts.subState.cancelled) {
+          return
+        }
+        opts.onData({
+          time: bar.time,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+          volume: bar.volume,
         })
       })
     }
@@ -2541,6 +2746,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
 
     if (isVantageChartTicker(symbol)) {
       return mapCexBars(await fetchVantageCandles(symbol, fromSec, toSec, tf))
+    }
+
+    if (isBybitfxChartTicker(symbol)) {
+      return mapCexBars(await fetchBybitfxCandles(symbol, fromSec, toSec, tf))
     }
 
     const params = { symbol, exchange, tf, from: fromSec, to: toSec }

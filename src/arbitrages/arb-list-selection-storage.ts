@@ -23,6 +23,7 @@ const ALL_SOURCES = new Set<ArbSourceId>([
   'bcsfx',
   'vantage',
   'gerchik',
+  'bybitfx',
 ])
 
 /** Допустимые категории. */
