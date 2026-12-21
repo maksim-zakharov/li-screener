@@ -159,6 +159,13 @@ export const CLUSTER_CHART_VOLUME_BAR_RATIO = 0.88;
 /** Прозрачность баров объёма (как volumeUp/Down на canvas). */
 export const CLUSTER_CHART_VOLUME_BAR_ALPHA = 0.35;
 
+/** Полоса над барами Vol под цифру объёма, px. */
+export const CLUSTER_CHART_VOLUME_BAR_LABEL_H = 11;
+
+/** Шрифт цифры объёма над баром гистограммы. */
+const CLUSTER_CHART_VOLUME_BAR_LABEL_FONT =
+  'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
+
 /** Прозрачность баров дельты OI. */
 export const CLUSTER_CHART_OI_BAR_ALPHA = 0.5;
 
@@ -578,6 +585,37 @@ export function formatClusterChartSignedQty(value: number): string {
 }
 
 /**
+ * Кегль цифры объёма над баром: мельче на узких колонках.
+ */
+export function resolveClusterChartVolumeBarLabelFontPx(colW: number): number {
+  return colW >= 32 ? 9 : 8;
+}
+
+/**
+ * Высота баров Vol после полосы под цифру сверху.
+ */
+export function resolveClusterChartVolumeBarMaxHeight(volumeH: number): number {
+  if (!(volumeH > CLUSTER_CHART_VOLUME_BAR_LABEL_H + 1)) {
+    return Math.max(1, volumeH);
+  }
+  return Math.max(1, volumeH - CLUSTER_CHART_VOLUME_BAR_LABEL_H);
+}
+
+/**
+ * Подпись объёма над баром: точное число, если влезает в колонку, иначе compact.
+ */
+export function resolveClusterChartVolumeBarLabel(
+  vol: number,
+  maxWidth: number,
+  measureWidth: (text: string) => number,
+): string {
+  const exact = formatClusterChartQtyExact(vol);
+  if (!exact) return '';
+  if (measureWidth(exact) <= maxWidth) return exact;
+  return formatClusterChartQty(vol) || exact;
+}
+
+/**
  * Группирует целую часть тонким пробелом (как TradingView: 83 256).
  */
 export function formatClusterChartPriceGroupedInteger(intPart: string): string {
@@ -918,6 +956,14 @@ function drawClusterChartVolumeAndTime(
   const maxVol = resolveClusterChartMaxVolume(columns);
 
   const barW = Math.max(1, Math.min(colW - 0.5, colW * CLUSTER_CHART_VOLUME_BAR_RATIO));
+  const volumeBarMaxH = resolveClusterChartVolumeBarMaxHeight(volumeH);
+  const volumeLabelFontPx = resolveClusterChartVolumeBarLabelFontPx(colW);
+  const volumeLabelMaxW = Math.max(1, colW - 1);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(tlLeft, volumeTop, tlWidth, volumeH);
+  ctx.clip();
 
   for (let i = 0; i < columns.length; i++) {
     const col = columns[i];
@@ -926,15 +972,28 @@ function drawClusterChartVolumeAndTime(
     if (!(maxVol > 0 && vol > 0)) continue;
     const bull = col.close >= col.open;
     const t = Math.min(1, vol / maxVol);
-    const yVolTop = volumeTop + (1 - t) * volumeH;
-    const vh = Math.max(1, volumeTop + volumeH - yVolTop);
+    const vh = Math.max(1, t * volumeBarMaxH);
+    const yVolTop = volumeTop + volumeH - vh;
     const filtered = volumeFilter > 0 && vol < volumeFilter;
+    const barColor = filtered ? theme.muted : bull ? theme.bid : theme.ask;
     ctx.fillStyle = filtered
       ? withAlpha(theme.muted, 0.28)
-      : withAlpha(bull ? theme.bid : theme.ask, CLUSTER_CHART_VOLUME_BAR_ALPHA);
+      : withAlpha(barColor, CLUSTER_CHART_VOLUME_BAR_ALPHA);
     const x = startX + i * colW + (colW - barW) / 2;
     ctx.fillRect(x, yVolTop, barW, vh);
+
+    ctx.font = `${volumeLabelFontPx}px ${CLUSTER_CHART_VOLUME_BAR_LABEL_FONT}`;
+    const volLabel = resolveClusterChartVolumeBarLabel(vol, volumeLabelMaxW, (text) =>
+      ctx.measureText(text).width,
+    );
+    if (!volLabel) continue;
+    ctx.fillStyle = filtered ? withAlpha(theme.muted, 0.75) : withAlpha(barColor, 0.98);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    const labelY = Math.max(volumeTop + volumeLabelFontPx + 1, yVolTop - 1);
+    ctx.fillText(volLabel, startX + i * colW + colW / 2, labelY, volumeLabelMaxW);
   }
+  ctx.restore();
 
   const panelFont = '12px ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace';
   ctx.font = panelFont;
@@ -944,9 +1003,12 @@ function drawClusterChartVolumeAndTime(
   const volValue =
     formatClusterChartQty(focus.volume) ||
     (focus.volume > 0 ? String(Math.floor(focus.volume)) : '0');
+  const volTitleW = ctx.measureText(`${volTitle} `).width;
+  const volValueW = ctx.measureText(volValue).width;
+  ctx.fillStyle = theme.bg;
+  ctx.fillRect(tlLeft, volumeTop, volTitleW + volValueW + 6, 16);
   ctx.fillStyle = withAlpha(theme.muted, 0.9);
   ctx.fillText(volTitle, tlLeft + 2, volumeTop + 2);
-  const volTitleW = ctx.measureText(`${volTitle} `).width;
   ctx.fillStyle = withAlpha(focus.bull ? theme.bid : theme.ask, 0.95);
   ctx.fillText(volValue, tlLeft + 2 + volTitleW, volumeTop + 2);
 
