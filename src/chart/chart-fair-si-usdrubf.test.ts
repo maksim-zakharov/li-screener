@@ -35,6 +35,7 @@ describe('chart-fair-quarterly', () => {
     })
     expect(resolveChartFairQuarterlyOverlay('SI-3.27/CNYRUBF')).toBeNull()
     expect(resolveChartFairQuarterlyOverlay('EU-3.27/CNY-3.27')).toBeNull()
+    expect(resolveChartFairQuarterlyOverlay('EURRUBF/SI-3.27')).toBeNull()
   })
 
   it('резолвит GLDRUBF/GL-* и SLVRUBF/SL-* со спотом TOM', () => {

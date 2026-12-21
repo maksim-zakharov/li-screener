@@ -27,6 +27,7 @@ describe('resolveArbCategoryId', () => {
   it('делит бывший forex на валюту / металлы / сырьё', () => {
     expect(resolveArbCategoryId(pair('SI-3.27/USDRUBF'))).toBe('currency')
     expect(resolveArbCategoryId(pair('EU-3.27/SI-3.27'))).toBe('currency')
+    expect(resolveArbCategoryId(pair('EURRUBF/SI-3.27'))).toBe('currency')
     expect(resolveArbCategoryId(pair('CNY-6.27/CNYRUBF'))).toBe('currency')
     expect(resolveArbCategoryId(pair('ED-3.27/FXPRO:EURUSD'))).toBe('currency')
     expect(resolveArbCategoryId(pair('GOLD-3.27/GOLD-6.27'))).toBe('metals')
@@ -47,6 +48,8 @@ describe('resolveArbSpreadTypeId', () => {
     expect(resolveArbSpreadTypeId(pair('CNY-3.27/CNY-6.27'))).toBe('calendar')
     expect(resolveArbSpreadTypeId(pair('GOLD-3.27/GOLD-6.27'))).toBe('calendar')
     expect(resolveArbSpreadTypeId(pair('SI-3.27/USDRUBF'))).toBe('quarterly')
+    expect(resolveArbSpreadTypeId(pair('EURRUBF/SI-3.27'))).toBe('quarterly')
+    expect(resolveArbSpreadTypeId(pair('EURRUBF/SI-6.27'))).toBe('quarterly')
     expect(resolveArbSpreadTypeId(pair('CNY-6.27/CNYRUBF'))).toBe('quarterly')
     expect(resolveArbSpreadTypeId(pair('GLDRUBF/GL-6.27'))).toBe('quarterly')
     expect(resolveArbSpreadTypeId(pair('GLDRUBF/GL-3.27'))).toBe('quarterly')
@@ -100,6 +103,19 @@ describe('ARB_FOREX_PAIRS EU/SI', () => {
   it('содержит EU-3.27/SI-3.27 и EU-6.27/SI-6.27 с лотностью 1:1', () => {
     const near = ARB_FOREX_PAIRS.find((item) => item.ticker === 'EU-3.27/SI-3.27')
     const next = ARB_FOREX_PAIRS.find((item) => item.ticker === 'EU-6.27/SI-6.27')
+    expect(near).toMatchObject({
+      lotRatios: [1, 1],
+      defaultBaseLots: 1,
+    })
+    expect(next).toMatchObject({
+      lotRatios: [1, 1],
+      defaultBaseLots: 1,
+    })
+  })
+
+  it('содержит EURRUBF/SI-3.27 и EURRUBF/SI-6.27 с лотностью 1:1', () => {
+    const near = ARB_FOREX_PAIRS.find((item) => item.ticker === 'EURRUBF/SI-3.27')
+    const next = ARB_FOREX_PAIRS.find((item) => item.ticker === 'EURRUBF/SI-6.27')
     expect(near).toMatchObject({
       lotRatios: [1, 1],
       defaultBaseLots: 1,

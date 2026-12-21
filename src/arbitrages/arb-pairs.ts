@@ -1088,6 +1088,9 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   calendarPair('SI-6.27/USDRUBF'),
   calendarPair('EU-3.27/EURRUBF'),
   calendarPair('EU-6.27/EURRUBF'),
+  /** Вечный EUR vs квартальный SI: синтетика EURUSD, лоты 1:1. */
+  calendarPair('EURRUBF/SI-3.27', 'EURRUBF/SI · синтетика EURUSD'),
+  calendarPair('EURRUBF/SI-6.27', 'EURRUBF/SI · синтетика EURUSD'),
   calendarPair('MIX-3.27/IMOEXF'),
   // Crypto-вечники vs текущий + следующий датированный (ISS: *-3.27 / *-1.27)
   calendarPair('BTCUSDF/BTC-12.26'),
