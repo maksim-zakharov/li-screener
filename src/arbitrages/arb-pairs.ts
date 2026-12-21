@@ -1108,6 +1108,9 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   siCnyFxPair('EU-6.27/CNY-6.27'),
   siCnyFxPair('EU-3.27/CNY-6.27'),
   siCnyFxPair('EU-6.27/CNY-3.27'),
+  /** Синтетика EURUSD: EU €1000 / SI $1000, лоты 1:1. */
+  calendarPair('EU-3.27/SI-3.27', 'EU/SI · синтетика EURUSD'),
+  calendarPair('EU-6.27/SI-6.27', 'EU/SI · синтетика EURUSD'),
   fxCnyrubfPair('USDRUBF/CNYRUBF'),
   fxCnyrubfPair('EURRUBF/CNYRUBF'),
   edFxTriplePair('EURRUBF/USDRUBF/ED-3.27'),
