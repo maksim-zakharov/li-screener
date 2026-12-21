@@ -361,6 +361,10 @@ export interface ClusterChartPanelFocusValues {
   oiDelta: number | null;
   /** close ≥ open */
   bull: boolean;
+  /** Объём покупок колонки */
+  buy: number;
+  /** Объём продаж колонки */
+  sell: number;
 }
 
 /**
@@ -371,7 +375,7 @@ export function resolveClusterChartPanelFocusValues(
   hoverBucketMs?: number | null,
 ): ClusterChartPanelFocusValues {
   if (!columns.length) {
-    return { volume: 0, oiDelta: null, bull: true };
+    return { volume: 0, oiDelta: null, bull: true, buy: 0, sell: 0 };
   }
   let idx = columns.length - 1;
   if (hoverBucketMs != null && Number.isFinite(hoverBucketMs)) {
@@ -379,11 +383,13 @@ export function resolveClusterChartPanelFocusValues(
     if (found >= 0) idx = found;
   }
   const col = columns[idx];
-  if (!col) return { volume: 0, oiDelta: null, bull: true };
+  if (!col) return { volume: 0, oiDelta: null, bull: true, buy: 0, sell: 0 };
   return {
     volume: Math.floor(col.totalBuy + col.totalSell),
     oiDelta: resolveClusterChartColumnOiDelta(columns, idx),
     bull: col.close >= col.open,
+    buy: col.totalBuy,
+    sell: col.totalSell,
   };
 }
 

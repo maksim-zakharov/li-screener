@@ -90,6 +90,11 @@ import {
   resolveClusterChartRulerVisibleLayout,
   type ClusterChartRulerState,
 } from './cluster-chart-ruler';
+import { ClusterChartVolumeSettingsDialog } from './ClusterChartVolumeSettingsDialog';
+import {
+  CLUSTER_CHART_VOLUME_COLOR_MODE_DEFAULT,
+  type ClusterChartVolumeColorMode,
+} from './cluster-chart-volume-settings';
 
 /**
  * Мин. «логический» зум по цене, px.
@@ -217,6 +222,10 @@ export interface ClusterChartCanvasProps {
   volumePanelH?: number;
   /** Ресайз высоты панели Vol */
   onVolumePanelHChange?: (heightPx: number) => void;
+  /** Цвет бара Vol: свечка или дельта */
+  volumeColorMode?: ClusterChartVolumeColorMode;
+  /** Смена режима цвета бара Vol */
+  onVolumeColorModeChange?: (mode: ClusterChartVolumeColorMode) => void;
   /** Высота панели OI, px */
   oiPanelH?: number;
   /** Ресайз высоты панели OI */
@@ -407,6 +416,8 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   onTwapLanesChange,
   volumePanelH = CLUSTER_CHART_VOLUME_H,
   onVolumePanelHChange,
+  volumeColorMode = CLUSTER_CHART_VOLUME_COLOR_MODE_DEFAULT,
+  onVolumeColorModeChange,
   oiPanelH = CLUSTER_CHART_OI_H,
   onOiPanelHChange,
   positionSegments = [],
@@ -432,6 +443,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const [twapSettingsOpen, setTwapSettingsOpen] = useState(false);
+  const [volumeSettingsOpen, setVolumeSettingsOpen] = useState(false);
   /** bucketStartMs колонки под курсором; null = показать последнюю. */
   const [hoverBucketMs, setHoverBucketMs] = useState<number | null>(null);
   const hoverBucketMsRef = useRef<number | null>(null);
@@ -455,6 +467,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   const twapMinVolumePerMinRef = useRef(twapMinVolumePerMin);
   const twapLanesRef = useRef(clampClusterChartTwapLanes(twapLanes));
   const volumePanelHRef = useRef(clampClusterChartVolumeH(volumePanelH));
+  const volumeColorModeRef = useRef(volumeColorMode);
   const oiPanelHRef = useRef(clampClusterChartOiH(oiPanelH));
   const showOiPanelRef = useRef(clusterChartSymbolShowsOiPanel(symbol));
   const positionSegmentsRef = useRef(positionSegments);
@@ -532,6 +545,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
   twapMinVolumePerMinRef.current = twapMinVolumePerMin;
   twapLanesRef.current = clampClusterChartTwapLanes(twapLanes);
   volumePanelHRef.current = clampClusterChartVolumeH(volumePanelH);
+  volumeColorModeRef.current = volumeColorMode;
   oiPanelHRef.current = clampClusterChartOiH(oiPanelH);
   showOiPanelRef.current = clusterChartSymbolShowsOiPanel(symbol);
   positionSegmentsRef.current = positionSegments;
@@ -931,6 +945,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
         twapH,
         showOiPanel: showOiPanelRef.current,
         volumePanelH: volumePanelHRef.current,
+        volumeColorMode: volumeColorModeRef.current,
         oiPanelH: oiPanelHRef.current,
         positionSegments: positionSegmentsRef.current,
         largeTradeMarkers: largeTradeMarkersRef.current,
@@ -1126,6 +1141,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
         target.closest('[data-slot="cluster-chart-hud"]') ||
           target.closest('[data-slot="cluster-chart-settings"]') ||
           target.closest('[data-slot="cluster-chart-twap-settings"]') ||
+          target.closest('[data-slot="cluster-chart-volume-settings"]') ||
           target.closest('[data-slot="cluster-chart-size-tooltip"]'),
       );
     };
@@ -1547,6 +1563,7 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
     twapMinVolumePerMin,
     twapLanes,
     volumePanelH,
+    volumeColorMode,
     oiPanelH,
     positionSegments,
     largeTradeMarkers,
@@ -1646,6 +1663,48 @@ export const ClusterChartCanvas: React.FC<ClusterChartCanvasProps> = ({
           values={{ minVolumePerMinInput: twapMinVolumePerMinInput }}
           onSave={(next) => {
             onTwapMinVolumePerMinInputChange?.(next.minVolumePerMinInput);
+          }}
+        />
+        {onVolumeColorModeChange ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            data-slot="cluster-chart-volume-settings"
+            className="pointer-events-auto absolute z-20 size-6 rounded bg-transparent text-muted-foreground shadow-none hover:bg-transparent hover:text-foreground"
+            style={{
+              right:
+                CLUSTER_CHART_PRICE_AXIS_W +
+                CLUSTER_CHART_PANE_DIVIDER +
+                (tapeW > 0 ? tapeW + CLUSTER_CHART_TAPE_DIVIDER : 0) +
+                4,
+              bottom:
+                CLUSTER_CHART_TIME_AXIS_H +
+                resolveClusterChartTwapGanttH(twapLanes) +
+                (clusterChartSymbolShowsOiPanel(symbol) ? oiPanelH : 0) +
+                volumePanelH -
+                24 -
+                4,
+            }}
+            title="Настройки объёма"
+            aria-label="Настройки объёма"
+            onClick={(e) => {
+              e.stopPropagation();
+              setVolumeSettingsOpen(true);
+            }}
+            onPointerDown={(e) => {
+              e.stopPropagation();
+            }}
+          >
+            <Settings className="size-3.5" />
+          </Button>
+        ) : null}
+        <ClusterChartVolumeSettingsDialog
+          open={volumeSettingsOpen}
+          onOpenChange={setVolumeSettingsOpen}
+          values={{ colorMode: volumeColorMode }}
+          onSave={(next) => {
+            onVolumeColorModeChange?.(next.colorMode);
           }}
         />
         {pinnedMarkTooltip && overlaySize.width > 0 && overlaySize.height > 0 ? (

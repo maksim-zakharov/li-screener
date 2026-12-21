@@ -93,6 +93,10 @@ import {
 } from '@/ClusterChart/deps/stores/scalping-visual-levels/scalping-visual-levels.store'
 import { ClusterChartCanvas } from '@/ClusterChart/ClusterChartCanvas'
 import {
+  readClusterChartVolumeColorMode,
+  writeClusterChartVolumeColorMode,
+} from '@/ClusterChart/cluster-chart-volume-settings'
+import {
   parseClusterChartIceMinVolumeFilter,
   readClusterChartIceMinVolumeFilterForSymbol,
   readClusterChartMarketIceMinVolumeFilterForSymbol,
@@ -359,6 +363,7 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
   const [tapeW, setTapeW] = useState(readClusterChartTapeW)
   const [twapLanes, setTwapLanes] = useState(readClusterChartTwapLanes)
   const [volumePanelH, setVolumePanelH] = useState(readClusterChartVolumeH)
+  const [volumeColorMode, setVolumeColorMode] = useState(readClusterChartVolumeColorMode)
   const [oiPanelH, setOiPanelH] = useState(readClusterChartOiH)
   const [tapeEnabled, setTapeEnabled] = useState(readClusterChartTapeEnabled)
   const [tapeAggregateMs, setTapeAggregateMs] = useState(readClusterChartTapeAggregateMs)
@@ -1466,6 +1471,11 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
           } catch {
             // ignore
           }
+        }}
+        volumeColorMode={volumeColorMode}
+        onVolumeColorModeChange={(mode) => {
+          setVolumeColorMode(mode)
+          writeClusterChartVolumeColorMode(mode)
         }}
         oiPanelH={oiPanelH}
         onOiPanelHChange={(n) => {

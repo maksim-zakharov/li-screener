@@ -3,7 +3,38 @@ import {
   resolveClusterChartVolumeBarLabel,
   resolveClusterChartVolumeBarLabelFontPx,
   resolveClusterChartVolumeBarMaxHeight,
+  resolveClusterChartVolumeBarSide,
 } from './cluster-chart-draw';
+
+describe('resolveClusterChartVolumeBarSide', () => {
+  const candleBullDeltaShort = {
+    open: 10,
+    close: 11,
+    totalBuy: 3,
+    totalSell: 9,
+  };
+
+  it('по умолчанию красит бар как свечку', () => {
+    expect(resolveClusterChartVolumeBarSide(candleBullDeltaShort)).toBe('bull');
+    expect(resolveClusterChartVolumeBarSide(candleBullDeltaShort, 'candle')).toBe('bull');
+  });
+
+  it('по дельте красит шорт, если продаж больше', () => {
+    expect(resolveClusterChartVolumeBarSide(candleBullDeltaShort, 'delta')).toBe('bear');
+    expect(
+      resolveClusterChartVolumeBarSide(
+        { open: 11, close: 10, totalBuy: 8, totalSell: 2 },
+        'delta',
+      ),
+    ).toBe('bull');
+    expect(
+      resolveClusterChartVolumeBarSide(
+        { open: 10, close: 10, totalBuy: 5, totalSell: 5 },
+        'delta',
+      ),
+    ).toBe('flat');
+  });
+});
 
 describe('resolveClusterChartVolumeBarLabel', () => {
   const measure = (text: string) => text.length * 6;

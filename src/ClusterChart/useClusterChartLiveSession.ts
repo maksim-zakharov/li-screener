@@ -109,6 +109,10 @@ import {
   useClusterChartIcebergLevels,
 } from './use-cluster-chart-icebergs';
 import { useClusterChartTwapAndPosition } from './use-cluster-chart-twap-position';
+import {
+  readClusterChartVolumeColorMode,
+  writeClusterChartVolumeColorMode,
+} from './cluster-chart-volume-settings';
 
 /** localStorage: ширина ленты принтов, px. */
 const CLUSTER_CHART_TAPE_W_KEY = 'cluster-chart-tape-w';
@@ -340,6 +344,7 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
   );
   const [twapLanes, setTwapLanes] = useState(readClusterChartTwapLanes);
   const [volumePanelH, setVolumePanelH] = useState(readClusterChartVolumeH);
+  const [volumeColorMode, setVolumeColorMode] = useState(readClusterChartVolumeColorMode);
   const [oiPanelH, setOiPanelH] = useState(readClusterChartOiH);
   /** Book-ice (не tape): sticky уровни с side/volume — SI и т.п. (иначе клик без тултипа). */
   const bookIcebergLevelsRaw = useClusterChartIcebergLevels({
@@ -532,6 +537,10 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
       // ignore
     }
   }, [volumePanelH]);
+
+  useEffect(() => {
+    writeClusterChartVolumeColorMode(volumeColorMode);
+  }, [volumeColorMode]);
 
   useEffect(() => {
     try {
@@ -1038,6 +1047,8 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     onTwapLanesChange: setTwapLanes,
     volumePanelH,
     onVolumePanelHChange: setVolumePanelH,
+    volumeColorMode,
+    onVolumeColorModeChange: setVolumeColorMode,
     oiPanelH,
     onOiPanelHChange: setOiPanelH,
     positionSegments,

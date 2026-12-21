@@ -18,6 +18,10 @@ import {
   type ClusterChartColumn,
   type ClusterChartPanelFocusValues,
 } from './cluster-chart-build';
+import {
+  CLUSTER_CHART_VOLUME_COLOR_MODE_DEFAULT,
+  type ClusterChartVolumeColorMode,
+} from './cluster-chart-volume-settings';
 import type { ClusterChartLadderRow } from './cluster-chart-types';
 import {
   clampClusterChartTapeW,
@@ -861,6 +865,36 @@ export function resolveClusterChartMaxVolume(columns: readonly ClusterChartColum
   return maxVol;
 }
 
+/** Сторона бара Vol: лонг / шорт / равные объёмы. */
+export type ClusterChartVolumeBarSide = 'bull' | 'bear' | 'flat';
+
+/**
+ * Сторона бара объёма: по свечке или по дельте buy−sell.
+ */
+export function resolveClusterChartVolumeBarSide(
+  col: Pick<ClusterChartColumn, 'open' | 'close' | 'totalBuy' | 'totalSell'>,
+  mode: ClusterChartVolumeColorMode = CLUSTER_CHART_VOLUME_COLOR_MODE_DEFAULT,
+): ClusterChartVolumeBarSide {
+  if (mode === 'delta') {
+    if (col.totalBuy > col.totalSell) return 'bull';
+    if (col.totalSell > col.totalBuy) return 'bear';
+    return 'flat';
+  }
+  return col.close >= col.open ? 'bull' : 'bear';
+}
+
+/**
+ * Цвет бара / лейбла Vol по стороне.
+ */
+export function resolveClusterChartVolumeBarColor(
+  theme: ClusterChartTheme,
+  side: ClusterChartVolumeBarSide,
+): string {
+  if (side === 'bull') return theme.bid;
+  if (side === 'bear') return theme.ask;
+  return theme.muted;
+}
+
 /**
  * Панель объёма + ось времени под кластерами (бары как на canvas-свечах).
  */
@@ -899,6 +933,8 @@ function drawClusterChartVolumeAndTime(
     oiPanelH?: number;
     /** Значения лейблов Vol / OI (hover или последняя колонка) */
     panelFocus?: ClusterChartPanelFocusValues | null;
+    /** Цвет бара Vol: свечка или дельта */
+    volumeColorMode?: ClusterChartVolumeColorMode;
   },
 ): number {
   const {
@@ -920,6 +956,7 @@ function drawClusterChartVolumeAndTime(
     volumePanelH,
     oiPanelH,
     panelFocus = null,
+    volumeColorMode = CLUSTER_CHART_VOLUME_COLOR_MODE_DEFAULT,
   } = opts;
   const volumeFilter =
     Number.isFinite(minVolumeFilter) && minVolumeFilter > 0 ? minVolumeFilter : 0;
@@ -972,12 +1009,12 @@ function drawClusterChartVolumeAndTime(
     if (!col) continue;
     const vol = Math.floor(col.totalBuy + col.totalSell);
     if (!(maxVol > 0 && vol > 0)) continue;
-    const bull = col.close >= col.open;
+    const side = resolveClusterChartVolumeBarSide(col, volumeColorMode);
     const t = Math.min(1, vol / maxVol);
     const vh = Math.max(1, t * volumeBarMaxH);
     const yVolTop = volumeTop + volumeH - vh;
     const filtered = volumeFilter > 0 && vol < volumeFilter;
-    const barColor = filtered ? theme.muted : bull ? theme.bid : theme.ask;
+    const barColor = filtered ? theme.muted : resolveClusterChartVolumeBarColor(theme, side);
     ctx.fillStyle = filtered
       ? withAlpha(theme.muted, 0.28)
       : withAlpha(barColor, CLUSTER_CHART_VOLUME_BAR_ALPHA);
@@ -1011,7 +1048,16 @@ function drawClusterChartVolumeAndTime(
   ctx.fillRect(tlLeft, volumeTop, volTitleW + volValueW + 6, 16);
   ctx.fillStyle = withAlpha(theme.muted, 0.9);
   ctx.fillText(volTitle, tlLeft + 2, volumeTop + 2);
-  ctx.fillStyle = withAlpha(focus.bull ? theme.bid : theme.ask, 0.95);
+  const focusSide =
+    volumeColorMode === 'delta'
+      ? resolveClusterChartVolumeBarSide(
+          { open: 0, close: 0, totalBuy: focus.buy, totalSell: focus.sell },
+          'delta',
+        )
+      : focus.bull
+        ? 'bull'
+        : 'bear';
+  ctx.fillStyle = withAlpha(resolveClusterChartVolumeBarColor(theme, focusSide), 0.95);
   ctx.fillText(volValue, tlLeft + 2 + volTitleW, volumeTop + 2);
 
   if (oiH > 0) {
@@ -1203,6 +1249,8 @@ export function drawClusterColumns(
     oiPanelH?: number;
     /** Значения лейблов Vol / OI (hover или последняя колонка) */
     panelFocus?: ClusterChartPanelFocusValues | null;
+    /** Цвет бара Vol: свечка или дельта */
+    volumeColorMode?: ClusterChartVolumeColorMode;
   },
 ): number {
   const {
@@ -1233,6 +1281,7 @@ export function drawClusterColumns(
     volumePanelH,
     oiPanelH,
     panelFocus = null,
+    volumeColorMode = CLUSTER_CHART_VOLUME_COLOR_MODE_DEFAULT,
   } = opts;
   if (icebergHitsOut) icebergHitsOut.length = 0;
   const volumeFilter =
@@ -1602,6 +1651,7 @@ export function drawClusterColumns(
       volumePanelH,
       oiPanelH,
       panelFocus,
+      volumeColorMode,
     });
   }
   return resolveClusterChartMaxVolume(visible);
@@ -2315,6 +2365,8 @@ export function paintClusterChart(
     volumePanelH?: number;
     /** Высота панели OI, px (ресайз) */
     oiPanelH?: number;
+    /** Цвет бара Vol: свечка или дельта */
+    volumeColorMode?: ClusterChartVolumeColorMode;
   },
 ): boolean {
   const {
@@ -2354,6 +2406,7 @@ export function paintClusterChart(
     showOiPanel = true,
     volumePanelH,
     oiPanelH,
+    volumeColorMode = CLUSTER_CHART_VOLUME_COLOR_MODE_DEFAULT,
   } = opts;
   if (largeTradeHitsOut) largeTradeHitsOut.length = 0;
   if (icebergHitsOut) icebergHitsOut.length = 0;
@@ -2486,6 +2539,7 @@ export function paintClusterChart(
       volumePanelH,
       oiPanelH,
       panelFocus,
+      volumeColorMode,
     });
   }
 
