@@ -15,6 +15,8 @@ export {
   registerAlertChartLine,
   removeAlertChartLine,
   removeAlertChartLines,
+  removeAlertChartLinesOnChart,
+  removeAlertChartShapesOnCharts,
   subscribeAlertChart,
   unregisterAlertChartShapeByEntityId,
 } from './alerts-chart-bridge'

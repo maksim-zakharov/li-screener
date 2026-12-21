@@ -1,21 +1,38 @@
 import { useEffect, type MutableRefObject } from 'react'
-import type { EntityId, IChartingLibraryWidget } from '@/assets/charting_library'
+import type { EntityId, IChartingLibraryWidget, IChartWidgetApi } from '@/assets/charting_library'
 import { createAlertPositionLine } from '@/chart/create-alert-position-line'
 import {
+  listStableWidgetCharts,
+  resetStableWidgetCharts,
+} from '@/chart/stable-widget-charts'
+import {
   alertsStoreApi,
+  canonicalizeAlertChartTicker,
   findAlertChartShapeByEntityId,
   isAlertChartRemoveSuppressed,
   rebindAlertChartShapePrice,
   registerAlertChartLine,
   removeAlertChartLine,
-  removeAlertChartLines,
+  removeAlertChartLinesOnChart,
+  removeAlertChartShapesOnCharts,
   subscribeAlertChart,
   unregisterAlertChartShapeByEntityId,
   type Alert,
 } from '@/stores/alerts'
 
+/** Тикер ячейки: symbol() графика, иначе fallback виджета. */
+function resolveChartTicker(chart: IChartWidgetApi, fallback: string): string {
+  let raw = ''
+  try {
+    raw = String(chart.symbol?.() ?? '').trim()
+  } catch {
+    raw = ''
+  }
+  return canonicalizeAlertChartTicker(raw, fallback ? [fallback] : undefined, fallback)
+}
+
 /**
- * Рисует horizontal_line алертов на activeChart, drag → store, remove → восстановить.
+ * Рисует horizontal_line алертов на всех графиках сетки, drag → store, remove → восстановить.
  */
 export function useChartAlertLines(
   widgetRef: MutableRefObject<IChartingLibraryWidget | null>,
@@ -24,32 +41,52 @@ export function useChartAlertLines(
 ): void {
   useEffect(() => {
     const chartWidget = widgetRef.current
-    const ticker = symbol.trim()
-    if (!ticker || !chartWidget || chartReadyVersion <= 0) {
+    const fallbackTicker = symbol.trim()
+    if (!fallbackTicker || !chartWidget || chartReadyVersion <= 0) {
       return
     }
 
     let cancelled = false
     let unsubscribe: (() => void) | null = null
+    const symbolUnsubs: Array<() => void> = []
+    const layoutTimers: number[] = []
+
+    const widgetCharts = () => listStableWidgetCharts(chartWidget)
+
+    const paintChart = async (chartApi: IChartWidgetApi) => {
+      const ticker = resolveChartTicker(chartApi, fallbackTicker)
+      if (!ticker) {
+        return
+      }
+      const alerts = alertsStoreApi.getAlertsByTicker(ticker, true)
+      removeAlertChartLinesOnChart(chartApi, alertsStoreApi.getAlertsByTicker(ticker, false))
+      for (const alert of alerts) {
+        if (cancelled) return
+        const entityId = await createAlertPositionLine(chartApi, alert)
+        if (entityId) {
+          registerAlertChartLine(chartApi, entityId, alert)
+        }
+      }
+    }
 
     const paintAlerts = async () => {
       try {
-        const chartApi = chartWidget.activeChart()
-        if (!chartApi || cancelled) {
-          return
-        }
-        const alerts = alertsStoreApi.getAlertsByTicker(ticker, true)
-        removeAlertChartLines(alertsStoreApi.getAlertsByTicker(ticker, false))
-        for (const alert of alerts) {
+        const charts = widgetCharts()
+        for (const chartApi of charts) {
           if (cancelled) return
-          const entityId = await createAlertPositionLine(chartApi, alert)
-          if (entityId) {
-            registerAlertChartLine(chartApi, entityId, alert)
-          }
+          await paintChart(chartApi)
         }
       } catch (error) {
         console.warn('Не удалось обновить линии алертов', error)
       }
+    }
+
+    const chartsForAlert = (alert: Alert): IChartWidgetApi[] => {
+      const charts = widgetCharts()
+      return charts.filter((chartApi) => {
+        const ticker = resolveChartTicker(chartApi, fallbackTicker)
+        return canonicalizeAlertChartTicker(alert.ticker, [ticker], ticker).toUpperCase() === ticker.toUpperCase()
+      })
     }
 
     const onAlertChange = (alert: Alert, action: 'add' | 'delete') => {
@@ -60,11 +97,13 @@ export function useChartAlertLines(
       }
       void (async () => {
         try {
-          const chartApi = chartWidget.activeChart()
-          if (!chartApi || cancelled) return
-          const entityId = await createAlertPositionLine(chartApi, alert)
-          if (entityId) {
-            registerAlertChartLine(chartApi, entityId, alert)
+          const targets = chartsForAlert(alert)
+          for (const chartApi of targets) {
+            if (cancelled) return
+            const entityId = await createAlertPositionLine(chartApi, alert)
+            if (entityId) {
+              registerAlertChartLine(chartApi, entityId, alert)
+            }
           }
         } catch (error) {
           console.warn('Не удалось добавить линию алерта', error)
@@ -72,23 +111,76 @@ export function useChartAlertLines(
       })()
     }
 
+    const resubscribe = () => {
+      unsubscribe?.()
+      const tickers = new Set<string>()
+      tickers.add(fallbackTicker)
+      for (const chartApi of widgetCharts()) {
+        const ticker = resolveChartTicker(chartApi, fallbackTicker)
+        if (ticker) {
+          tickers.add(ticker)
+        }
+      }
+      const unsubs = [...tickers].map((ticker) => subscribeAlertChart(ticker, onAlertChange))
+      unsubscribe = () => {
+        for (const unsub of unsubs) unsub()
+      }
+    }
+
+    const bindSymbolListeners = () => {
+      for (const unsub of symbolUnsubs) {
+        unsub()
+      }
+      symbolUnsubs.length = 0
+      for (const chartApi of widgetCharts()) {
+        try {
+          const subscription = chartApi.onSymbolChanged()
+          const handler = () => {
+            if (cancelled) return
+            resubscribe()
+            void paintAlerts()
+          }
+          subscription.subscribe(null, handler)
+          symbolUnsubs.push(() => {
+            try {
+              subscription.unsubscribe(null, handler)
+            } catch {
+              // ignore
+            }
+          })
+        } catch {
+          // ignore
+        }
+      }
+    }
+
+    const refreshGrid = () => {
+      if (cancelled) return
+      bindSymbolListeners()
+      resubscribe()
+      void paintAlerts()
+    }
+
     const handleDrawingEvent = (entityId: EntityId, eventType: string) => {
       if (cancelled) {
         return
       }
 
+      const charts = widgetCharts()
+
       if (eventType === 'remove') {
         if (isAlertChartRemoveSuppressed()) {
           return
         }
-        const removedAlert = unregisterAlertChartShapeByEntityId(entityId)
+        const removedShapeChart = findAlertChartShapeByEntityId(entityId, charts)?.chart ?? null
+        const removedAlert = unregisterAlertChartShapeByEntityId(entityId, charts)
         if (!removedAlert || removedAlert.enabled === false) {
           return
         }
         // Пользователь снёс линию с графика — возвращаем из store.
         void (async () => {
           try {
-            const chartApi = chartWidget.activeChart()
+            const chartApi = removedShapeChart ?? chartWidget.activeChart()
             if (!chartApi || cancelled) return
             const nextId = await createAlertPositionLine(chartApi, removedAlert)
             if (nextId) {
@@ -109,7 +201,7 @@ export function useChartAlertLines(
         if (cancelled) {
           return
         }
-        const shape = findAlertChartShapeByEntityId(entityId)
+        const shape = findAlertChartShapeByEntityId(entityId, charts)
         if (!shape) {
           return
         }
@@ -124,7 +216,7 @@ export function useChartAlertLines(
           }
           const updated = alertsStoreApi.updateAlertPrice(shape.alert, newPrice)
           if (updated) {
-            rebindAlertChartShapePrice(entityId, updated)
+            rebindAlertChartShapePrice(entityId, updated, charts)
           }
         } catch {
           // ignore
@@ -132,23 +224,53 @@ export function useChartAlertLines(
       }, 50)
     }
 
-    unsubscribe = subscribeAlertChart(ticker, onAlertChange)
+    const refreshAfterLayout = () => {
+      if (cancelled) return
+      const previous = widgetCharts()
+      removeAlertChartShapesOnCharts(previous)
+      resetStableWidgetCharts(chartWidget)
+      refreshGrid()
+    }
+
+    const handleLayoutChanged = () => {
+      layoutTimers.push(window.setTimeout(refreshAfterLayout, 0))
+      layoutTimers.push(window.setTimeout(refreshAfterLayout, 120))
+      layoutTimers.push(window.setTimeout(refreshAfterLayout, 400))
+    }
+
+    refreshGrid()
     try {
       chartWidget.subscribe('drawing_event', handleDrawingEvent)
     } catch (error) {
       console.warn('drawing_event для алертов:', error)
     }
-    void paintAlerts()
+    try {
+      chartWidget.subscribe('layout_changed', handleLayoutChanged)
+    } catch (error) {
+      console.warn('layout_changed для алертов:', error)
+    }
 
     return () => {
       cancelled = true
       unsubscribe?.()
+      for (const unsub of symbolUnsubs) {
+        unsub()
+      }
+      for (const timer of layoutTimers) {
+        window.clearTimeout(timer)
+      }
       try {
         chartWidget.unsubscribe('drawing_event', handleDrawingEvent)
       } catch {
         // ignore
       }
-      removeAlertChartLines(alertsStoreApi.getAlertsByTicker(ticker, false))
+      try {
+        chartWidget.unsubscribe('layout_changed', handleLayoutChanged)
+      } catch {
+        // ignore
+      }
+      removeAlertChartShapesOnCharts(widgetCharts())
+      resetStableWidgetCharts(chartWidget)
     }
   }, [widgetRef, symbol, chartReadyVersion])
 }

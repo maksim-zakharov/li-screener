@@ -18,133 +18,200 @@ export type AlertChartListener = (alert: Alert, action: 'add' | 'delete') => voi
 
 const chartListeners = new Map<string, Set<AlertChartListener>>()
 const chartShapes: AlertChartShape[] = []
-const chartShapesByIdentity = new Map<string, AlertChartShape>()
-const chartShapesByEntityId = new Map<string, AlertChartShape>()
+/** Один алерт может быть на нескольких графиках сетки. */
+const chartShapesByIdentity = new Map<string, AlertChartShape[]>()
+const chartShapesByEntityId = new Map<string, AlertChartShape[]>()
 
-/** Пока true — drawing_event remove от нашего removeEntity игнорируем. */
-let suppressDrawingRemove = false
+/** Пока > 0 — drawing_event remove от нашего removeEntity игнорируем. */
+let suppressDrawingRemoveCount = 0
+
+function entityKey(entityId: EntityId): string {
+  return String(entityId)
+}
+
+function pushIndexed(map: Map<string, AlertChartShape[]>, key: string, shape: AlertChartShape): void {
+  const bucket = map.get(key)
+  if (bucket) {
+    bucket.push(shape)
+    return
+  }
+  map.set(key, [shape])
+}
+
+function dropIndexed(map: Map<string, AlertChartShape[]>, key: string, shape: AlertChartShape): void {
+  const bucket = map.get(key)
+  if (!bucket) {
+    return
+  }
+  const next = bucket.filter((row) => row !== shape)
+  if (next.length === 0) {
+    map.delete(key)
+    return
+  }
+  map.set(key, next)
+}
+
+function forgetShape(shape: AlertChartShape): void {
+  const index = chartShapes.indexOf(shape)
+  if (index >= 0) {
+    chartShapes.splice(index, 1)
+  }
+  dropIndexed(chartShapesByIdentity, getAlertIdentity(shape.alert), shape)
+  dropIndexed(chartShapesByEntityId, entityKey(shape.id), shape)
+}
 
 function detachShape(shape: AlertChartShape): void {
-  suppressDrawingRemove = true
+  suppressDrawingRemoveCount += 1
   try {
     shape.chart.removeEntity(shape.id)
   } catch {
     // ignore
   } finally {
-    window.setTimeout(() => {
-      suppressDrawingRemove = false
+    globalThis.setTimeout(() => {
+      suppressDrawingRemoveCount = Math.max(0, suppressDrawingRemoveCount - 1)
     }, 0)
   }
-  const index = chartShapes.indexOf(shape)
-  if (index >= 0) {
-    chartShapes.splice(index, 1)
-  }
-  chartShapesByEntityId.delete(String(shape.id))
+  forgetShape(shape)
 }
 
-/** Регистрирует shape-линию алерта на графике. */
+function shapesForIdentity(identity: string): AlertChartShape[] {
+  return [...(chartShapesByIdentity.get(identity) ?? [])]
+}
+
+function applyShapePrice(shape: AlertChartShape, nextAlert: Alert, moveLine: boolean): void {
+  shape.alert = { ...nextAlert }
+  try {
+    const api = shape.chart.getShapeById(shape.id)
+    api.setProperties({
+      text: getAlertPositionLineText(nextAlert),
+    })
+    if (moveLine) {
+      const points = api.getPoints()
+      const time = points?.[0]?.time
+      if (time != null) {
+        api.setPoints([{ time, price: nextAlert.price }])
+      }
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/** Регистрирует shape-линию алерта на графике. На одном chart старая линия того же алерта снимается. */
 export function registerAlertChartLine(
   chart: IChartWidgetApi,
   entityId: EntityId,
   alert: Alert,
 ): void {
   const identity = getAlertIdentity(alert)
-  const existing = chartShapesByIdentity.get(identity)
-  if (existing) {
-    chartShapesByIdentity.delete(identity)
-    chartShapesByEntityId.delete(String(existing.id))
+  const existingOnChart = (chartShapesByIdentity.get(identity) ?? []).filter((row) => row.chart === chart)
+  for (const existing of existingOnChart) {
     detachShape(existing)
   }
   const shape: AlertChartShape = { id: entityId, chart, alert: { ...alert } }
-  chartShapesByIdentity.set(identity, shape)
-  chartShapesByEntityId.set(String(entityId), shape)
+  pushIndexed(chartShapesByIdentity, identity, shape)
+  pushIndexed(chartShapesByEntityId, entityKey(entityId), shape)
   chartShapes.push(shape)
 }
 
-/** Удаляет линию алерта с графика. */
+/** Удаляет линии алерта со всех графиков. */
 export function removeAlertChartLine(alert: Alert): void {
   const identity = getAlertIdentity(alert)
-  const shape = chartShapesByIdentity.get(identity)
-  if (shape) {
-    chartShapesByIdentity.delete(identity)
-    detachShape(shape)
+  const shapes = shapesForIdentity(identity)
+  if (shapes.length > 0) {
+    for (const shape of shapes) {
+      detachShape(shape)
+    }
     return
   }
 
-  const fallback = chartShapes.find((row) => Math.abs(row.alert.price - alert.price) < 1e-9)
-  if (!fallback) {
-    return
+  const fallback = chartShapes.filter((row) => Math.abs(row.alert.price - alert.price) < 1e-9)
+  for (const shape of fallback) {
+    detachShape(shape)
   }
-  for (const [key, value] of chartShapesByIdentity) {
-    if (value === fallback) {
-      chartShapesByIdentity.delete(key)
-      break
-    }
-  }
-  detachShape(fallback)
 }
 
-/** Удаляет линии для списка алертов. */
+/** Удаляет линии для списка алертов со всех графиков. */
 export function removeAlertChartLines(alerts: readonly Alert[]): void {
   for (const alert of alerts) {
     removeAlertChartLine(alert)
   }
 }
 
+/** Снимает линии указанных алертов только с одного chart. */
+export function removeAlertChartLinesOnChart(chart: IChartWidgetApi, alerts: readonly Alert[]): void {
+  for (const alert of alerts) {
+    const identity = getAlertIdentity(alert)
+    const shapes = (chartShapesByIdentity.get(identity) ?? []).filter((row) => row.chart === chart)
+    for (const shape of shapes) {
+      detachShape(shape)
+    }
+  }
+}
+
+/** Снимает все зарегистрированные линии с переданных chart (unmount виджета). */
+export function removeAlertChartShapesOnCharts(charts: readonly IChartWidgetApi[]): void {
+  const chartSet = new Set(charts)
+  const shapes = chartShapes.filter((row) => chartSet.has(row.chart))
+  for (const shape of shapes) {
+    detachShape(shape)
+  }
+}
+
 /** Shape по EntityId (для drawing_event). */
-export function findAlertChartShapeByEntityId(entityId: EntityId): AlertChartShape | null {
-  return chartShapesByEntityId.get(String(entityId)) ?? null
+export function findAlertChartShapeByEntityId(
+  entityId: EntityId,
+  charts?: readonly IChartWidgetApi[],
+): AlertChartShape | null {
+  const bucket = chartShapesByEntityId.get(entityKey(entityId)) ?? []
+  if (!charts || charts.length === 0) {
+    return bucket[0] ?? null
+  }
+  const chartSet = new Set(charts)
+  return bucket.find((row) => chartSet.has(row.chart)) ?? null
 }
 
 /** true, если remove пришёл от нашего detach. */
 export function isAlertChartRemoveSuppressed(): boolean {
-  return suppressDrawingRemove
+  return suppressDrawingRemoveCount > 0
 }
 
 /**
- * После drag: обновляет снимок в bridge, текст линии и ключ identity.
+ * После drag: обновляет снимок в bridge, текст/цену линии на всех графиках алерта.
  */
-export function rebindAlertChartShapePrice(entityId: EntityId, nextAlert: Alert): void {
-  const shape = chartShapesByEntityId.get(String(entityId))
-  if (!shape) {
+export function rebindAlertChartShapePrice(
+  entityId: EntityId,
+  nextAlert: Alert,
+  charts?: readonly IChartWidgetApi[],
+): void {
+  const dragged = findAlertChartShapeByEntityId(entityId, charts)
+  if (!dragged) {
     return
   }
-  for (const [key, value] of chartShapesByIdentity) {
-    if (value === shape) {
-      chartShapesByIdentity.delete(key)
-      break
-    }
+  const previousIdentity = getAlertIdentity(dragged.alert)
+  const siblings = shapesForIdentity(previousIdentity)
+  for (const shape of siblings) {
+    dropIndexed(chartShapesByIdentity, previousIdentity, shape)
   }
-  shape.alert = { ...nextAlert }
-  chartShapesByIdentity.set(getAlertIdentity(nextAlert), shape)
-  try {
-    shape.chart.getShapeById(entityId).setProperties({
-      text: getAlertPositionLineText(nextAlert),
-    })
-  } catch {
-    // ignore
+  const nextIdentity = getAlertIdentity(nextAlert)
+  for (const shape of siblings) {
+    applyShapePrice(shape, nextAlert, shape.id !== entityId)
+    pushIndexed(chartShapesByIdentity, nextIdentity, shape)
   }
 }
 
 /**
  * Снимает shape из реестра без removeEntity (пользователь уже удалил руками).
  */
-export function unregisterAlertChartShapeByEntityId(entityId: EntityId): Alert | null {
-  const shape = chartShapesByEntityId.get(String(entityId))
+export function unregisterAlertChartShapeByEntityId(
+  entityId: EntityId,
+  charts?: readonly IChartWidgetApi[],
+): Alert | null {
+  const shape = findAlertChartShapeByEntityId(entityId, charts)
   if (!shape) {
     return null
   }
-  chartShapesByEntityId.delete(String(entityId))
-  for (const [key, value] of chartShapesByIdentity) {
-    if (value === shape) {
-      chartShapesByIdentity.delete(key)
-      break
-    }
-  }
-  const index = chartShapes.indexOf(shape)
-  if (index >= 0) {
-    chartShapes.splice(index, 1)
-  }
+  forgetShape(shape)
   return shape.alert
 }
 
