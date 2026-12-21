@@ -14,7 +14,7 @@ export interface ArbBrokerChartPosition {
   pl?: number
   /**
    * ₽ за 1 пункт спреда (как в таблице): volume×refLots/100.
-   * Нужен, чтобы TV считал PnL TP/SL: Δ/pipSize×pipValue×qty.
+   * Нужен, чтобы TV считал PnL TP/SL: Δ/pipSize×pipValue×qty (pipSize=1).
    */
   pointValueRub?: number
   /** Тейк-профит (цена спреда). */

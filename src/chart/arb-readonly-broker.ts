@@ -31,8 +31,15 @@ const ACCOUNT_ID = 'arb-readonly' as AccountId
 
 const TRADE_DISABLED = 'С графика нельзя выставлять и отменять заявки'
 
-/** Шаг цены спреда на графике (совпадает с minTick). */
-const SPREAD_PIP_SIZE = 0.001
+/** Шаг цены спреда на графике. */
+export const SPREAD_MIN_TICK = 0.001
+
+/**
+ * Pip для Money-PnL brackets.
+ * TV до (и если не применил) broker.symbolInfo держит pipSize=1, не minTick 0.001.
+ * Формула: |Δ| / pipSize × pipValue × qty. pipSize=1 совпадает с дефолтом TV.
+ */
+export const SPREAD_PNL_PIP_SIZE = 1
 
 /** Broker: позиции + native TP/SL bracket-ордера; новые заявки с графика запрещены. */
 export const ARB_READONLY_BROKER_CONFIG: SingleBrokerMetaInfo = {
@@ -143,12 +150,13 @@ export class ArbReadonlyBroker implements IBrokerTerminal {
   }
 
   async symbolInfo(symbol: string): Promise<InstrumentInfo> {
-    const pipValue = resolveSpreadPipValue(symbol, SPREAD_PIP_SIZE)
+    const pipValue = resolveSpreadPipValue(symbol, SPREAD_PNL_PIP_SIZE)
     return {
       qty: { min: 1, max: 1_000_000, step: 1, default: 1 },
       pipValue,
-      pipSize: SPREAD_PIP_SIZE,
-      minTick: SPREAD_PIP_SIZE,
+      pipSize: SPREAD_PNL_PIP_SIZE,
+      minTick: SPREAD_MIN_TICK,
+      lotSize: 1,
       description: symbol,
       brokerSymbol: symbol,
     }
@@ -156,7 +164,7 @@ export class ArbReadonlyBroker implements IBrokerTerminal {
 
   /**
    * Динамический pipValue: TT считает PnL brackets как Δ/pipSize×pipValue×qty.
-   * Калибруем под pointValueRub из таблицы позиций.
+   * pipSize=1 (дефолт TV), калибруем под pointValueRub из таблицы позиций.
    */
   subscribePipValue(symbol: string): void {
     const trimmed = symbol.trim()
@@ -379,7 +387,7 @@ export class ArbReadonlyBroker implements IBrokerTerminal {
   }
 
   private _pushPipValueForSymbol(symbol: string): void {
-    const pipValue = resolveSpreadPipValue(symbol, SPREAD_PIP_SIZE)
+    const pipValue = resolveSpreadPipValue(symbol, SPREAD_PNL_PIP_SIZE)
     if (!(pipValue > 0)) {
       return
     }
@@ -427,11 +435,8 @@ function resolveBracketPrice(value: number | undefined): number | null {
  * TT: |tp−avg|/pipSize × pipValue × qty  →  pipValue = pointValueRub × pipSize / qty.
  * Таблица: |tp−avg| × pointValueRub.
  */
-function resolveSpreadPipValue(symbol: string, pipSize: number): number {
-  const trimmed = symbol.trim()
-  const row =
-    getArbBrokerChartPositions().find((item) => item.symbol === trimmed) ??
-    getArbBrokerChartPositions().find((item) => item.symbol.trim() === trimmed)
+export function resolveSpreadPipValue(symbol: string, pipSize: number): number {
+  const row = findArbBrokerPositionForPip(symbol)
   if (!row || !(row.qty > 0)) {
     return 1
   }
@@ -443,6 +448,53 @@ function resolveSpreadPipValue(symbol: string, pipSize: number): number {
     }
   }
   return 1
+}
+
+/**
+ * Money-PnL bracket как считает TV:
+ * |tp−avg| / pipSize × pipValue × qty × lotSize.
+ */
+export function calcArbBracketMoneyPnl(
+  avgPrice: number,
+  exitPrice: number,
+  qty: number,
+  pipSize: number,
+  pipValue: number,
+  lotSize = 1,
+): number | null {
+  if (
+    !Number.isFinite(avgPrice) ||
+    !Number.isFinite(exitPrice) ||
+    !(qty > 0) ||
+    !(pipSize > 0) ||
+    !(pipValue > 0) ||
+    !(lotSize > 0)
+  ) {
+    return null
+  }
+  return (Math.abs(exitPrice - avgPrice) / pipSize) * pipValue * qty * lotSize
+}
+
+/** Нормализация symbol TV (`%2B` → `+`). */
+function normalizeBrokerSymbol(symbol: string): string {
+  const trimmed = symbol.trim()
+  try {
+    return decodeURIComponent(trimmed)
+  } catch {
+    return trimmed
+  }
+}
+
+/** Позиция для калибровки pipValue: сначала с pointValueRub. */
+function findArbBrokerPositionForPip(symbol: string): ArbBrokerChartPosition | undefined {
+  const want = normalizeBrokerSymbol(symbol)
+  const wantUpper = want.toUpperCase()
+  const rows = getArbBrokerChartPositions()
+  const matched = rows.filter((item) => {
+    const got = normalizeBrokerSymbol(item.symbol)
+    return got === want || got.toUpperCase() === wantUpper
+  })
+  return matched.find((item) => item.pointValueRub != null && item.pointValueRub > 0) ?? matched[0]
 }
 
 function bracketOrderId(positionId: string, kind: 'tp' | 'sl'): string {

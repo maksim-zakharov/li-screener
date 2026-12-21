@@ -370,6 +370,7 @@ export function AlorChart({
         'tradingProperties.showPositions': true,
         'tradingProperties.showOrders': true,
         'tradingProperties.positionPL.visibility': true,
+        'tradingProperties.bracketsPL.visibility': true,
         'tradingProperties.extendLeft': true,
         'tradingProperties.lineLength': 50,
         /** PnL/qty бейдж по центру линии, не справа. */
@@ -432,6 +433,7 @@ export function AlorChart({
           'tradingProperties.lineLength': 50,
           'tradingProperties.extendLeft': true,
           'tradingProperties.positionPL.visibility': true,
+          'tradingProperties.bracketsPL.visibility': true,
           'tradingProperties.showOrders': true,
           'tradingProperties.showReverse': false,
           ...(compact ? { ...COMPACT_GRID_OVERRIDES, ...COMPACT_LEGEND_OVERRIDES } : {}),
