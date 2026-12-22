@@ -2,7 +2,6 @@
 
 mod alor_md_hub;
 mod alor_trades_hub;
-mod bybitfx_client;
 mod bybitfx_hub;
 mod cassandra_hub;
 mod ctrader_hub;
@@ -11,9 +10,6 @@ mod replay;
 mod vantage_hub;
 mod vantage_portal_login;
 mod windows_state;
-
-#[cfg(test)]
-mod bybitfx_live_test;
 
 use std::path::PathBuf;
 use std::sync::Mutex;

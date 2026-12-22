@@ -1,4 +1,4 @@
-//! Локальный BybitFX hub: каталог / свопы / свечи / live quotes+candles.
+//! Локальный BybitFX hub через `rust-bybitfx-connector`.
 
 use std::sync::atomic::{AtomicU16, Ordering};
 use std::sync::Arc;
@@ -16,7 +16,9 @@ use tokio::net::TcpListener;
 use tower_http::cors::{Any, CorsLayer};
 use tracing::warn;
 
-use crate::bybitfx_client::{BybitFxClient, Candle, Instrument, LiveCandle, Quote, SwapDetail};
+use rust_bybitfx_connector::{
+    plan_from_tf, BybitFxClient, BybitFxConfig, Candle, Instrument, LiveCandle, Quote, SwapDetail,
+};
 
 static API_PORT: AtomicU16 = AtomicU16::new(0);
 
@@ -58,7 +60,7 @@ fn build_router(hub: BybitFxHub) -> Router {
 
 /// Запуск хаба на `127.0.0.1:0`.
 pub async fn start_bybitfx_hub() -> Result<String, String> {
-    let client = BybitFxClient::new()?;
+    let client = BybitFxClient::new(BybitFxConfig::default()).map_err(|e| e.to_string())?;
     client.ensure_started();
     let hub = BybitFxHub::new(client);
     let app = build_router(hub).layer(
@@ -97,7 +99,11 @@ async fn health(State(hub): State<BybitFxHub>) -> Json<serde_json::Value> {
 async fn symbols(State(hub): State<BybitFxHub>) -> impl IntoResponse {
     match hub.client.instruments().await {
         Ok(list) => Json(list.into_iter().map(instrument_json).collect::<Vec<_>>()).into_response(),
-        Err(err) => (StatusCode::BAD_GATEWAY, Json(json!({ "message": err }))).into_response(),
+        Err(err) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "message": err.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -109,7 +115,11 @@ async fn tickers(State(hub): State<BybitFxHub>) -> impl IntoResponse {
                 .collect::<Vec<_>>(),
         )
         .into_response(),
-        Err(err) => (StatusCode::BAD_GATEWAY, Json(json!({ "message": err }))).into_response(),
+        Err(err) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "message": err.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -133,7 +143,11 @@ async fn symbol_detail(
     let resolved = match hub.client.resolve_symbol(&raw).await {
         Ok(s) => s,
         Err(err) => {
-            return (StatusCode::BAD_GATEWAY, Json(json!({ "message": err }))).into_response();
+            return (
+                StatusCode::BAD_GATEWAY,
+                Json(json!({ "message": err.to_string() })),
+            )
+                .into_response();
         }
     };
     let inst = hub
@@ -144,7 +158,11 @@ async fn symbol_detail(
         .and_then(|list| list.into_iter().find(|i| i.symbol == resolved));
     match hub.client.swap(&resolved).await {
         Ok(swap) => Json(symbol_json(inst.as_ref(), swap.as_ref(), &resolved)).into_response(),
-        Err(err) => (StatusCode::BAD_GATEWAY, Json(json!({ "message": err }))).into_response(),
+        Err(err) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "message": err.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -163,7 +181,11 @@ async fn quotes(State(hub): State<BybitFxHub>, Query(q): Query<QuotesQuery>) -> 
         .collect();
     match hub.client.quotes(&symbols).await {
         Ok(rows) => Json(rows.into_iter().map(quote_json).collect::<Vec<_>>()).into_response(),
-        Err(err) => (StatusCode::BAD_GATEWAY, Json(json!({ "message": err }))).into_response(),
+        Err(err) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "message": err.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -192,7 +214,11 @@ async fn candles(
     let to = q.to.unwrap_or(0);
     match hub.client.candles(&symbol, &tf, from, to).await {
         Ok(rows) => Json(rows.into_iter().map(candle_json).collect::<Vec<_>>()).into_response(),
-        Err(err) => (StatusCode::BAD_GATEWAY, Json(json!({ "message": err }))).into_response(),
+        Err(err) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "message": err.to_string() })),
+        )
+            .into_response(),
     }
 }
 
@@ -284,7 +310,7 @@ async fn handle_client_op(
             let symbol = value.get("symbol").and_then(|v| v.as_str()).unwrap_or("");
             let tf = value.get("tf").and_then(|v| v.as_str()).unwrap_or("15m");
             if let Ok(resolved) = hub.client.subscribe_candles_symbol(symbol, tf).await {
-                if let Some(plan) = crate::bybitfx_client::plan_from_tf(tf) {
+                if let Some(plan) = plan_from_tf(tf) {
                     candle_filter.insert(format!("{resolved}|{}", plan.tf_key));
                 }
             }
@@ -293,10 +319,9 @@ async fn handle_client_op(
             let symbol = value.get("symbol").and_then(|v| v.as_str()).unwrap_or("");
             let tf = value.get("tf").and_then(|v| v.as_str()).unwrap_or("15m");
             hub.client.unsubscribe_candles_symbol(symbol, tf).await;
-            if let (Ok(resolved), Some(plan)) = (
-                hub.client.resolve_symbol(symbol).await,
-                crate::bybitfx_client::plan_from_tf(tf),
-            ) {
+            if let (Ok(resolved), Some(plan)) =
+                (hub.client.resolve_symbol(symbol).await, plan_from_tf(tf))
+            {
                 candle_filter.remove(&format!("{resolved}|{}", plan.tf_key));
             }
         }
