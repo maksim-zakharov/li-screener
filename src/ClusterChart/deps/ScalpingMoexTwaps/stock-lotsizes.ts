@@ -1,8 +1,2 @@
-﻿/** Лотность акции; в li-screener — 1 (без gateway). */
-export function stockLotSize(_ticker: string | null | undefined): number {
-  return 1
-}
-
-export function ensureStockLotsizesLoaded(): Promise<void> {
-  return Promise.resolve()
-}
+/** Реэкспорт кластерного графика из @max89701/cluster-chart. */
+export * from '@max89701/cluster-chart/deps/ScalpingMoexTwaps/stock-lotsizes';

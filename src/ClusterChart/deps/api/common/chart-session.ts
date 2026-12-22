@@ -1,1 +1,2 @@
-﻿export const CHART_SESSION_TZ = 'Europe/Moscow';
+/** Реэкспорт кластерного графика из @max89701/cluster-chart. */
+export * from '@max89701/cluster-chart/deps/api/common/chart-session';

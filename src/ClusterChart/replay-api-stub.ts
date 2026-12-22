@@ -1,9 +1,2 @@
-/** Заглушка replay API (история не подключена в li-screener). */
-export interface ReplayTimelineEvent {
-  kind: string
-  trade?: { qty: number; side?: string }
-}
-
-export function replayEventTimeMs(_event: ReplayTimelineEvent): number {
-  return 0
-}
+/** Реэкспорт кластерного графика из @max89701/cluster-chart. */
+export * from '@max89701/cluster-chart/replay-api-stub';

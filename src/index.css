@@ -1,4 +1,9 @@
 @import "tailwindcss";
+@source "../node_modules/@max89701/scalp-core";
+@source "../node_modules/@max89701/canvas-chart";
+@source "../node_modules/@max89701/scalping-orderbook";
+@source "../node_modules/@max89701/cluster-chart";
+
 @import "tw-animate-css";
 
 @custom-variant dark (&:is(.dark *));

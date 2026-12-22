@@ -1,6 +1,2 @@
-// @ts-nocheck
-/**
- * Единое окно склейки принтов ленты и крупных сделок, ms.
- * Бакет: `floor(timeMs / N) * N` × сторона (buy/sell не смешиваются).
- */
-export const SCALPING_PRINT_AGGREGATE_MS = 200;
+/** Реэкспорт общих цветов/констант из @max89701/scalp-core. */
+export * from '@max89701/scalp-core';
