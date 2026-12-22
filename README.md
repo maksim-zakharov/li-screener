@@ -17,6 +17,11 @@ UI-кит, токены и дизайн перенесены из [smartmoney-cl
 Сессия: `app_data/ctrader-session.json` (или `CTRADER_SESSION_PATH`).  
 OAuth: invoke `ctrader_oauth_login` (redirect `http://127.0.0.1:18765/callback` в Open API portal).
 
+## Диагностика хабов
+
+В шапке Tauri и в Настройках есть **Диагностика**: старт локальных хабов (FXPRO, BybitFX, MT5, …),
+Rust-probe health и отдельная проверка, достучался ли WebView до `127.0.0.1`. Отчёт можно скопировать.
+
 ## Скрипты
 
 ```bash

@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-diagnose-tauri-hubs"
+description = "Разрешает диагностику локальных хабов Tauri"
+commands.allow = ["diagnose_tauri_hubs"]

@@ -5,6 +5,7 @@ mod alor_trades_hub;
 mod bybitfx_hub;
 mod cassandra_hub;
 mod ctrader_hub;
+mod hub_diag;
 mod metatrader_hub;
 mod replay;
 mod vantage_hub;
@@ -246,6 +247,14 @@ fn get_alor_md_api_base() -> Result<String, String> {
 }
 
 /**
+ * Снимок локальных хабов: старт, Rust-probe health, без секретов.
+ */
+#[tauri::command]
+async fn diagnose_tauri_hubs() -> Result<hub_diag::HubsDiag, String> {
+    hub_diag::diagnose_hubs().await
+}
+
+/**
  * Статус cTrader OAuth / Open API.
  */
 #[tauri::command]
@@ -340,58 +349,106 @@ fn main() {
             let cache_dir = app_data.join("replay").join("qscalp").join("cache");
             tauri::async_runtime::spawn(async move {
                 match replay::start_replay_server(cache_dir).await {
-                    Ok(base) => eprintln!("Replay API: {base}"),
-                    Err(err) => eprintln!("Не удалось стартовать Replay API: {err}"),
+                    Ok(base) => {
+                        hub_diag::record_ok("replay");
+                        eprintln!("Replay API: {base}");
+                    }
+                    Err(err) => {
+                        hub_diag::record_err("replay", err.clone());
+                        eprintln!("Не удалось стартовать Replay API: {err}");
+                    }
                 }
             });
 
             let ctrader_dir = app_data.clone();
             tauri::async_runtime::spawn(async move {
                 match ctrader_hub::start_ctrader_hub(ctrader_dir).await {
-                    Ok(base) => eprintln!("cTrader hub: {base}"),
-                    Err(err) => eprintln!("Не удалось стартовать cTrader hub: {err}"),
+                    Ok(base) => {
+                        hub_diag::record_ok("ctrader");
+                        eprintln!("cTrader hub: {base}");
+                    }
+                    Err(err) => {
+                        hub_diag::record_err("ctrader", err.clone());
+                        eprintln!("Не удалось стартовать cTrader hub: {err}");
+                    }
                 }
             });
 
             tauri::async_runtime::spawn(async move {
                 match cassandra_hub::start_cassandra_hub().await {
-                    Ok(base) => eprintln!("Cassandra hub: {base}"),
-                    Err(err) => eprintln!("Не удалось стартовать Cassandra hub: {err}"),
+                    Ok(base) => {
+                        hub_diag::record_ok("cassandra");
+                        eprintln!("Cassandra hub: {base}");
+                    }
+                    Err(err) => {
+                        hub_diag::record_err("cassandra", err.clone());
+                        eprintln!("Не удалось стартовать Cassandra hub: {err}");
+                    }
                 }
             });
 
             tauri::async_runtime::spawn(async move {
                 match metatrader_hub::start_metatrader_hub().await {
-                    Ok(base) => eprintln!("MetaTrader hub: {base}"),
-                    Err(err) => eprintln!("Не удалось стартовать MetaTrader hub: {err}"),
+                    Ok(base) => {
+                        hub_diag::record_ok("metatrader");
+                        eprintln!("MetaTrader hub: {base}");
+                    }
+                    Err(err) => {
+                        hub_diag::record_err("metatrader", err.clone());
+                        eprintln!("Не удалось стартовать MetaTrader hub: {err}");
+                    }
                 }
             });
 
             tauri::async_runtime::spawn(async move {
                 match vantage_hub::start_vantage_hub().await {
-                    Ok(base) => eprintln!("Vantage hub: {base}"),
-                    Err(err) => eprintln!("Не удалось стартовать Vantage hub: {err}"),
+                    Ok(base) => {
+                        hub_diag::record_ok("vantage");
+                        eprintln!("Vantage hub: {base}");
+                    }
+                    Err(err) => {
+                        hub_diag::record_err("vantage", err.clone());
+                        eprintln!("Не удалось стартовать Vantage hub: {err}");
+                    }
                 }
             });
 
             tauri::async_runtime::spawn(async move {
                 match bybitfx_hub::start_bybitfx_hub().await {
-                    Ok(base) => eprintln!("BybitFX hub: {base}"),
-                    Err(err) => eprintln!("Не удалось стартовать BybitFX hub: {err}"),
+                    Ok(base) => {
+                        hub_diag::record_ok("bybitfx");
+                        eprintln!("BybitFX hub: {base}");
+                    }
+                    Err(err) => {
+                        hub_diag::record_err("bybitfx", err.clone());
+                        eprintln!("Не удалось стартовать BybitFX hub: {err}");
+                    }
                 }
             });
 
             tauri::async_runtime::spawn(async move {
                 match alor_trades_hub::start_alor_trades_hub().await {
-                    Ok(base) => eprintln!("Alor trades hub: {base}"),
-                    Err(err) => eprintln!("Не удалось стартовать Alor trades hub: {err}"),
+                    Ok(base) => {
+                        hub_diag::record_ok("alor_trades");
+                        eprintln!("Alor trades hub: {base}");
+                    }
+                    Err(err) => {
+                        hub_diag::record_err("alor_trades", err.clone());
+                        eprintln!("Не удалось стартовать Alor trades hub: {err}");
+                    }
                 }
             });
 
             tauri::async_runtime::spawn(async move {
                 match alor_md_hub::start_alor_md_hub().await {
-                    Ok(base) => eprintln!("Alor MD hub: {base}"),
-                    Err(err) => eprintln!("Не удалось стартовать Alor MD hub: {err}"),
+                    Ok(base) => {
+                        hub_diag::record_ok("alor_md");
+                        eprintln!("Alor MD hub: {base}");
+                    }
+                    Err(err) => {
+                        hub_diag::record_err("alor_md", err.clone());
+                        eprintln!("Не удалось стартовать Alor MD hub: {err}");
+                    }
                 }
             });
             windows_state::restore_windows(app.handle())
@@ -412,6 +469,7 @@ fn main() {
             get_bybitfx_api_base,
             get_alor_trades_api_base,
             get_alor_md_api_base,
+            diagnose_tauri_hubs,
             vantage_portal_login::vantage_portal_browser_login,
             ctrader_auth_status,
             ctrader_oauth_login,

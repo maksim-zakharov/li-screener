@@ -70,12 +70,14 @@ interface SettingsDialogProps {
   open: boolean
   /** Смена open */
   onOpenChange: (open: boolean) => void
+  /** Открыть диагностику хабов */
+  onOpenDiagnostics?: () => void
 }
 
 /**
  * Настройки: Alor, AlgoPack, Cassandra, MetaTrader, Vantage, cTrader OAuth (Tauri).
  */
-export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
+export function SettingsDialog({ open, onOpenChange, onOpenDiagnostics }: SettingsDialogProps) {
   const [tokenDraft, setTokenDraft] = useState(() => getAlorRefreshToken() ?? '')
   const [oiTokenDraft, setOiTokenDraft] = useState(() => getOiServiceToken() ?? '')
   const showCtrader = isCtraderAuthAvailable()
@@ -404,6 +406,26 @@ export function SettingsDialog({ open, onOpenChange }: SettingsDialogProps) {
           <DialogDescription>Токен Alor для загрузки свечей на графике.</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex min-h-0 flex-col gap-3">
+          {onOpenDiagnostics ? (
+            <div className="flex flex-col gap-2 rounded-md border border-[rgba(166,189,213,0.2)] bg-[rgba(255,255,255,0.02)] px-3 py-3">
+              <div className="text-sm font-medium text-foreground">Подключения и хабы</div>
+              <p className="text-xs text-muted-foreground">
+                Статус FXPRO, BybitFX и локальных сервисов Tauri, включая доступ WebView к localhost.
+              </p>
+              <div>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    onOpenChange(false)
+                    onOpenDiagnostics()
+                  }}
+                >
+                  Открыть диагностику
+                </Button>
+              </div>
+            </div>
+          ) : null}
           {!hasToken ? (
             <div className="rounded-md border border-[rgba(166,189,213,0.2)] bg-[rgba(255,255,255,0.02)] px-3 py-3">
               <div className="mb-2 text-xs font-medium text-foreground">Как получить токен</div>

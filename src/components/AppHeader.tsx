@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
+import { HubDiagnosticsDialog } from '@/components/HubDiagnosticsDialog'
 import { SettingsDialog } from '@/components/SettingsDialog'
 import {
   AppHeader as AppHeaderChrome,
@@ -52,6 +53,7 @@ export function AppHeader({ items = DEFAULT_NAV_ITEMS }: AppHeaderProps) {
   const location = useLocation()
   const isMobile = useIsMobile()
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
   const navItems = useMemo(() => {
     const showOi = isOiPageEnabled() && !isMobile
     const showReplay = isReplayPageEnabled()
@@ -93,6 +95,13 @@ export function AppHeader({ items = DEFAULT_NAV_ITEMS }: AppHeaderProps) {
         <AppHeaderActions>
           <button
             type="button"
+            className={cn(appHeaderNavLinkClassName(diagnosticsOpen), 'cursor-pointer')}
+            onClick={() => setDiagnosticsOpen(true)}
+          >
+            Диагностика
+          </button>
+          <button
+            type="button"
             className={cn(appHeaderNavLinkClassName(settingsOpen), 'cursor-pointer')}
             onClick={() => setSettingsOpen(true)}
           >
@@ -100,7 +109,12 @@ export function AppHeader({ items = DEFAULT_NAV_ITEMS }: AppHeaderProps) {
           </button>
         </AppHeaderActions>
       </AppHeaderChrome>
-      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
+      <HubDiagnosticsDialog open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} />
+      <SettingsDialog
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        onOpenDiagnostics={() => setDiagnosticsOpen(true)}
+      />
     </>
   )
 }

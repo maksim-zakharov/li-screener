@@ -33,6 +33,7 @@
     "allow-get-bybitfx-api-base",
     "allow-get-alor-trades-api-base",
     "allow-get-alor-md-api-base",
+    "allow-diagnose-tauri-hubs",
     "allow-vantage-portal-browser-login",
     "allow-ctrader-auth-status",
     "allow-ctrader-oauth-login",
