@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as ReactPointerEvent,
+} from 'react'
 import { ArrowLeftRight, Briefcase, Calculator, LineChart } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import {
@@ -25,7 +32,16 @@ import {
   loadArbListSelection,
   saveArbListSelection,
 } from '@/arbitrages/arb-list-selection-storage'
+import {
+  loadArbListVisible,
+  saveArbListVisible,
+} from '@/arbitrages/arb-list-visible-storage'
 import { loadArbPositions } from '@/arbitrages/arb-positions'
+import {
+  clampArbPositionsPanelHeight,
+  loadArbPositionsPanelHeight,
+  saveArbPositionsPanelHeight,
+} from '@/arbitrages/arb-positions-panel-height-storage'
 import { useArbQuotes } from '@/arbitrages/useArbQuotes'
 import {
   hasMetatraderBrokerSession,
@@ -36,6 +52,7 @@ import {
   VANTAGE_SETTINGS_CHANGED_EVENT,
 } from '@/api/vantage.api'
 import { AlorChart } from '@/components/AlorChart'
+import { ArbDesktopListToolbar } from '@/components/ArbDesktopListToolbar'
 import { ArbitragesList } from '@/components/ArbitragesList'
 import { ArbPositionsPanel } from '@/components/ArbPositionsPanel'
 import { ArbSpreadDetailsCard } from '@/components/ArbSpreadDetailsCard'
@@ -124,6 +141,10 @@ export function ArbitragesPage() {
     [forexAvailability, customPairs],
   )
   const [mobileTab, setMobileTab] = useState<ArbMobileTab>('chart')
+  const [listVisible, setListVisible] = useState(() => loadArbListVisible())
+  const desktopColumnRef = useRef<HTMLDivElement>(null)
+  const [positionsHeight, setPositionsHeight] = useState(() => loadArbPositionsPanelHeight())
+  const positionsHeightRef = useRef(positionsHeight)
   const [sources, setSources] = useState<Set<ArbSourceId>>(() => loadArbListSelection().sources)
   const [categories, setCategories] = useState<Set<ArbCategoryId>>(
     () => loadArbListSelection().categories,
@@ -186,6 +207,46 @@ export function ArbitragesPage() {
   useEffect(() => {
     saveArbListCustom(customTickers)
   }, [customTickers])
+
+  /** Persist видимости списка на десктопе. */
+  useEffect(() => {
+    saveArbListVisible(listVisible)
+  }, [listVisible])
+
+  useEffect(() => {
+    positionsHeightRef.current = positionsHeight
+  }, [positionsHeight])
+
+  /** Кламп высоты позиций при ресайзе колонки графика. */
+  useEffect(() => {
+    if (isMobile) {
+      return
+    }
+    const el = desktopColumnRef.current
+    if (!el) {
+      return
+    }
+    const clampToParent = () => {
+      const parentH = el.clientHeight
+      if (!(parentH > 0)) {
+        return
+      }
+      const maxH = Math.max(120, parentH - 180)
+      const next = clampArbPositionsPanelHeight(positionsHeightRef.current, maxH)
+      if (next === positionsHeightRef.current) {
+        return
+      }
+      positionsHeightRef.current = next
+      setPositionsHeight(next)
+      saveArbPositionsPanelHeight(next)
+    }
+    clampToParent()
+    const observer = new ResizeObserver(clampToParent)
+    observer.observe(el)
+    return () => {
+      observer.disconnect()
+    }
+  }, [isMobile])
 
   /** Нет/битый ticker в query → пишем актуальный (replace). */
   useEffect(() => {
@@ -333,6 +394,40 @@ export function ArbitragesPage() {
     [sources, categories, ensureSelectionVisible],
   )
 
+  const onToggleList = useCallback(() => {
+    setListVisible((prev) => !prev)
+  }, [])
+
+  const resolvePositionsMaxHeight = useCallback(() => {
+    const parentH = desktopColumnRef.current?.clientHeight ?? 0
+    if (!(parentH > 0)) {
+      return undefined
+    }
+    return Math.max(120, parentH - 180)
+  }, [])
+
+  const handlePositionsResizePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) {
+      return
+    }
+    event.preventDefault()
+    const startY = event.clientY
+    const startH = positionsHeightRef.current
+    const maxH = resolvePositionsMaxHeight()
+    const onMove = (moveEvent: globalThis.PointerEvent) => {
+      const next = clampArbPositionsPanelHeight(startH + (startY - moveEvent.clientY), maxH)
+      positionsHeightRef.current = next
+      setPositionsHeight(next)
+    }
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      saveArbPositionsPanelHeight(positionsHeightRef.current)
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+  }
+
   const onSelectFromTable = useCallback(
     (pair: ArbPair) => {
       onSelect(pair)
@@ -433,24 +528,43 @@ export function ArbitragesPage() {
 
   return (
     <div className="flex min-h-0 flex-1 gap-1">
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-hidden">
+      <div
+        ref={desktopColumnRef}
+        className="flex min-h-0 min-w-0 flex-1 flex-col gap-1 overflow-hidden"
+      >
         <div className="min-h-0 min-w-0 flex-1">
           <AlorChart symbol={selected.ticker} height="100%" showWidgetBar={false} />
         </div>
-        <ArbPositionsPanel
-          selectedTicker={selected.ticker}
-          pairs={allPairs}
-          quotes={quotes}
-          onSelectTicker={(ticker) => {
-            const pair = allPairs.find((item) => item.ticker === ticker)
-            if (pair) {
-              onSelect(pair)
-            }
-          }}
-          className="h-[220px] overflow-hidden rounded-none bg-card"
-        />
+        <div
+          className="relative flex shrink-0 flex-col overflow-hidden rounded-none bg-card"
+          style={{ height: positionsHeight }}
+        >
+          <div
+            role="separator"
+            aria-orientation="horizontal"
+            aria-label="Изменить высоту позиций"
+            title="Потяните, чтобы изменить высоту"
+            className="absolute inset-x-0 top-0 z-10 flex h-2.5 cursor-ns-resize touch-none items-center justify-center hover:bg-primary/20"
+            onPointerDown={handlePositionsResizePointerDown}
+          >
+            <span className="h-0.5 w-10 rounded-full bg-border" />
+          </div>
+          <ArbPositionsPanel
+            selectedTicker={selected.ticker}
+            pairs={allPairs}
+            quotes={quotes}
+            onSelectTicker={(ticker) => {
+              const pair = allPairs.find((item) => item.ticker === ticker)
+              if (pair) {
+                onSelect(pair)
+              }
+            }}
+            className="h-full overflow-hidden rounded-none bg-card pt-1"
+          />
+        </div>
       </div>
-      <ArbitragesList {...listProps} onSelect={onSelect} />
+      {listVisible ? <ArbitragesList {...listProps} onSelect={onSelect} /> : null}
+      <ArbDesktopListToolbar listVisible={listVisible} onToggleList={onToggleList} />
     </div>
   )
 }
