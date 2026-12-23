@@ -55,6 +55,8 @@ import { CHARTING_LIBRARY_PATH } from '@/lib/charting-library-path'
 ## Деплой
 
 При пуше в `main` GitHub Actions собирает проект и публикует `dist/` на GitHub Pages.
+Локально пакеты `@max89701/*` берутся из `file:../scalp-libs/packages/...`.
+В CI `scripts/ci-use-github-packages.mjs` переключает их на `@maksim-zakharov/*` из GitHub Packages.
 
 URL: `https://maksim-zakharov.github.io/li-screener/`
 
