@@ -11,6 +11,15 @@ describe('resolveMetalTripleKind', () => {
     ).toBe('gold')
   })
 
+  it('тройник GL / SI / GOLD|GD → gold', () => {
+    expect(resolveMetalTripleKind(['GL-3.27', 'SI-3.27', 'GOLD-3.27'])).toBe(
+      'gold',
+    )
+    expect(resolveMetalTripleKind(['GL-6.27', 'SI-6.27', 'GD-6.27'])).toBe(
+      'gold',
+    )
+  })
+
   it('тройник SLVRUBF / FX / SILV → silver', () => {
     expect(
       resolveMetalTripleKind(['SLVRUBF', 'USDRUBF', 'SILV-3.27']),
@@ -22,5 +31,6 @@ describe('resolveMetalTripleKind', () => {
     expect(resolveMetalTripleKind(['GOLD-3.27', 'BYBIT:XAUUSDT'])).toBeNull()
     expect(resolveMetalTripleKind(['GOLD-3.27', 'GOLD-6.27'])).toBeNull()
     expect(resolveMetalTripleKind(['GLDRUBF', 'GOLD-3.27'])).toBeNull()
+    expect(resolveMetalTripleKind(['GL-3.27', 'GOLD-3.27'])).toBeNull()
   })
 })

@@ -3,6 +3,7 @@ import {
   GOLD_TRIPLE_GRAMS,
   GOLD_TRIPLE_METAL_LOTS,
   normalizeCustomArbTicker,
+  normalizeMetalTripleTicker,
   tickerToCustomArbPair,
 } from './arb-pairs'
 
@@ -34,6 +35,18 @@ describe('tickerToCustomArbPair', () => {
     expect(pair!.lotRatios[2]).toBe(GOLD_TRIPLE_METAL_LOTS)
     expect(pair!.defaultBaseLots).toBe(GOLD_TRIPLE_GRAMS)
     expect(pair!.description).toBe('Кастомный')
+  })
+
+  it('GL/SI/GOLD без *31.1 → дописывает множитель и лотности тройника', () => {
+    expect(normalizeMetalTripleTicker('GL-3.27/SI-3.27/GOLD-3.27')).toBe(
+      'GL-3.27*31.1/SI-3.27/GOLD-3.27',
+    )
+    const pair = tickerToCustomArbPair('GL-3.27/SI-3.27/GD-3.27')
+    expect(pair).not.toBeNull()
+    expect(pair!.ticker).toBe('GL-3.27*31.1/SI-3.27/GD-3.27')
+    expect(pair!.lotRatios[0]).toBe(GOLD_TRIPLE_GRAMS)
+    expect(pair!.lotRatios[2]).toBe(GOLD_TRIPLE_METAL_LOTS)
+    expect(pair!.defaultBaseLots).toBe(GOLD_TRIPLE_GRAMS)
   })
 
   it('ED тройник → fallback lotRatios [1, 0, 1]', () => {

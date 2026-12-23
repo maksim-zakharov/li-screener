@@ -17,6 +17,7 @@ describe('arb-fair-potential', () => {
     expect(resolveGldrubfFairOverlay('GLDRUBF*31.1/SI-3.27/GOLD-3.27')?.foreignRate).toBe(
       'NONE',
     )
+    expect(resolveGldrubfFairOverlay('GL-3.27*31.1/SI-3.27/GOLD-3.27')).toBeNull()
     expect(resolveGldrubfFairOverlay('SLVRUBF/SL-3.27')).toBeNull()
     expect(resolveGldrubfFairOverlay('SI-3.27/USDRUBF')).toBeNull()
   })

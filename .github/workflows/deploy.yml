@@ -38,6 +38,9 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || github.token }}
 
+      - name: Verify GitHub Packages
+        run: node --input-type=module -e "await import('@max89701/twap-detect/tape'); await import('@max89701/cluster-chart'); console.log('пакеты GitHub Packages установлены')"
+
       - name: Build
         run: npm run build
 

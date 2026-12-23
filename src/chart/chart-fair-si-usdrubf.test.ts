@@ -78,6 +78,8 @@ describe('chart-fair-quarterly', () => {
     })
     expect(resolveChartFairQuarterlyOverlay('GLDRUBF*31.1/USDRUBF/GOLD-3.27')).toBeNull()
     expect(resolveChartFairQuarterlyOverlay('GLDRUBF*31.1/USDRUBF/GOLD-6.27')).toBeNull()
+    expect(resolveChartFairQuarterlyOverlay('GL-3.27*31.1/SI-3.27/GOLD-3.27')).toBeNull()
+    expect(resolveChartFairQuarterlyOverlay('GL-6.27*31.1/SI-6.27/GOLD-6.27')).toBeNull()
     expect(parseChartFairQuarterlyAlias('GLDRUBF_fair_USDRUBF_GOLD-6.27')).toBeNull()
     expect(isChartFairQuarterlyAlias('GLDRUBF_fair_USDRUBF_GOLD-6.27')).toBe(true)
     expect(resolveChartFairQuarterlyOverlay('SLVRUBF*31.1/SI-3.27/SILV-3.27')).toMatchObject({

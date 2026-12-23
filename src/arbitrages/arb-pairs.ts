@@ -56,7 +56,23 @@ export const SILVER_TRIPLE_METAL_LOTS = 200
 export type MetalTripleKind = 'gold' | 'silver'
 
 /**
- * Золото / серебро тройник: *RUBF + фьючерс металла, ≥3 ног.
+ * Нога ₽/г золота: вечник `GLDRUBF` или датированный `GL-*`.
+ */
+function isGoldRubGramLeg(code: string): boolean {
+  const bare = code.replace(/^MOEX:/i, '').trim().toUpperCase()
+  return bare === 'GLDRUBF' || /^GL-\d/i.test(bare)
+}
+
+/**
+ * Нога ₽/г серебра: вечник `SLVRUBF` или датированный `SL-*`.
+ */
+function isSilverRubGramLeg(code: string): boolean {
+  const bare = code.replace(/^MOEX:/i, '').trim().toUpperCase()
+  return bare === 'SLVRUBF' || /^SL-\d/i.test(bare)
+}
+
+/**
+ * Золото / серебро тройник: ₽/г (вечник или датированный) + FX + фьючерс металла, ≥3 ног.
  * Не путать с hedge GOLD/CEX (там 1:10).
  */
 export function resolveMetalTripleKind(codes: readonly string[]): MetalTripleKind | null {
@@ -64,17 +80,40 @@ export function resolveMetalTripleKind(codes: readonly string[]): MetalTripleKin
     return null
   }
   const bare = (c: string) => c.replace(/^MOEX:/i, '').trim().toUpperCase()
-  const hasSlvrubf = codes.some((c) => bare(c) === 'SLVRUBF')
-  const hasGldrubf = codes.some((c) => bare(c) === 'GLDRUBF')
+  const hasSilverRub = codes.some((c) => isSilverRubGramLeg(c))
+  const hasGoldRub = codes.some((c) => isGoldRubGramLeg(c))
   const hasSilvFut = codes.some((c) => /^SILV-/i.test(bare(c)))
   const hasGoldFut = codes.some((c) => /^(?:GOLD|GD)-/i.test(bare(c)))
-  if (hasSlvrubf && hasSilvFut) {
+  if (hasSilverRub && hasSilvFut) {
     return 'silver'
   }
-  if (hasGldrubf && hasGoldFut) {
+  if (hasGoldRub && hasGoldFut) {
     return 'gold'
   }
   return null
+}
+
+/**
+ * Первая нога ₽/г без `*31.1` → дописывает множитель унции, чтобы спред был ~100.
+ * `GL-3.27/SI-3.27/GOLD-3.27` → `GL-3.27*31.1/SI-3.27/GOLD-3.27`.
+ */
+export function normalizeMetalTripleTicker(ticker: string): string {
+  const parts = ticker.split('/')
+  if (parts.length < 3) {
+    return ticker
+  }
+  const first = parts[0]!.trim()
+  if (!first || first.includes('*')) {
+    return ticker
+  }
+  const prefixMatch = /^(MOEX:)/i.exec(first)
+  const prefix = prefixMatch?.[1] ?? ''
+  const code = prefix ? first.slice(prefix.length).trim() : first
+  if (!isGoldRubGramLeg(code) && !isSilverRubGramLeg(code)) {
+    return ticker
+  }
+  parts[0] = `${prefix}${code}*${METAL_TROY_OUNCE_GRAMS}`
+  return parts.join('/')
 }
 
 /** Тикер фьючерса металла из ног (GOLD-3.27 / GD-3.27 / SILV-3.27). */
@@ -120,14 +159,15 @@ export function resolveMetalTripleLotRatios(
  * Статичные лотности — fallback; в UI пересчёт от LAST металла.
  */
 function metalTriplePair(ticker: string, description = ''): ArbPair {
-  const legs = parseCompositeTicker(ticker)
+  const normalized = normalizeMetalTripleTicker(ticker)
+  const legs = parseCompositeTicker(normalized)
   const codes = legs?.map((l) => l.code) ?? []
   const kind = resolveMetalTripleKind(codes) ?? 'gold'
   const { lotRatios, defaultBaseLots } = resolveMetalTripleLotRatios(kind, null)
   return {
-    id: ticker,
-    ticker,
-    label: ticker.replace(/\*/g, '×').replace(/\//g, ' / '),
+    id: normalized,
+    ticker: normalized,
+    label: normalized.replace(/\*/g, '×').replace(/\//g, ' / '),
     description,
     lotRatios,
     defaultBaseLots,
@@ -1141,6 +1181,9 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   metalTriplePair('GLDRUBF*31.1/SI-3.27/GOLD-3.27'),
   metalTriplePair('GLDRUBF*31.1/USDRUBF/GOLD-6.27'),
   metalTriplePair('GLDRUBF*31.1/SI-6.27/GOLD-6.27'),
+  /** Датированный GL / SI / GOLD: все три ноги FORTS, спред ≈ 100. */
+  metalTriplePair('GL-3.27*31.1/SI-3.27/GOLD-3.27', 'GL/SI/GOLD · квартальный тройник'),
+  metalTriplePair('GL-6.27*31.1/SI-6.27/GOLD-6.27', 'GL/SI/GOLD · квартальный тройник'),
   metalTriplePair('SLVRUBF*31.1/USDRUBF/SILV-3.27'),
   metalTriplePair('SLVRUBF*31.1/USDRUBF/SILV-6.27'),
   metalTriplePair('SLVRUBF*31.1/SI-3.27/SILV-3.27'),
@@ -2012,7 +2055,7 @@ export function tickerToCustomArbPair(raw: string): ArbPair | null {
     resolveMetalTripleKind(codes) != null &&
     resolveMetalFuturesCode(codes) != null
   ) {
-    return metalTriplePair(ticker, description)
+    return metalTriplePair(normalizeMetalTripleTicker(ticker), description)
   }
 
   return ratioPair(ticker, Array(legs.length).fill(1), 1, description)

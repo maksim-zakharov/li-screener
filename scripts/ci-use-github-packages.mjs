@@ -13,6 +13,7 @@ const PACKAGES = [
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkgPath = path.join(root, 'package.json');
+const lockPath = path.join(root, 'package-lock.json');
 const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
 
 if (!pkg.dependencies) {
@@ -28,4 +29,10 @@ for (const shortName of PACKAGES) {
 }
 
 fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);
+
+/** Lockfile с file:../scalp-libs нельзя использовать в CI: npm оставляет битые symlink и не ходит в registry. */
+if (fs.existsSync(lockPath)) {
+  fs.unlinkSync(lockPath);
+}
+
 console.log('зависимости @max89701/* переключены на GitHub Packages @maksim-zakharov/*');

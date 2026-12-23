@@ -17,6 +17,7 @@ describe('arb-si-twap', () => {
     expect(extractArbSiTwapLegs('SI-3.27/CNY-3.27')).toEqual(['SI-3.27'])
     expect(extractArbSiTwapLegs('SI-3.27/SI-6.27')).toEqual(['SI-3.27', 'SI-6.27'])
     expect(extractArbSiTwapLegs('GLDRUBF*31.1/SI-3.27/GOLD-3.27')).toEqual(['SI-3.27'])
+    expect(extractArbSiTwapLegs('GL-3.27*31.1/SI-3.27/GOLD-3.27')).toEqual(['SI-3.27'])
     expect(extractArbSiTwapLegs('CNY-3.27/CNYRUBF')).toEqual([])
   })
 

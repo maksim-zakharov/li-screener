@@ -32,6 +32,7 @@ describe('resolveArbCategoryId', () => {
     expect(resolveArbCategoryId(pair('ED-3.27/FXPRO:EURUSD'))).toBe('currency')
     expect(resolveArbCategoryId(pair('GOLD-3.27/GOLD-6.27'))).toBe('metals')
     expect(resolveArbCategoryId(pair('GLDRUBF*31.1/SI-3.27/GOLD-3.27'))).toBe('metals')
+    expect(resolveArbCategoryId(pair('GL-3.27*31.1/SI-3.27/GOLD-3.27'))).toBe('metals')
     expect(resolveArbCategoryId(pair('BR-1.27/BR-2.27'))).toBe('commodities')
     expect(resolveArbCategoryId(pair('NG-12.26/NG-1.27'))).toBe('commodities')
   })
@@ -66,6 +67,9 @@ describe('resolveArbSpreadTypeId', () => {
     expect(
       resolveArbSpreadTypeId(pair('GLDRUBF*31.1/SI-3.27/GOLD-3.27', [1, 1, 1])),
     ).toBe('triple')
+    expect(
+      resolveArbSpreadTypeId(pair('GL-3.27*31.1/SI-3.27/GOLD-3.27', [1, 1, 1])),
+    ).toBe('triple')
     expect(resolveArbSpreadTypeId(pair('PLD-3.27/FXPRO:XPDUSD'))).toBe('hedge')
     expect(resolveArbSpreadTypeId(pair('PLT-3.27/FXPRO:XPTUSD'))).toBe('hedge')
     expect(resolveArbSpreadTypeId(pair('GOLD-3.27/FXPRO:XAUUSD'))).toBe('hedge')
@@ -96,6 +100,25 @@ describe('resolveArbSpreadTypeId', () => {
       'triple',
       'hedge',
     ])
+  })
+})
+
+describe('ARB_FOREX_PAIRS GL/SI/GOLD', () => {
+  it('содержит датированные тройники GL×31.1 / SI / GOLD', () => {
+    const near = ARB_FOREX_PAIRS.find(
+      (item) => item.ticker === 'GL-3.27*31.1/SI-3.27/GOLD-3.27',
+    )
+    const next = ARB_FOREX_PAIRS.find(
+      (item) => item.ticker === 'GL-6.27*31.1/SI-6.27/GOLD-6.27',
+    )
+    expect(near).toMatchObject({
+      defaultBaseLots: 311,
+      lotRatios: [311, 0, 10],
+    })
+    expect(next).toMatchObject({
+      defaultBaseLots: 311,
+      lotRatios: [311, 0, 10],
+    })
   })
 })
 
