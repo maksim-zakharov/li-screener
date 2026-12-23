@@ -152,15 +152,20 @@ export async function lookupMoexIssContractVolumeRub(symbol: string): Promise<nu
 }
 
 /**
- * Доп. делитель PnL для GLDRUBF×31.1 / GOLD: объём GOLD ISS vs ось спреда.
+ * Доп. делитель PnL для GLDRUBF×31.1 / GOLD при старом масштабе /100.
+ * При делении на текущий спред не нужен: спред GLD/GOLD уже ~8000.
  */
 export const ARB_GLD_GOLD_PNL_DIVISOR = 100
 
 /**
  * Делитель PnL по тикеру спреда (1 — без доп. масштаба).
- * GLDRUBF + GOLD-* → /100.
+ * GLDRUBF + GOLD-* → /100 только если стоимость пункта считается от оси ×100,
+ * а не от текущего уровня спреда.
  */
-export function resolveArbSpreadPnlDivisor(ticker: string): number {
+export function resolveArbSpreadPnlDivisor(ticker: string, spreadLevel?: number | null): number {
+  if (spreadLevel != null && Number.isFinite(spreadLevel) && spreadLevel > 0) {
+    return 1
+  }
   const parts = ticker
     .replace(/^MOEX:/i, '')
     .split('/')
@@ -176,20 +181,22 @@ export function resolveArbSpreadPnlDivisor(ticker: string): number {
 }
 
 /**
- * ₽ за 1 пункт спреда на оси ×100: volume×lots / 100 [/ pnlDivisor].
- * Референс — обычно последняя нога (GOLD/SILV/USDRUBF).
+ * ₽ за 1 пункт спреда: volume×lots / уровень [/ pnlDivisor].
+ * Уровень — текущий спред (SI/USDRUBF ≈100, SI/CNY ≈670, GLD/GOLD ≈8000).
+ * Без уровня — fallback на ось ×100.
+ * Референс — обычно последняя нога (GOLD/SILV/USDRUBF/CNY).
  */
 export function calcSpreadPointValueRub(
   contractVolumeRub: number | null | undefined,
   lots: number,
-  multiple = MOEX_SPREAD_MULTIPLE,
+  spreadLevel = MOEX_SPREAD_MULTIPLE,
   pnlDivisor = 1,
 ): number | null {
-  if (contractVolumeRub == null || !(contractVolumeRub > 0) || !(lots > 0) || !(multiple > 0)) {
+  if (contractVolumeRub == null || !(contractVolumeRub > 0) || !(lots > 0) || !(spreadLevel > 0)) {
     return null
   }
   const div = pnlDivisor > 0 && Number.isFinite(pnlDivisor) ? pnlDivisor : 1
-  return (contractVolumeRub * lots) / multiple / div
+  return (contractVolumeRub * lots) / spreadLevel / div
 }
 
 /**

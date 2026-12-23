@@ -248,8 +248,8 @@ export function ArbSpreadDetailsCard({
   const pointValueRub = calcSpreadPointValueRub(
     refVolume,
     refLots,
-    undefined,
-    resolveArbSpreadPnlDivisor(pair.ticker),
+    currentSpread != null && currentSpread > 0 ? currentSpread : undefined,
+    resolveArbSpreadPnlDivisor(pair.ticker, currentSpread),
   )
 
   const takeLevel = parseLevel(takeInput)
@@ -511,7 +511,7 @@ export function ArbSpreadDetailsCard({
               <LevelField label="Стоп" value={stopInput} onChange={setStopInput} pnl={stopPnl} />
             </div>
             <div className="text-[10px] text-muted-foreground">
-              Тейк выше — лонг, ниже — шорт · |Δ| × (объём {refCode ?? 'ноги'} × лоты) / 100
+              Тейк выше — лонг, ниже — шорт · |Δ| × (объём {refCode ?? 'ноги'} × лоты) / спред
             </div>
           </div>
 

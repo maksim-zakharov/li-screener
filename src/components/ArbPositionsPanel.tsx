@@ -221,8 +221,17 @@ export function ArbPositionsPanel({
     const refLeg = pos.legs[pos.legs.length - 1]
     const refVolume = refLeg ? (volumeByCode[refLeg.code] ?? null) : null
     const refLots = refLeg?.qty ?? 0
-    const pnlDivisor = resolveArbSpreadPnlDivisor(pos.ticker)
-    const pnl = calcPositionLivePnl(avgSpread, current, refVolume, refLots, side, pnlDivisor)
+    const markSpread = current ?? avgSpread
+    const pnlDivisor = resolveArbSpreadPnlDivisor(pos.ticker, markSpread)
+    const pnl = calcPositionLivePnl(
+      avgSpread,
+      current,
+      refVolume,
+      refLots,
+      side,
+      pnlDivisor,
+      markSpread,
+    )
     const funding = calcArbPositionExpectedFundingRub(
       pos.legs,
       side,
@@ -232,11 +241,27 @@ export function ArbPositionsPanel({
     const stopLoss = normalizeOptionalPrice(pos.stopLoss)
     const tpPnl =
       takeProfit != null
-        ? calcPositionLivePnl(avgSpread, takeProfit, refVolume, refLots, side, pnlDivisor)
+        ? calcPositionLivePnl(
+            avgSpread,
+            takeProfit,
+            refVolume,
+            refLots,
+            side,
+            pnlDivisor,
+            markSpread,
+          )
         : null
     const slPnl =
       stopLoss != null
-        ? calcPositionLivePnl(avgSpread, stopLoss, refVolume, refLots, side, pnlDivisor)
+        ? calcPositionLivePnl(
+            avgSpread,
+            stopLoss,
+            refVolume,
+            refLots,
+            side,
+            pnlDivisor,
+            markSpread,
+          )
         : null
     return { pos, side, avgSpread, current, pnl, funding, takeProfit, stopLoss, tpPnl, slPnl }
   })
@@ -249,12 +274,21 @@ export function ArbPositionsPanel({
       const refLeg = pos.legs[pos.legs.length - 1]
       const refVolume = refLeg ? (volumeByCode[refLeg.code] ?? null) : null
       const refLots = refLeg?.qty ?? 0
-      const pnlDivisor = resolveArbSpreadPnlDivisor(pos.ticker)
-      const pnl = calcPositionLivePnl(avgSpread, current, refVolume, refLots, side, pnlDivisor)
+      const markSpread = current ?? avgSpread
+      const pnlDivisor = resolveArbSpreadPnlDivisor(pos.ticker, markSpread)
+      const pnl = calcPositionLivePnl(
+        avgSpread,
+        current,
+        refVolume,
+        refLots,
+        side,
+        pnlDivisor,
+        markSpread,
+      )
       const qty = pos.legs[0]?.qty ?? 1
       const takeProfit = normalizeOptionalPrice(pos.takeProfit)
       const stopLoss = normalizeOptionalPrice(pos.stopLoss)
-      const pointValueRub = calcSpreadPointValueRub(refVolume, refLots, undefined, pnlDivisor)
+      const pointValueRub = calcSpreadPointValueRub(refVolume, refLots, markSpread, pnlDivisor)
       return {
         id: pos.id,
         symbol: pos.ticker,
