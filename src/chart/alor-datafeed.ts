@@ -273,8 +273,9 @@ export function clampHistoryFromSec(
 }
 
 /**
- * TV: countBack приоритетнее from — всегда хвост `to − countBack×tf`.
- * Раньше wide `from` не сужался → Bybit упирался в clamp/maxPages и TV ставил noData.
+ * TV: countBack приоритетнее from — окно не короче `to − countBack×tf`.
+ * Если TV `from` раньше (сессия MOEX / выходные), оставляем его: иначе баров < countBack
+ * и библиотека считает, что история слева кончилась.
  */
 export function historyFromSecForCountBack(
   fromSec: number,
@@ -286,8 +287,25 @@ export function historyFromSecForCountBack(
   if (!(countBack > 0) || step <= 0) {
     return Math.max(0, fromSec)
   }
-  return Math.max(0, toSec - countBack * step)
+  const countBackFrom = toSec - countBack * step
+  if (!(fromSec > 0)) {
+    return Math.max(0, countBackFrom)
+  }
+  return Math.max(0, Math.min(fromSec, countBackFrom))
 }
+
+/**
+ * Сдвигает `from` влево, чтобы добрать countBack при дырах сессии.
+ * Множитель 4: FORTS ~17ч из 24 плюс выходные.
+ */
+export function expandHistoryFromSec(fromSec: number, tf: string, countBack: number): number {
+  const step = Math.max(alorTfToSeconds(tf), 1)
+  const bars = Math.max(countBack, 1)
+  return Math.max(0, fromSec - bars * step * 4)
+}
+
+/** Сколько раз расширять окно getBars, пока не наберём countBack. */
+const HISTORY_COUNTBACK_EXPAND_LIMIT = 10
 
 /**
  * Отбор баров под PeriodParams: `to` exclusive, countBack важнее from.
@@ -327,6 +345,37 @@ export function selectBarsForTvPeriod(
  * При countBack>0 берём needFrom без обрезания — иначе Bybit/1m стопорит пагинацию.
  */
 const COMPOSITE_HISTORY_PAGE_BARS = 5000
+
+/** Страниц CEX за один getBars (Binance/Aster 1500, Gate 1000). */
+const CEX_HISTORY_MAX_PAGES = 16
+
+/**
+ * Собирает `[from, to)` страницами справа налево.
+ * Binance startTime+limit иначе отдаёт левый край широкого окна.
+ */
+async function fetchCexHistoryPages(
+  fromSec: number,
+  toSec: number,
+  tf: string,
+  pageBars: number,
+  fetchPage: (pageFrom: number, pageTo: number) => Promise<Bar[]>,
+): Promise<Bar[]> {
+  const step = Math.max(alorTfToSeconds(tf), 1)
+  const byTime = new Map<number, Bar>()
+  let pageTo = toSec
+  for (let page = 0; page < CEX_HISTORY_MAX_PAGES && pageTo > fromSec; page += 1) {
+    const pageFrom = Math.max(fromSec, pageTo - pageBars * step)
+    const bars = await fetchPage(pageFrom, pageTo)
+    for (const bar of bars) {
+      byTime.set(bar.time, bar)
+    }
+    if (pageFrom <= fromSec) {
+      break
+    }
+    pageTo = pageFrom
+  }
+  return [...byTime.values()].sort((a, b) => a.time - b.time)
+}
 
 /**
  * Число знаков после запятой у шага цены (как smartmoney `getPrecision`).
@@ -2608,26 +2657,26 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       if (!coin || !interval) {
         return []
       }
-      const pageFrom = clampHistoryFromSec(fromSec, toSec, tf, 1500)
-      const candles = await fetchHyperliquidCandles({
-        coin,
-        interval,
-        fromSec: pageFrom,
-        toSec,
-      })
-      // TV PeriodParams.to — exclusive.
       const toMs = toSec * 1000
-      return candles
-        .map((bar) => ({
-          time: bar.time * 1000,
-          open: bar.open,
-          high: bar.high,
-          low: bar.low,
-          close: bar.close,
-          volume: bar.volume,
-        }))
-        .filter((bar) => Number.isFinite(bar.time) && bar.time < toMs)
-        .sort((a, b) => a.time - b.time)
+      return fetchCexHistoryPages(fromSec, toSec, tf, 1500, async (pageFrom, pageTo) => {
+        const candles = await fetchHyperliquidCandles({
+          coin,
+          interval,
+          fromSec: pageFrom,
+          toSec: pageTo,
+        })
+        return candles
+          .map((bar) => ({
+            time: bar.time * 1000,
+            open: bar.open,
+            high: bar.high,
+            low: bar.low,
+            close: bar.close,
+            volume: bar.volume,
+          }))
+          .filter((bar) => Number.isFinite(bar.time) && bar.time < toMs)
+          .sort((a, b) => a.time - b.time)
+      })
     }
 
     const mapCexBars = (
@@ -2660,14 +2709,15 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       if (!bnSymbol || !interval) {
         return []
       }
-      const pageFrom = clampHistoryFromSec(fromSec, toSec, tf, 1500)
-      return mapCexBars(
-        await fetchBinanceCandles({
-          symbol: bnSymbol,
-          interval,
-          fromSec: pageFrom,
-          toSec,
-        }),
+      return fetchCexHistoryPages(fromSec, toSec, tf, 1500, async (pageFrom, pageTo) =>
+        mapCexBars(
+          await fetchBinanceCandles({
+            symbol: bnSymbol,
+            interval,
+            fromSec: pageFrom,
+            toSec: pageTo,
+          }),
+        ),
       )
     }
 
@@ -2677,14 +2727,15 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       if (!cexSymbol || !interval) {
         return []
       }
-      const pageFrom = clampHistoryFromSec(fromSec, toSec, tf, 1500)
-      return mapCexBars(
-        await fetchAsterCandles({
-          symbol: cexSymbol,
-          interval,
-          fromSec: pageFrom,
-          toSec,
-        }),
+      return fetchCexHistoryPages(fromSec, toSec, tf, 1500, async (pageFrom, pageTo) =>
+        mapCexBars(
+          await fetchAsterCandles({
+            symbol: cexSymbol,
+            interval,
+            fromSec: pageFrom,
+            toSec: pageTo,
+          }),
+        ),
       )
     }
 
@@ -2711,14 +2762,15 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       if (!cexSymbol || !interval) {
         return []
       }
-      const pageFrom = clampHistoryFromSec(fromSec, toSec, tf, 1000)
-      return mapCexBars(
-        await fetchGateCandles({
-          symbol: cexSymbol,
-          interval,
-          fromSec: pageFrom,
-          toSec,
-        }),
+      return fetchCexHistoryPages(fromSec, toSec, tf, 1000, async (pageFrom, pageTo) =>
+        mapCexBars(
+          await fetchGateCandles({
+            symbol: cexSymbol,
+            interval,
+            fromSec: pageFrom,
+            toSec: pageTo,
+          }),
+        ),
       )
     }
 
@@ -2817,12 +2869,9 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const toSec = Math.max(effectiveParams.to, 1)
       const countBack = Math.max(0, effectiveParams.countBack ?? 0)
       const tf = mapResolutionToAlorTf(resolution)
-      const needFrom = historyFromSecForCountBack(fromSec, toSec, tf, countBack)
       const fairAlias = parseChartFairQuarterlyAlias(symbol)
       const legs = parseComposite(symbol)
 
-      let bars: Bar[]
-      let nextTime: number | undefined
       if (fairAlias) {
         const carry = await this.loadFairQuarterlyCarry(
           fairAlias.futuresCode,
@@ -2832,66 +2881,124 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           onResult([], { noData: true })
           return
         }
-        const spotHistory = await this.fetchHistoryBars(
-          fairAlias.spotCode,
-          exchange,
-          tf,
-          needFrom,
-          toSec,
-        ).catch((err) => {
-          console.warn(`Fair quarterly history ${fairAlias.spotCode}:`, err)
-          return [] as Bar[]
-        })
-        bars = spotHistory.map((spot) =>
-          buildFairQuarterlyBarFromSeries(
-            spot.time,
-            carry.expirySec,
-            carry.rubSeries,
-            carry.foreignSeries,
-            spot.volume ?? 0,
-            fairAlias.invertChartOrder,
-          ),
-        )
-        if (bars.length === 0) {
-          nextTime = earliestBarTimeMs([spotHistory])
-        }
-      } else if (legs) {
-        // countBack>0: needFrom уже = to−countBack×tf — не clamp'ить (Bybit multi-page).
-        const pageFrom =
-          countBack > 0
-            ? needFrom
-            : clampHistoryFromSec(needFrom, toSec, tf, COMPOSITE_HISTORY_PAGE_BARS)
-        if (legs.some((leg) => isAlorLegCode(leg.code))) {
-          await ensureAlorAccessToken().catch((err) => {
-            console.warn(`Alor spread warmup ${symbol}:`, err)
-          })
-        }
-        const histories = await Promise.all(
-          legs.map((leg) =>
-            this.fetchHistoryBars(leg.code, exchange, tf, pageFrom, toSec).catch((err) => {
-              console.warn(`Alor history ${leg.code}:`, err)
-              return [] as Bar[]
-            }),
-          ),
-        )
-        bars = mergeCompositeHistory(histories, legs, symbol, alorTfToSeconds(tf))
-        if (bars.length === 0) {
-          // Пустая CEX-нога до листинга → без nextTime (не крутить влево по MOEX).
-          nextTime = nextTimeForEmptyCompositeMerge(histories)
-          console.warn(
-            `Alor spread ${symbol}: legs=${histories.map((h) => h.length).join('/')} merged=0 from=${pageFrom}`,
-          )
-        }
-      } else {
-        // Bybit: multi-page на needFrom; Binance/Aster внутри всё ещё clamp'ят startTime.
-        bars = await this.fetchHistoryBars(symbol, exchange, tf, needFrom, toSec)
       }
 
-      const filtered = selectBarsForTvPeriod(bars, fromSec, toSec, countBack)
+      /**
+       * Грузит историю в `[rangeFrom, to)` для обычного тикера, fair и спреда.
+       */
+      const loadRange = async (
+        rangeFrom: number,
+      ): Promise<{ bars: Bar[]; nextTime?: number }> => {
+        if (fairAlias) {
+          const carry = await this.loadFairQuarterlyCarry(
+            fairAlias.futuresCode,
+            fairAlias.foreignRate,
+          )
+          if (!carry) {
+            return { bars: [] }
+          }
+          const spotHistory = await this.fetchHistoryBars(
+            fairAlias.spotCode,
+            exchange,
+            tf,
+            rangeFrom,
+            toSec,
+          ).catch((err) => {
+            console.warn(`Fair quarterly history ${fairAlias.spotCode}:`, err)
+            return [] as Bar[]
+          })
+          const fairBars = spotHistory.map((spot) =>
+            buildFairQuarterlyBarFromSeries(
+              spot.time,
+              carry.expirySec,
+              carry.rubSeries,
+              carry.foreignSeries,
+              spot.volume ?? 0,
+              fairAlias.invertChartOrder,
+            ),
+          )
+          return {
+            bars: fairBars,
+            nextTime: fairBars.length === 0 ? earliestBarTimeMs([spotHistory]) : undefined,
+          }
+        }
+        if (legs) {
+          // countBack>0: не clamp'ить — иначе CEX/1m не добирает countBack.
+          const pageFrom =
+            countBack > 0
+              ? rangeFrom
+              : clampHistoryFromSec(rangeFrom, toSec, tf, COMPOSITE_HISTORY_PAGE_BARS)
+          if (legs.some((leg) => isAlorLegCode(leg.code))) {
+            await ensureAlorAccessToken().catch((err) => {
+              console.warn(`Alor spread warmup ${symbol}:`, err)
+            })
+          }
+          const histories = await Promise.all(
+            legs.map((leg) =>
+              this.fetchHistoryBars(leg.code, exchange, tf, pageFrom, toSec).catch((err) => {
+                console.warn(`Alor history ${leg.code}:`, err)
+                return [] as Bar[]
+              }),
+            ),
+          )
+          const merged = mergeCompositeHistory(histories, legs, symbol, alorTfToSeconds(tf))
+          if (merged.length === 0) {
+            // Пустая CEX-нога до листинга → без nextTime (не крутить влево по MOEX).
+            console.warn(
+              `Alor spread ${symbol}: legs=${histories.map((h) => h.length).join('/')} merged=0 from=${pageFrom}`,
+            )
+            return { bars: [], nextTime: nextTimeForEmptyCompositeMerge(histories) }
+          }
+          return { bars: merged }
+        }
+        // Bybit: multi-page; Binance/Aster/Gate/HL пагинируются внутри fetchHistoryBars.
+        const bars = await this.fetchHistoryBars(symbol, exchange, tf, rangeFrom, toSec)
+        return { bars }
+      }
+
+      let fetchFrom = historyFromSecForCountBack(fromSec, toSec, tf, countBack)
+      let loaded = await loadRange(fetchFrom)
+      let filtered = selectBarsForTvPeriod(loaded.bars, fromSec, toSec, countBack)
+      let reachedHistoryStart = fetchFrom <= 0
+
+      // Календарное окно и clamp CEX часто дают < countBack при живой истории слева.
+      for (
+        let expand = 0;
+        expand < HISTORY_COUNTBACK_EXPAND_LIMIT &&
+        countBack > 0 &&
+        filtered.length < countBack &&
+        !reachedHistoryStart;
+        expand += 1
+      ) {
+        const nextFrom = expandHistoryFromSec(fetchFrom, tf, countBack)
+        if (nextFrom >= fetchFrom) {
+          reachedHistoryStart = true
+          break
+        }
+        const prevOldest = filtered[0]?.time
+        const prevLen = filtered.length
+        fetchFrom = nextFrom
+        loaded = await loadRange(fetchFrom)
+        filtered = selectBarsForTvPeriod(loaded.bars, fromSec, toSec, countBack)
+        const oldest = filtered[0]?.time
+        const grewLeft =
+          filtered.length > prevLen ||
+          (oldest != null && (prevOldest == null || oldest < prevOldest))
+        if (!grewLeft) {
+          reachedHistoryStart = true
+          break
+        }
+        if (fetchFrom <= 0) {
+          reachedHistoryStart = true
+        }
+      }
 
       if (filtered.length === 0) {
         // nextTime только в ms; без fallback=from — иначе цикл на пустом окне.
-        onResult([], nextTime != null ? { noData: true, nextTime } : { noData: true })
+        onResult(
+          [],
+          loaded.nextTime != null ? { noData: true, nextTime: loaded.nextTime } : { noData: true },
+        )
         return
       }
 
@@ -2900,8 +3007,9 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         this.lastBarTimeMs.set(this.barKey(symbol, resolution), last.time)
       }
 
-      // TV: bars < countBack ⇒ история слева кончилась (иначе clamp=1000 при countBack=2000 стопорил скролл).
-      const historyEnded = countBack > 0 && filtered.length < countBack
+      // noData только если слева больше нет баров. Короткий ответ из‑за сессии/clamp
+      // нельзя помечать концом истории — TV тогда не вызывает getBars при листании.
+      const historyEnded = countBack > 0 && filtered.length < countBack && reachedHistoryStart
       onResult(filtered, { noData: historyEnded })
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)

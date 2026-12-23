@@ -3,6 +3,7 @@ import type { Bar } from '@/assets/charting_library'
 import {
   alorTfToSeconds,
   clampHistoryFromSec,
+  expandHistoryFromSec,
   historyFromSecForCountBack,
   selectBarsForTvPeriod,
 } from '@/chart/alor-datafeed'
@@ -49,10 +50,22 @@ describe('historyFromSecForCountBack', () => {
     expect(historyFromSecForCountBack(from, to, '900', 300)).toBe(to - 300 * 900)
   })
 
-  it('countBack важнее wide from — сужает к хвосту', () => {
+  it('оставляет более ранний from TV — сессия MOEX шире календарного countBack', () => {
     const to = 1_700_000_000
     const from = to - 500 * 900
-    expect(historyFromSecForCountBack(from, to, '900', 300)).toBe(to - 300 * 900)
+    expect(historyFromSecForCountBack(from, to, '900', 300)).toBe(from)
+  })
+
+  it('from=0 не раздувает окно до эпохи — берём countBack×tf', () => {
+    const to = 1_700_000_000
+    expect(historyFromSecForCountBack(0, to, '900', 300)).toBe(to - 300 * 900)
+  })
+})
+
+describe('expandHistoryFromSec', () => {
+  it('сдвигает from влево на 4×countBack×tf', () => {
+    const from = 1_700_000_000
+    expect(expandHistoryFromSec(from, '900', 300)).toBe(from - 300 * 900 * 4)
   })
 })
 
