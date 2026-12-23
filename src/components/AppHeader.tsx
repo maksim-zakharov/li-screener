@@ -54,6 +54,8 @@ export function AppHeader({ items = DEFAULT_NAV_ITEMS }: AppHeaderProps) {
   const isMobile = useIsMobile()
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [diagnosticsOpen, setDiagnosticsOpen] = useState(false)
+  /** Диагностика хабов — только desktop Tauri. */
+  const showDiagnostics = isTauriShell()
   const navItems = useMemo(() => {
     const showOi = isOiPageEnabled() && !isMobile
     const showReplay = isReplayPageEnabled()
@@ -93,13 +95,15 @@ export function AppHeader({ items = DEFAULT_NAV_ITEMS }: AppHeaderProps) {
           ))}
         </AppHeaderNav>
         <AppHeaderActions>
-          <button
-            type="button"
-            className={cn(appHeaderNavLinkClassName(diagnosticsOpen), 'cursor-pointer')}
-            onClick={() => setDiagnosticsOpen(true)}
-          >
-            Диагностика
-          </button>
+          {showDiagnostics ? (
+            <button
+              type="button"
+              className={cn(appHeaderNavLinkClassName(diagnosticsOpen), 'cursor-pointer')}
+              onClick={() => setDiagnosticsOpen(true)}
+            >
+              Диагностика
+            </button>
+          ) : null}
           <button
             type="button"
             className={cn(appHeaderNavLinkClassName(settingsOpen), 'cursor-pointer')}
@@ -109,11 +113,13 @@ export function AppHeader({ items = DEFAULT_NAV_ITEMS }: AppHeaderProps) {
           </button>
         </AppHeaderActions>
       </AppHeaderChrome>
-      <HubDiagnosticsDialog open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} />
+      {showDiagnostics ? (
+        <HubDiagnosticsDialog open={diagnosticsOpen} onOpenChange={setDiagnosticsOpen} />
+      ) : null}
       <SettingsDialog
         open={settingsOpen}
         onOpenChange={setSettingsOpen}
-        onOpenDiagnostics={() => setDiagnosticsOpen(true)}
+        onOpenDiagnostics={showDiagnostics ? () => setDiagnosticsOpen(true) : undefined}
       />
     </>
   )
