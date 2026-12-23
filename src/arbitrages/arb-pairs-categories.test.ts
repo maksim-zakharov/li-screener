@@ -78,6 +78,9 @@ describe('resolveArbSpreadTypeId', () => {
     expect(
       resolveArbSpreadTypeId(pair('SI-3.27/CNY-3.27/FXPRO:USDCNH', [1, 1, 0.01])),
     ).toBe('hedge')
+    expect(
+      resolveArbSpreadTypeId(pair('EURRUBF/CNYRUBF/FXPRO:EURCNH', [1, 1, 0.01])),
+    ).toBe('hedge')
     expect(resolveArbSpreadTypeId(pair('PLD-3.27/ALFAFX:XPDUSD'))).toBe('hedge')
     expect(resolveArbSpreadTypeId(pair('GOLD-3.27/HYPERLIQUID:xyz:GOLD'))).toBe('hedge')
     expect(resolveArbSpreadTypeId(pair('BTCUSDF/HYPERLIQUID:BTC'))).toBe('hedge')
@@ -145,6 +148,18 @@ describe('ARB_FOREX_PAIRS EU/SI', () => {
     })
     expect(next).toMatchObject({
       lotRatios: [1, 1],
+      defaultBaseLots: 1,
+    })
+  })
+})
+
+describe('ARB_FXPRO_PAIRS EURRUBF/CNYRUBF/EURCNH', () => {
+  it('содержит вечный тройник EURRUBF/CNYRUBF/FXPRO:EURCNH', () => {
+    const item = ARB_FXPRO_PAIRS.find(
+      (pair) => pair.ticker === 'EURRUBF/CNYRUBF/FXPRO:EURCNH',
+    )
+    expect(item).toMatchObject({
+      lotRatios: [1, 0, 0.01],
       defaultBaseLots: 1,
     })
   })

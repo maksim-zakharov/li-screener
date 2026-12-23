@@ -404,7 +404,7 @@ function isForexCnhLeg(code: string): boolean {
 }
 
 /**
- * Тройник SI|EU / CNY / forex CNH (FXPRO / Alfa / BCS).
+ * Тройник SI|EU|EURRUBF / CNY|CNYRUBF / forex CNH (FXPRO / Alfa / BCS).
  * Средняя CNY-нога = LAST forex CNH (как SI/CNY/USDCNH_xp в калькуляторе).
  */
 export function isFxproCnhTriple(codes: readonly string[]): boolean {
@@ -414,8 +414,10 @@ export function isFxproCnhTriple(codes: readonly string[]): boolean {
   const left = codes[0]!
   const mid = codes[1]!
   const right = codes[2]!
-  const leftOk = /^SI-\d/i.test(left) || /^EU-\d/i.test(left)
-  return leftOk && /^CNY-\d/i.test(mid) && isForexCnhLeg(right)
+  const leftOk =
+    /^SI-\d/i.test(left) || /^EU-\d/i.test(left) || left.toUpperCase() === 'EURRUBF'
+  const midOk = /^CNY-\d/i.test(mid) || mid.toUpperCase() === 'CNYRUBF'
+  return leftOk && midOk && isForexCnhLeg(right)
 }
 
 /**
@@ -611,6 +613,10 @@ function buildForexBrokerPairs(broker: ArbForexBrokerPrefix, label: string): Arb
       fxproCnhTriplePair(
         `EU-6.27/CNY-6.27/${broker}:${mask.eurCnh}`,
         `EU/CNY · ${label} ${mask.eurCnh}`,
+      ),
+      fxproCnhTriplePair(
+        `EURRUBF/CNYRUBF/${broker}:${mask.eurCnh}`,
+        `EURRUBF/CNYRUBF · ${label} ${mask.eurCnh}`,
       ),
     )
   }
