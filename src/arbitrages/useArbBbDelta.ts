@@ -5,6 +5,7 @@ import {
 } from '@/arbitrages/arb-bb-history'
 import {
   fetchArbGldrubfFairValues,
+  resolveDatedTripleParityFair,
   resolveFairPotentialDelta,
   resolveGldrubfFairOverlay,
 } from '@/arbitrages/arb-fair-potential'
@@ -32,10 +33,10 @@ export interface ArbBbDeltaRow {
   /** Последняя полоса по закрытым 15m */
   band: BollingerBand | null
   /**
-   * Δ BB15m: к полосам BB, либо к fair (GLDRUBF) — (last−fair)/fair·100.
+   * Δ BB15m: к полосам BB, либо к fair (GLDRUBF / датированный паритет) — (last−fair)/fair·100.
    */
   delta: number | null
-  /** Потенциал: к машке BB или к fair (GLDRUBF) */
+  /** Потенциал: к машке BB или к fair (GLDRUBF / датированный паритет 100) */
   maDelta: number | null
   /** База Δ/потенциала: BB или fair */
   potentialKind: 'bb' | 'fair'
@@ -44,7 +45,7 @@ export interface ArbBbDeltaRow {
 }
 
 /**
- * BB(200, 2) 15m по спреду; для GLDRUBF — Δ и потенциал к справедливой.
+ * BB(200, 2) 15m по спреду; для GLDRUBF и датированных тройников паритета — Δ и потенциал к справедливой.
  */
 export function useArbBbDelta(
   pairs: ArbPair[],
@@ -60,7 +61,15 @@ export function useArbBbDelta(
       setFairByTicker({})
       return
     }
-    const needsAlor = pairs.some((pair) =>
+    const historyPairs = pairs.filter(
+      (pair) => resolveDatedTripleParityFair(pair.ticker) == null,
+    )
+    if (historyPairs.length === 0) {
+      setBandsByTicker({})
+      setFairByTicker({})
+      return
+    }
+    const needsAlor = historyPairs.some((pair) =>
       arbPairLegCodes(pair).some(
         (code) =>
           !isHyperliquidChartTicker(code) &&
@@ -86,8 +95,8 @@ export function useArbBbDelta(
     const load = async () => {
       try {
         const [bands, fair] = await Promise.all([
-          fetchArbBbBands(pairs),
-          fetchArbGldrubfFairValues(pairs),
+          fetchArbBbBands(historyPairs),
+          fetchArbGldrubfFairValues(historyPairs),
         ])
         if (!cancelled) {
           setBandsByTicker(bands)
@@ -117,10 +126,11 @@ export function useArbBbDelta(
     for (const pair of pairs) {
       const band = bandsByTicker[pair.ticker] ?? null
       const last = quotes[pair.ticker]?.last ?? null
+      const parityFair = resolveDatedTripleParityFair(pair.ticker)
       const fairOverlay = resolveGldrubfFairOverlay(pair.ticker)
       const fairValue =
-        fairOverlay != null ? (fairByTicker[pair.ticker] ?? null) : null
-      const useFair = fairOverlay != null && fairValue != null && fairValue > 0
+        parityFair ?? (fairOverlay != null ? (fairByTicker[pair.ticker] ?? null) : null)
+      const useFair = fairValue != null && fairValue > 0
       const fairDelta = useFair
         ? resolveFairPotentialDelta(last, fairValue)
         : null

@@ -44,6 +44,7 @@ import {
   computeLatestBollingerBand,
   type BollingerBand,
 } from '@/arbitrages/bollinger'
+import { resolveDatedTripleParityFair } from '@/arbitrages/arb-fair-potential'
 import { arbPairLegCodes, type ArbPair } from '@/arbitrages/arb-pairs'
 import {
   mergeCompositeHistory,
@@ -107,16 +108,13 @@ export async function fetchArbBbBands(
   if (pairs.length === 0) {
     return out
   }
-  const needsAlor = pairs.some((pair) =>
-    arbPairLegCodes(pair).some((code) => !isNonAlorLeg(code)),
-  )
-  if (needsAlor && !getAlorRefreshToken()) {
-    return out
-  }
-
   const pairLegs = new Map<string, string[]>()
   const allCodes = new Set<string>()
   for (const pair of pairs) {
+    if (resolveDatedTripleParityFair(pair.ticker) != null) {
+      out[pair.ticker] = null
+      continue
+    }
     const codes = arbPairLegCodes(pair)
     if (codes.length < 2) {
       out[pair.ticker] = null
@@ -126,6 +124,13 @@ export async function fetchArbBbBands(
     for (const code of codes) {
       allCodes.add(code)
     }
+  }
+  if (pairLegs.size === 0) {
+    return out
+  }
+  const needsAlor = [...allCodes].some((code) => !isNonAlorLeg(code))
+  if (needsAlor && !getAlorRefreshToken()) {
+    return out
   }
 
   const to = Math.floor(Date.now() / 1000)

@@ -26,6 +26,12 @@ describe('resolveMetalTripleKind', () => {
     ).toBe('silver')
   })
 
+  it('тройник SL / SI / SILV → silver', () => {
+    expect(resolveMetalTripleKind(['SL-3.27', 'SI-3.27', 'SILV-3.27'])).toBe(
+      'silver',
+    )
+  })
+
   it('hedge GOLD/CEX и календарь — не тройник', () => {
     expect(resolveMetalTripleKind(['GOLD-3.27', 'BINANCE:XAUUSDT'])).toBeNull()
     expect(resolveMetalTripleKind(['GOLD-3.27', 'BYBIT:XAUUSDT'])).toBeNull()

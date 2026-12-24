@@ -1194,6 +1194,9 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   metalTriplePair('SLVRUBF*31.1/USDRUBF/SILV-6.27'),
   metalTriplePair('SLVRUBF*31.1/SI-3.27/SILV-3.27'),
   metalTriplePair('SLVRUBF*31.1/SI-6.27/SILV-6.27'),
+  /** Датированный SL / SI / SILV: все три ноги FORTS, спред ≈ 100. */
+  metalTriplePair('SL-3.27*31.1/SI-3.27/SILV-3.27', 'SL/SI/SILV · квартальный тройник'),
+  metalTriplePair('SL-6.27*31.1/SI-6.27/SILV-6.27', 'SL/SI/SILV · квартальный тройник'),
 ]
 
 /**
