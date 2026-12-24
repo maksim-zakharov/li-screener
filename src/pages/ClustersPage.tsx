@@ -6,6 +6,7 @@ import { cn } from '@/lib/utils'
 import { isReplayPageEnabled } from '@/replay-page-access'
 import {
   CLUSTER_TAB_SYMBOLS,
+  resolveClusterTabSymbol,
   type ClusterTabSymbol,
 } from '@/pages/cluster-tab-symbols'
 
@@ -40,7 +41,7 @@ export function ClustersPage() {
     <div className="flex h-[calc(100vh-var(--app-chrome-offset,3.5rem))] min-h-0 flex-col gap-2 pt-3 pb-0">
       <Tabs
         value={symbol}
-        onValueChange={(v) => setSymbol(v as ClusterTabSymbol)}
+        onValueChange={(v) => setSymbol(resolveClusterTabSymbol(v))}
         className="shrink-0 px-3"
       >
         <UnderlineTabsList>

@@ -13,7 +13,7 @@ import {
 import { Tabs } from '@/components/ui/tabs'
 import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
 import { cn } from '@/lib/utils'
-import { CLUSTER_TAB_SYMBOLS } from '@/pages/cluster-tab-symbols'
+import { CLUSTER_TAB_SYMBOLS, resolveClusterTabSymbol } from '@/pages/cluster-tab-symbols'
 import type { AlorServerSizeHit } from '@/ClusterChart/alor-moex-types'
 import {
   fetchAlorAlltrades,
@@ -322,8 +322,9 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
   const [days, setDays] = useState<ReplayDayAvailability[]>([])
   const [symbol, setSymbol] = useState(() => {
     const fromQuery = searchParams.get('symbol')?.trim()
+    if (embeddedInClusters) return resolveClusterTabSymbol(fromQuery)
     if (fromQuery) return fromQuery
-    return embeddedInClusters ? CLUSTER_TAB_SYMBOLS[0] : 'CNYRUB_TOM'
+    return 'CNYRUB_TOM'
   })
   const [day, setDay] = useState(searchParams.get('day')?.trim() ?? CLUSTER_CHART_TODAY_DAY)
   const [bucketMs, setBucketMs] = useState(
@@ -1239,8 +1240,9 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
 
   const onPresetSymbolChange = useCallback(
     (value: string) => {
-      setSymbol(value)
-      syncQuery({ symbol: value, day })
+      const next = resolveClusterTabSymbol(value)
+      setSymbol(next)
+      syncQuery({ symbol: next, day })
     },
     [day, syncQuery],
   )
@@ -1274,11 +1276,7 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
             onChange={onDayChange}
           />
           <Tabs
-            value={
-              (CLUSTER_TAB_SYMBOLS as readonly string[]).includes(symbol)
-                ? symbol
-                : CLUSTER_TAB_SYMBOLS[0]
-            }
+            value={resolveClusterTabSymbol(symbol)}
             onValueChange={onPresetSymbolChange}
             className="min-w-0 flex-1"
           >
