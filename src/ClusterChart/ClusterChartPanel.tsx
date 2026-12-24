@@ -1,6 +1,5 @@
 import React from 'react'
 import { cn } from '@/lib/utils'
-import { CanvasChartLoadingOverlay } from '@/ClusterChart/deps/canvas-chart'
 import { ClusterChartCanvas } from '@/ClusterChart/ClusterChartCanvas'
 import { useClusterChartLiveSession } from '@/ClusterChart/useClusterChartLiveSession'
 import { chartTickerSupportsTwap } from '@/ClusterChart/deps/components/chart-twap-match'
@@ -105,8 +104,6 @@ export const ClusterChartPanel: React.FC<ClusterChartPanelProps> = ({ symbol, cl
           loading={initialLoading}
           loadingMore={loadingMore}
         />
-        {/* Fullscreen только пока нет колонок; фоновая догрузка — компактно в HUD. */}
-        {initialLoading ? <CanvasChartLoadingOverlay label="Загрузка…" /> : null}
       </div>
     </div>
   )
