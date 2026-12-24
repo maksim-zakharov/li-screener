@@ -1059,8 +1059,11 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
     setLoading(true)
     setError(null)
 
+    const historyBuffer: ClusterChartTrade[][] = []
     try {
       let centerSeeded = false
+      /** Первый непустой чанк показываем сразу; остальные копим и вливаем одним merge. */
+      let shownSeedEdge = tradesRef.current.length > 0
       const fetchChunkMs = resolveClusterChartFetchChunkMs(bucketMs)
       for (const gap of gaps) {
         const chunks = splitClusterChartCoverageNewestFirst(gap, fetchChunkMs)
@@ -1078,20 +1081,25 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
           const mapped = raw
             .map(mapAlorAlltradeToClusterChartTrade)
             .filter((t): t is ClusterChartTrade => t != null)
-          if (mapped.length) {
-            setTrades((prev) => {
-              const next = mergeClusterChartTrades(prev, mapped)
-              setTradeCount(next.length)
-              return next
-            })
-            setTapeClusters((prev) =>
-              mergeScalpingOrderbookTradeClusters(prev, mapped, tapeAggregateMsRef.current),
-            )
-            if (!centerSeeded) {
-              const last = mapped.reduce((a, b) => (a.timeMs >= b.timeMs ? a : b))
-              setCenterPrice((prev) => (prev != null && prev > 0 ? prev : last.price))
-              centerSeeded = true
+          if (!shownSeedEdge) {
+            if (mapped.length) {
+              setTrades((prev) => {
+                const next = mergeClusterChartTrades(prev, mapped)
+                setTradeCount(next.length)
+                return next
+              })
+              setTapeClusters((prev) =>
+                mergeScalpingOrderbookTradeClusters(prev, mapped, tapeAggregateMsRef.current),
+              )
+              shownSeedEdge = true
             }
+          } else if (mapped.length) {
+            historyBuffer.push(mapped)
+          }
+          if (!centerSeeded && mapped.length) {
+            const last = mapped.reduce((a, b) => (a.timeMs >= b.timeMs ? a : b))
+            setCenterPrice((prev) => (prev != null && prev > 0 ? prev : last.price))
+            centerSeeded = true
           }
           const applied = resolveClusterChartChunkCoverageAfterFetch({
             chunk,
@@ -1116,6 +1124,22 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
       }
     } finally {
       todayFetchInFlightRef.current = false
+      if (loadGenRef.current === gen) {
+        if (historyBuffer.length) {
+          const buffered: ClusterChartTrade[] = []
+          for (const chunk of historyBuffer) {
+            for (const trade of chunk) buffered.push(trade)
+          }
+          setTrades((prev) => {
+            const next = mergeClusterChartTrades(prev, buffered)
+            setTradeCount(next.length)
+            return next
+          })
+          setTapeClusters((prev) =>
+            mergeScalpingOrderbookTradeClusters(prev, buffered, tapeAggregateMsRef.current),
+          )
+        }
+      }
       setLoading(false)
       if (todayQueueRef.current) {
         todayQueueRef.current = false

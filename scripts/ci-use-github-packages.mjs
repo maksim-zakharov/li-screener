@@ -25,7 +25,7 @@ for (const shortName of PACKAGES) {
   if (!pkg.dependencies[localName]) {
     throw new Error(`В package.json нет ${localName}`);
   }
-  pkg.dependencies[localName] = `npm:@maksim-zakharov/${shortName}@^0.1.3`;
+  pkg.dependencies[localName] = `npm:@maksim-zakharov/${shortName}@^0.1.4`;
 }
 
 fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);

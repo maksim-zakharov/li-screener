@@ -861,8 +861,11 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     setLoading(true);
     setError(null);
 
+    const historyBuffer: ClusterChartTrade[][] = [];
     try {
       let centerSeeded = false;
+      /** Первый непустой чанк показываем сразу; остальные копим и вливаем одним merge. */
+      let shownSeedEdge = tradesRef.current.length > 0;
       const fetchChunkMs = resolveClusterChartFetchChunkMs(bucketMs);
       for (const gap of gaps) {
         const chunks = splitClusterChartCoverageNewestFirst(gap, fetchChunkMs);
@@ -882,10 +885,15 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
             const trade = mapAlorAlltradeToClusterChartTrade(item);
             if (trade) mapped.push(trade);
           }
-          setTrades((prev) => mergeClusterChartTrades(prev, mapped));
-          setTapeClusters((prev) =>
-            mergeScalpingOrderbookTradeClusters(prev, mapped, tapeAggregateMsRef.current),
-          );
+          if (!shownSeedEdge) {
+            setTrades((prev) => mergeClusterChartTrades(prev, mapped));
+            setTapeClusters((prev) =>
+              mergeScalpingOrderbookTradeClusters(prev, mapped, tapeAggregateMsRef.current),
+            );
+            if (mapped.length) shownSeedEdge = true;
+          } else if (mapped.length) {
+            historyBuffer.push(mapped);
+          }
           const covered = resolveClusterChartChunkCoverageAfterFetch({
             chunk,
             trades: mapped,
@@ -910,6 +918,16 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     } finally {
       todayFetchInFlightRef.current = false;
       if (loadGenRef.current === gen) {
+        if (historyBuffer.length) {
+          const buffered: ClusterChartTrade[] = [];
+          for (const chunk of historyBuffer) {
+            for (const trade of chunk) buffered.push(trade);
+          }
+          setTrades((prev) => mergeClusterChartTrades(prev, buffered));
+          setTapeClusters((prev) =>
+            mergeScalpingOrderbookTradeClusters(prev, buffered, tapeAggregateMsRef.current),
+          );
+        }
         setLoading(false);
         if (!todaySeedReadyRef.current) {
           todaySeedReadyRef.current = true;
