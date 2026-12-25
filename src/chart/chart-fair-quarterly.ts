@@ -109,9 +109,11 @@ const FAIR_ALIAS_RE =
 /**
  * Кастомные отклонения линии fair, пункты спреда.
  * `CNY-3.27/CNYRUBF`: линии на 0.74 и 0.58 ниже справедливой.
+ * `GLDRUBF/GL-3.27`: линия на 0.45 выше справедливой.
  */
 const CHART_FAIR_CUSTOM_OFFSETS: Readonly<Record<string, readonly number[]>> = {
   'CNY-3.27/CNYRUBF': [-0.74, -0.58],
+  'GLDRUBF/GL-3.27': [0.45],
 }
 
 /** Тикеры, где на графике скрыта основная справедливая, остаются только отклонения. */

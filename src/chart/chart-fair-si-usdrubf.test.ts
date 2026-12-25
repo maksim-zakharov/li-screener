@@ -67,6 +67,19 @@ describe('chart-fair-quarterly', () => {
       foreignRate: 'NONE',
       invertChartOrder: true,
     })
+    expect(resolveChartFairCustomOffsets('GLDRUBF/GL-3.27')).toEqual([0.45])
+    expect(shouldHideChartFairMainOverlay('GLDRUBF/GL-3.27')).toBe(false)
+    expect(resolveChartFairQuarterlyChartOverlays('GLDRUBF/GL-3.27')).toEqual([
+      expect.objectContaining({
+        compareTicker: 'GL-3.27_fair_GLDRUB_TOM',
+        offset: 0,
+      }),
+      expect.objectContaining({
+        compareTicker: 'GL-3.27_fair_GLDRUB_TOM_off_0.45',
+        offset: 0.45,
+      }),
+    ])
+    expect(resolveChartFairCustomOffsets('GLDRUBF/GL-6.27')).toEqual([])
     expect(resolveChartFairQuarterlyOverlay('SLVRUBF/SL-6.27')).toMatchObject({
       compareTicker: 'SL-6.27_fair_SLVRUB_TOM',
       futuresCode: 'SL-6.27',
@@ -156,6 +169,14 @@ describe('chart-fair-quarterly', () => {
       spotCode: 'GLDRUB_TOM',
       invertChartOrder: true,
     })
+    expect(parseChartFairQuarterlyAlias('GL-3.27_fair_GLDRUB_TOM_off_0.45')).toMatchObject({
+      compareTicker: 'GL-3.27_fair_GLDRUB_TOM_off_0.45',
+      futuresCode: 'GL-3.27',
+      spotCode: 'GLDRUB_TOM',
+      invertChartOrder: true,
+      offset: 0.45,
+    })
+    expect(isChartFairQuarterlyAlias('GL-3.27_fair_GLDRUB_TOM_off_0.45')).toBe(true)
     expect(parseChartFairQuarterlyAlias('SL-3.27_fair_SLVRUB_TOM')?.spotCode).toBe(
       'SLVRUB_TOM',
     )

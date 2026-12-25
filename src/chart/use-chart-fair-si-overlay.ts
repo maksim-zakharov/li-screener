@@ -125,6 +125,7 @@ async function createFairOverlayStudy(
 /**
  * Overlay справедливой: SI/USDRUBF…, GLDRUBF/GL-*, SLVRUBF/SL-*,
  * На CNY-3.27/CNYRUBF основная fair скрыта, остаются −0.74 и −0.58.
+ * На GLDRUBF/GL-3.27 дополнительно линия fair +0.45.
  */
 export function useChartFairSiOverlay(
   widgetRef: MutableRefObject<IChartingLibraryWidget | null>,
