@@ -99,10 +99,23 @@ export interface ChartFairQuarterlyOverlay {
   foreignRate: ChartFairForeignRate
   /** Инвертировать CIP под порядок вечник/фьюч */
   invertChartOrder: boolean
+  /** Сдвиг линии в пунктах спреда (0 — сама справедливая) */
+  offset: number
 }
 
 const FAIR_ALIAS_RE =
-  /^(SI|EU|CNY|GL|SL)-(\d{1,2}\.\d{2})_FAIR_(USDRUBF|EURRUBF|CNYRUB_TOM|GLDRUB_TOM|SLVRUB_TOM)$/i
+  /^(SI|EU|CNY|GL|SL)-(\d{1,2}\.\d{2})_FAIR_(USDRUBF|EURRUBF|CNYRUB_TOM|GLDRUB_TOM|SLVRUB_TOM)(?:_OFF_(-?\d+(?:\.\d+)?))?$/i
+
+/**
+ * Кастомные отклонения линии fair, пункты спреда.
+ * `CNY-3.27/CNYRUBF`: линии на 0.74 и 0.58 ниже справедливой.
+ */
+const CHART_FAIR_CUSTOM_OFFSETS: Readonly<Record<string, readonly number[]>> = {
+  'CNY-3.27/CNYRUBF': [-0.74, -0.58],
+}
+
+/** Тикеры, где на графике скрыта основная справедливая, остаются только отклонения. */
+const CHART_FAIR_HIDE_MAIN_OVERLAY = new Set<string>(['CNY-3.27/CNYRUBF'])
 /**
  * Устаревший CNY-алиас с вечником — только снос Overlay из layout.
  * `CNY-3.27_fair_CNYRUBF`
@@ -181,6 +194,7 @@ function buildMetalTripleOverlay(
     /** USD в GOLD и SI сокращается — в fair только r_RUB. */
     foreignRate: 'NONE',
     invertChartOrder: true,
+    offset: 0,
   }
 }
 
@@ -225,6 +239,76 @@ function buildOverlay(
     chartSpotCode: spec.chartSpotCode,
     foreignRate: spec.foreignRate,
     invertChartOrder: spec.invertChartOrder,
+    offset: 0,
+  }
+}
+
+/** Тикер без `MOEX:` и в верхнем регистре. */
+function normalizeFairChartTicker(ticker: string): string {
+  return ticker.trim().replace(/^MOEX:/i, '').toUpperCase()
+}
+
+/**
+ * Кастомные отклонения fair для тикера графика; нет записи → пустой список.
+ */
+export function resolveChartFairCustomOffsets(ticker: string): number[] {
+  const offsets = CHART_FAIR_CUSTOM_OFFSETS[normalizeFairChartTicker(ticker)]
+  if (!offsets) {
+    return []
+  }
+  return offsets.filter((offset) => Number.isFinite(offset) && offset !== 0)
+}
+
+/** Алиас Overlay со сдвигом: `CNY-3.27_fair_CNYRUB_TOM_off_-0.74`. */
+function withFairOffset(
+  overlay: ChartFairQuarterlyOverlay,
+  offset: number,
+): ChartFairQuarterlyOverlay {
+  const sign = offset > 0 ? '+' : ''
+  return {
+    ...overlay,
+    compareTicker: `${overlay.compareTicker}_off_${offset}`,
+    compareLabel: `Fair ${sign}${offset} ${overlay.chartSpotCode}/${overlay.futuresCode}`,
+    offset,
+  }
+}
+
+/**
+ * true, если основную справедливую на графике не рисуем.
+ */
+export function shouldHideChartFairMainOverlay(ticker: string): boolean {
+  return CHART_FAIR_HIDE_MAIN_OVERLAY.has(normalizeFairChartTicker(ticker))
+}
+
+/**
+ * Линии Overlay на графике: справедливая и кастомные отклонения, если заданы.
+ */
+export function resolveChartFairQuarterlyChartOverlays(
+  ticker: string,
+): ChartFairQuarterlyOverlay[] {
+  const overlay = resolveChartFairQuarterlyOverlay(ticker)
+  if (!overlay) {
+    return []
+  }
+  const offsets = resolveChartFairCustomOffsets(ticker).map((offset) =>
+    withFairOffset(overlay, offset),
+  )
+  return shouldHideChartFairMainOverlay(ticker) ? offsets : [overlay, ...offsets]
+}
+
+/** Сдвигает OHLC fair-бара на `offset` пунктов спреда. */
+export function applyFairQuarterlyBarOffset<
+  T extends { open: number; high: number; low: number; close: number },
+>(bar: T, offset: number): T {
+  if (!offset || !Number.isFinite(offset)) {
+    return bar
+  }
+  return {
+    ...bar,
+    open: bar.open + offset,
+    high: bar.high + offset,
+    low: bar.low + offset,
+    close: bar.close + offset,
   }
 }
 
@@ -282,7 +366,18 @@ export function parseChartFairQuarterlyAlias(symbol: string): ChartFairQuarterly
     return null
   }
   const spec = findSpecByFairAlias(match[1], match[3])
-  return spec ? buildOverlay(spec, match[2]) : null
+  if (!spec) {
+    return null
+  }
+  const overlay = buildOverlay(spec, match[2])
+  if (match[4] == null || match[4] === '') {
+    return overlay
+  }
+  const offset = Number(match[4])
+  if (!Number.isFinite(offset) || offset === 0) {
+    return overlay
+  }
+  return withFairOffset(overlay, offset)
 }
 
 /** true, если тикер — fair-алиас (в т.ч. устаревший USDRUBF-тройник для сноса Overlay). */

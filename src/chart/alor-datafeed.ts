@@ -126,6 +126,7 @@ import {
   resolveSymbolSearchVenue,
 } from '@/chart/symbol-search-query'
 import {
+  applyFairQuarterlyBarOffset,
   buildFairQuarterlyBarFromSeries,
   fetchChartFairForeignRateSeries,
   fetchChartFairRubRateSeries,
@@ -2507,13 +2508,16 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             if (!spot) {
               return
             }
-            const fair = buildFairQuarterlyBarFromSeries(
-              spot.time,
-              carry.expirySec,
-              carry.rubSeries,
-              carry.foreignSeries,
-              spot.volume ?? 0,
-              fairAlias.invertChartOrder,
+            const fair = applyFairQuarterlyBarOffset(
+              buildFairQuarterlyBarFromSeries(
+                spot.time,
+                carry.expirySec,
+                carry.rubSeries,
+                carry.foreignSeries,
+                spot.volume ?? 0,
+                fairAlias.invertChartOrder,
+              ),
+              fairAlias.offset,
             )
             const knownLast = this.lastBarTimeMs.get(key)
             if (knownLast != null && fair.time < knownLast) {
@@ -2908,13 +2912,16 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             return [] as Bar[]
           })
           const fairBars = spotHistory.map((spot) =>
-            buildFairQuarterlyBarFromSeries(
-              spot.time,
-              carry.expirySec,
-              carry.rubSeries,
-              carry.foreignSeries,
-              spot.volume ?? 0,
-              fairAlias.invertChartOrder,
+            applyFairQuarterlyBarOffset(
+              buildFairQuarterlyBarFromSeries(
+                spot.time,
+                carry.expirySec,
+                carry.rubSeries,
+                carry.foreignSeries,
+                spot.volume ?? 0,
+                fairAlias.invertChartOrder,
+              ),
+              fairAlias.offset,
             ),
           )
           return {

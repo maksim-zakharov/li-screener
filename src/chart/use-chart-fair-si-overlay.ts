@@ -2,11 +2,17 @@ import { useEffect, useRef, type MutableRefObject } from 'react'
 import type { EntityId, IChartingLibraryWidget } from '@/assets/charting_library'
 import {
   isChartFairQuarterlyAlias,
-  resolveChartFairQuarterlyOverlay,
+  resolveChartFairQuarterlyChartOverlays,
+  type ChartFairQuarterlyOverlay,
 } from '@/chart/chart-fair-quarterly'
 
 /** Цвет линии справедливой. */
 const FAIR_OVERLAY_COLOR = 'rgba(255, 193, 7, 0.95)'
+/** Цвета кастомных отклонений от fair. */
+const FAIR_OFFSET_OVERLAY_COLORS = [
+  'rgba(255, 152, 0, 0.9)',
+  'rgba(3, 169, 244, 0.9)',
+] as const
 
 function isOverlayStudyName(name: string): boolean {
   const n = name.toLowerCase()
@@ -35,11 +41,11 @@ function readOverlayStudySymbol(
 }
 
 /**
- * Сносит все Overlay со справедливой (layout + прошлые createStudy).
+ * Сносит Overlay со справедливой, кроме `keepIds`.
  */
 function removeAllFairOverlays(
   chartApi: ReturnType<IChartingLibraryWidget['activeChart']>,
-  keepId?: EntityId | null,
+  keepIds?: ReadonlySet<EntityId> | null,
 ): void {
   let studies: Array<{ id: EntityId; name: string }> = []
   try {
@@ -48,7 +54,7 @@ function removeAllFairOverlays(
     return
   }
   for (const study of studies) {
-    if (keepId && study.id === keepId) {
+    if (keepIds?.has(study.id)) {
       continue
     }
     if (!isOverlayStudyName(study.name)) {
@@ -66,19 +72,70 @@ function removeAllFairOverlays(
   }
 }
 
+/** Ищет уже созданный Overlay с тем же compareTicker. */
+function findFairOverlayStudyId(
+  chartApi: ReturnType<IChartingLibraryWidget['activeChart']>,
+  compareTicker: string,
+): EntityId | null {
+  try {
+    for (const study of chartApi.getAllStudies() as Array<{ id: EntityId; name: string }>) {
+      if (!isOverlayStudyName(study.name)) {
+        continue
+      }
+      const studySymbol = readOverlayStudySymbol(chartApi, study.id)
+      if (studySymbol?.toUpperCase() === compareTicker.toUpperCase()) {
+        return study.id
+      }
+    }
+  } catch {
+    // ignore
+  }
+  return null
+}
+
+/** Создаёт Overlay линии fair / отклонения. */
+async function createFairOverlayStudy(
+  chartApi: ReturnType<IChartingLibraryWidget['activeChart']>,
+  overlay: ChartFairQuarterlyOverlay,
+): Promise<EntityId | null> {
+  const isOffset = overlay.offset !== 0
+  const offsetColor =
+    overlay.offset === -0.58
+      ? FAIR_OFFSET_OVERLAY_COLORS[1]
+      : FAIR_OFFSET_OVERLAY_COLORS[0]
+  const id = await chartApi.createStudy(
+    'Overlay',
+    true,
+    false,
+    { symbol: overlay.compareTicker, source: 'close' },
+    {
+      style: 2,
+      'lineStyle.color': isOffset ? offsetColor : FAIR_OVERLAY_COLOR,
+      'lineStyle.linewidth': isOffset ? 1 : 2,
+      showPriceLine: false,
+      allowExtendTimeScale: true,
+      showLabelsOnPriceScale: true,
+      showLegendValues: true,
+    },
+    { priceScale: 'as-series', disableUndo: true, checkLimit: false },
+  )
+  return id ?? null
+}
+
 /**
- * Overlay справедливой: SI/USDRUBF…, GLDRUBF/GL-*, SLVRUBF/SL-*.
+ * Overlay справедливой: SI/USDRUBF…, GLDRUBF/GL-*, SLVRUBF/SL-*,
+ * На CNY-3.27/CNYRUBF основная fair скрыта, остаются −0.74 и −0.58.
  */
 export function useChartFairSiOverlay(
   widgetRef: MutableRefObject<IChartingLibraryWidget | null>,
   chartReadyVersion: number,
   symbol: string,
 ): void {
-  const studyIdRef = useRef<EntityId | null>(null)
+  const studyIdsRef = useRef<EntityId[]>([])
   const genRef = useRef(0)
 
   useEffect(() => {
-    const overlay = resolveChartFairQuarterlyOverlay(symbol)
+    const overlays = resolveChartFairQuarterlyChartOverlays(symbol)
     const widget = widgetRef.current
     if (!widget || chartReadyVersion <= 0) {
       return
@@ -106,71 +163,56 @@ export function useChartFairSiOverlay(
           return
         }
 
-        if (!overlay) {
+        if (overlays.length === 0) {
           removeAllFairOverlays(chartApi)
-          studyIdRef.current = null
+          studyIdsRef.current = []
           return
         }
 
-        let existingMatch: EntityId | null = null
-        try {
-          for (const study of chartApi.getAllStudies() as Array<{ id: EntityId; name: string }>) {
-            if (!isOverlayStudyName(study.name)) {
-              continue
-            }
-            const studySymbol = readOverlayStudySymbol(chartApi, study.id)
-            if (studySymbol?.toUpperCase() === overlay.compareTicker.toUpperCase()) {
-              existingMatch = study.id
-              break
-            }
+        const keepIds = new Set<EntityId>()
+        for (const overlay of overlays) {
+          const existingMatch = findFairOverlayStudyId(chartApi, overlay.compareTicker)
+          if (existingMatch) {
+            keepIds.add(existingMatch)
           }
-        } catch {
-          // ignore
         }
 
-        removeAllFairOverlays(chartApi, existingMatch)
+        removeAllFairOverlays(chartApi, keepIds)
         if (cancelled || gen !== genRef.current) {
           return
         }
 
-        if (existingMatch) {
-          studyIdRef.current = existingMatch
-          return
+        for (const overlay of overlays) {
+          if (findFairOverlayStudyId(chartApi, overlay.compareTicker)) {
+            continue
+          }
+          const id = await createFairOverlayStudy(chartApi, overlay)
+          if (cancelled || gen !== genRef.current) {
+            if (id) {
+              try {
+                const live = readActiveChart()
+                live?.removeEntity(id, { disableUndo: true })
+              } catch {
+                // ignore
+              }
+            }
+            return
+          }
         }
 
-        const id = await chartApi.createStudy(
-          'Overlay',
-          true,
-          false,
-          { symbol: overlay.compareTicker, source: 'close' },
-          {
-            style: 2,
-            'lineStyle.color': FAIR_OVERLAY_COLOR,
-            'lineStyle.linewidth': 2,
-            showPriceLine: false,
-            allowExtendTimeScale: true,
-            showLabelsOnPriceScale: true,
-            showLegendValues: true,
-          },
-          { priceScale: 'as-series', disableUndo: true, checkLimit: false },
-        )
-        if (cancelled || gen !== genRef.current) {
-          if (id) {
-            try {
-              const live = readActiveChart()
-              live?.removeEntity(id, { disableUndo: true })
-            } catch {
-              // ignore
-            }
-          }
-          return
-        }
         const live = readActiveChart()
         if (!live) {
           return
         }
-        removeAllFairOverlays(live, id ?? null)
-        studyIdRef.current = id ?? null
+        const liveKeep = new Set<EntityId>()
+        for (const overlay of overlays) {
+          const id = findFairOverlayStudyId(live, overlay.compareTicker)
+          if (id) {
+            liveKeep.add(id)
+          }
+        }
+        removeAllFairOverlays(live, liveKeep)
+        studyIdsRef.current = [...liveKeep]
       } catch (err) {
         if (!cancelled) {
           console.warn('Fair quarterly Overlay:', err)
@@ -190,7 +232,7 @@ export function useChartFairSiOverlay(
       } catch {
         // виджет уже снят при уходе с /arbs
       }
-      studyIdRef.current = null
+      studyIdsRef.current = []
     }
   }, [widgetRef, chartReadyVersion, symbol])
 }

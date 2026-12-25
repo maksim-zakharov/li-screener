@@ -23,6 +23,7 @@ import {
   calcSpreadPointValueRub,
   resolveArbSpreadPnlDivisor,
 } from '@/arbitrages/moex-iss-margin'
+import { resolveChartFairCustomOffsets } from '@/chart/chart-fair-quarterly'
 import {
   calcFuturesDailyRepoRub,
   calcFuturesRepoBaseRub,
@@ -100,6 +101,7 @@ export function ArbSpreadDetailsCard({
     loading: fairLoading,
     error: fairError,
   } = useFairQuarterlyInfo(pair.ticker)
+  const fairCustomOffsets = resolveChartFairCustomOffsets(pair.ticker)
   const { marginByCode, volumeByCode, loading, error } = useLegMargins(codes)
   const {
     fundingPerLotByCode,
@@ -1094,6 +1096,20 @@ export function ArbSpreadDetailsCard({
                         : '—'}
                     </TableCell>
                   </TableRow>
+                  {fairCustomOffsets.map((offset) => (
+                    <TableRow key={`fair-off-${offset}`}>
+                      <TableCell className="text-muted-foreground">
+                        {formatFairOffsetLabel(offset)}
+                      </TableCell>
+                      <TableCell className="text-right tabular-nums font-semibold">
+                        {fairInfo.fairValue != null
+                          ? (fairInfo.fairValue + offset).toLocaleString('ru-RU', {
+                              maximumFractionDigits: 4,
+                            })
+                          : '—'}
+                      </TableCell>
+                    </TableRow>
+                  ))}
                 </TableBody>
               </Table>
               <div className="text-[10px] text-muted-foreground">
@@ -1209,6 +1225,12 @@ function fairForeignRateLabel(rate: 'USD' | 'EUR' | 'CNY' | 'NONE'): string {
     return 'Ставка LPR Китая'
   }
   return 'Ставка ЕЦБ'
+}
+
+/** Подпись кастомного отклонения fair. */
+function formatFairOffsetLabel(offset: number): string {
+  const sign = offset > 0 ? '+' : ''
+  return `Fair ${sign}${offset.toLocaleString('ru-RU')}`
 }
 
 /** Короткое имя ставки в формуле. */
