@@ -21,6 +21,7 @@ struct CtraderSessionPath(Mutex<PathBuf>);
 
 const MOEX_OI_PREFIX: &str = "https://apim.moex.com/";
 const MOEX_ISS_PREFIX: &str = "https://iss.moex.com/";
+const EDGEX_REST_PREFIX: &str = "https://edgex-prod-v2.edgex.exchange/";
 const SW_PURGE_MARKER: &str = ".sw-purged-v1";
 
 /**
@@ -104,6 +105,36 @@ async fn fetch_moex_iss(url: String) -> Result<String, String> {
     if !status.is_success() {
         let preview: String = body.chars().take(240).collect();
         return Err(format!("ISS HTTP {}: {preview}", status.as_u16()));
+    }
+    Ok(body)
+}
+
+/**
+ * Публичный REST EdgeX без CORS WebView (браузерный Origin не получает ACAO).
+ */
+#[tauri::command]
+async fn fetch_edgex_public(url: String) -> Result<String, String> {
+    if !url.starts_with(EDGEX_REST_PREFIX) {
+        return Err("Разрешены только запросы к edgex-prod-v2.edgex.exchange".into());
+    }
+    let client = reqwest::Client::builder()
+        .timeout(Duration::from_secs(45))
+        .build()
+        .map_err(|e| format!("HTTP-клиент: {e}"))?;
+    let response = client
+        .get(&url)
+        .header("Accept", "application/json")
+        .send()
+        .await
+        .map_err(|e| format!("EdgeX-запрос: {e}"))?;
+    let status = response.status();
+    let body = response
+        .text()
+        .await
+        .map_err(|e| format!("EdgeX-тело: {e}"))?;
+    if !status.is_success() {
+        let preview: String = body.chars().take(240).collect();
+        return Err(format!("EdgeX HTTP {}: {preview}", status.as_u16()));
     }
     Ok(body)
 }
@@ -458,6 +489,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             fetch_moex_oi,
             fetch_moex_iss,
+            fetch_edgex_public,
             fetch_cbr_key_rate,
             fetch_nyfed_json,
             get_replay_api_base,

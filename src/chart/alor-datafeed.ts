@@ -34,6 +34,15 @@ import {
 } from '@/api/aster-futures'
 import { subscribeAsterKline, subscribeAsterMarkPrice } from '@/api/aster-futures-ws-hub'
 import {
+  edgexSymbolFromChartTicker,
+  fetchEdgexCandles,
+  fetchEdgexFuturesQuotes,
+  isEdgexChartTicker,
+  searchEdgexSymbols,
+  subscribeEdgexLastPrice,
+} from '@/api/edgex-futures'
+import { subscribeEdgexKline } from '@/api/edgex-ws-hub'
+import {
   binanceSymbolFromChartTicker,
   fetchBinanceCandles,
   fetchBinanceFuturesQuotes,
@@ -143,6 +152,7 @@ function isAlorLegCode(code: string): boolean {
     !isHyperliquidChartTicker(code) &&
     !isBinanceChartTicker(code) &&
     !isAsterChartTicker(code) &&
+    !isEdgexChartTicker(code) &&
     !isBybitChartTicker(code) &&
     !isGateChartTicker(code) &&
     !isFxproChartTicker(code) &&
@@ -150,6 +160,22 @@ function isAlorLegCode(code: string): boolean {
     !isVantageChartTicker(code) &&
     !isBybitfxChartTicker(code)
   )
+}
+
+/**
+ * Нужен ли Alor refresh token для графика тикера.
+ * CEX/DEX (Hyperliquid, Aster, EdgeX, …) и их спреды работают без Alor.
+ */
+export function alorChartSymbolNeedsAlorToken(symbol: string): boolean {
+  const trimmed = symbol.trim()
+  if (!trimmed) {
+    return false
+  }
+  const legs = parseComposite(trimmed)
+  if (legs) {
+    return legs.some((leg) => isAlorLegCode(leg.code))
+  }
+  return isAlorLegCode(bareSymbol(trimmed))
 }
 
 /** Сессия MOEX для TradingView (как в smartmoney chart-session). */
@@ -193,7 +219,7 @@ const configurationData: DatafeedConfiguration = {
 }
 
 /** Биржи CEX в Symbol Search. */
-const CEX_SEARCH_EXCHANGES = new Set(['BINANCE', 'ASTER', 'BYBIT', 'GATEIO', 'GATE'])
+const CEX_SEARCH_EXCHANGES = new Set(['BINANCE', 'ASTER', 'EDGEX', 'BYBIT', 'GATEIO', 'GATE'])
 
 /** Конфиг datafeed: в Tauri добавляем FXPRO / VANTAGE в фильтр бирж. */
 function resolveConfigurationData(): DatafeedConfiguration {
@@ -752,6 +778,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const hlCodes = allLegCodes.filter((code) => isHyperliquidChartTicker(code))
       const bnCodes = allLegCodes.filter((code) => isBinanceChartTicker(code))
       const asterCodes = allLegCodes.filter((code) => isAsterChartTicker(code))
+      const edgexCodes = allLegCodes.filter((code) => isEdgexChartTicker(code))
       const bybitCodes = allLegCodes.filter((code) => isBybitChartTicker(code))
       const gateCodesSnap = allLegCodes.filter((code) => isGateChartTicker(code))
       if (moexCodes.length > 0) {
@@ -843,6 +870,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         }
       }
       await fillCexQuotes(asterCodes, 'Aster', asterSymbolFromChartTicker, fetchAsterFuturesQuotes)
+      await fillCexQuotes(edgexCodes, 'EdgeX', edgexSymbolFromChartTicker, fetchEdgexFuturesQuotes)
       await fillCexQuotes(bybitCodes, 'Bybit', bybitSymbolFromChartTicker, fetchBybitFuturesQuotes)
       await fillCexQuotes(gateCodesSnap, 'Gate', gateSymbolFromChartTicker, fetchGateFuturesQuotes)
       const fxCodes = allLegCodes.filter((code) => isFxproChartTicker(code))
@@ -995,6 +1023,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const hlLegCodes = new Set<string>()
       const bnLegCodes = new Set<string>()
       const asterLegCodes = new Set<string>()
+      const edgexLegCodes = new Set<string>()
       const bybitLegCodes = new Set<string>()
       const gateLegCodes = new Set<string>()
       const fxLegCodes = new Set<string>()
@@ -1020,6 +1049,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
             }
             if (isAsterChartTicker(code)) {
               asterLegCodes.add(code)
+              continue
+            }
+            if (isEdgexChartTicker(code)) {
+              edgexLegCodes.add(code)
               continue
             }
             if (isBybitChartTicker(code)) {
@@ -1072,6 +1105,10 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         }
         if (isAsterChartTicker(code)) {
           asterLegCodes.add(code)
+          continue
+        }
+        if (isEdgexChartTicker(code)) {
+          edgexLegCodes.add(code)
           continue
         }
         if (isBybitChartTicker(code)) {
@@ -1302,6 +1339,13 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         asterSymbolFromChartTicker,
         fetchAsterFuturesQuotes,
         subscribeAsterMarkPrice,
+      )
+      startPrefixedQuoteLegs(
+        edgexLegCodes,
+        'EdgeX',
+        edgexSymbolFromChartTicker,
+        fetchEdgexFuturesQuotes,
+        subscribeEdgexLastPrice,
       )
       startPrefixedQuoteLegs(
         bybitLegCodes,
@@ -1657,6 +1701,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           'ASTER',
           wantsCexExchangeSearch(exchange, 'ASTER', queryVenue),
           searchAsterSymbols,
+        )
+        await pushCex(
+          'EDGEX',
+          wantsCexExchangeSearch(exchange, 'EDGEX', queryVenue),
+          searchEdgexSymbols,
         )
         await pushCex(
           'BYBIT',
@@ -2078,6 +2127,7 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           isBybitfxChartTicker(left) ||
           isBinanceChartTicker(left) ||
           isAsterChartTicker(left) ||
+          isEdgexChartTicker(left) ||
           isBybitChartTicker(left) ||
           isGateChartTicker(left) ||
           isHyperliquidChartTicker(left)
@@ -2114,6 +2164,11 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     if (isAsterChartTicker(symbol)) {
       const bare = asterSymbolFromChartTicker(symbol) ?? symbol
       onResolve(this.buildCexFuturesSymbolInfo(symbol, 'ASTER', bare))
+      return
+    }
+    if (isEdgexChartTicker(symbol)) {
+      const bare = edgexSymbolFromChartTicker(symbol) ?? symbol
+      onResolve(this.buildCexFuturesSymbolInfo(symbol, 'EDGEX', bare))
       return
     }
     if (isBybitChartTicker(symbol)) {
@@ -2267,6 +2322,26 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
         return () => undefined
       }
       return subscribeAsterKline(symbol, interval, (bar) => {
+        if (opts.subState.cancelled) {
+          return
+        }
+        opts.onData({
+          time: bar.time,
+          open: bar.open,
+          high: bar.high,
+          low: bar.low,
+          close: bar.close,
+          volume: bar.volume,
+        })
+      })
+    }
+
+    if (isEdgexChartTicker(opts.code)) {
+      const symbol = edgexSymbolFromChartTicker(opts.code)
+      if (!symbol) {
+        return () => undefined
+      }
+      return subscribeEdgexKline(symbol, opts.tf, (bar) => {
         if (opts.subState.cancelled) {
           return
         }
@@ -2736,6 +2811,23 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
           await fetchAsterCandles({
             symbol: cexSymbol,
             interval,
+            fromSec: pageFrom,
+            toSec: pageTo,
+          }),
+        ),
+      )
+    }
+
+    if (isEdgexChartTicker(symbol)) {
+      const cexSymbol = edgexSymbolFromChartTicker(symbol)
+      if (!cexSymbol) {
+        return []
+      }
+      return fetchCexHistoryPages(fromSec, toSec, tf, 1000, async (pageFrom, pageTo) =>
+        mapCexBars(
+          await fetchEdgexCandles({
+            symbol: cexSymbol,
+            tf,
             fromSec: pageFrom,
             toSec: pageTo,
           }),

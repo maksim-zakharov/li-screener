@@ -24,8 +24,23 @@ export interface AsterWsCandle {
   volume: number
 }
 
+/** Уровень стакана Aster. */
+export interface AsterBookLevel {
+  /** Цена */
+  price: number
+  /** Объём */
+  qty: number
+}
+
+/** Снимок стакана Aster. */
+export interface AsterOrderbook {
+  bids: AsterBookLevel[]
+  asks: AsterBookLevel[]
+}
+
 type QuoteListener = (quote: AsterWsQuote) => void
 type CandleListener = (bar: AsterWsCandle) => void
+type BookListener = (book: AsterOrderbook) => void
 
 interface StreamRoom<T> {
   /** Слушатели */
@@ -43,6 +58,7 @@ let nextReqId = 1
 
 const quoteRooms = new Map<string, StreamRoom<AsterWsQuote>>()
 const candleRooms = new Map<string, StreamRoom<AsterWsCandle>>()
+const bookRooms = new Map<string, StreamRoom<AsterOrderbook>>()
 
 function clearReconnect(): void {
   if (reconnectTimer != null) {
@@ -66,6 +82,7 @@ function allStreams(): string[] {
   return [
     ...[...quoteRooms.values()].map((r) => r.stream),
     ...[...candleRooms.values()].map((r) => r.stream),
+    ...[...bookRooms.values()].map((r) => r.stream),
   ]
 }
 
@@ -133,6 +150,10 @@ function ensureConnected(): void {
       }
       if (event === 'kline' || payload.k) {
         handleKline(payload)
+        return
+      }
+      if (Array.isArray(payload.bids) || Array.isArray(payload.b) || event === 'depthUpdate') {
+        handleDepth(payload)
       }
     } catch (error) {
       console.warn('Aster WS message:', error)
@@ -145,7 +166,7 @@ function ensureConnected(): void {
 
   ws.onclose = () => {
     ws = null
-    if (!intentionalClose && (quoteRooms.size > 0 || candleRooms.size > 0)) {
+    if (!intentionalClose && (quoteRooms.size > 0 || candleRooms.size > 0 || bookRooms.size > 0)) {
       scheduleReconnect()
     }
   }
@@ -160,7 +181,7 @@ function scheduleReconnect(): void {
 }
 
 function maybeCloseIdle(): void {
-  if (quoteRooms.size > 0 || candleRooms.size > 0) {
+  if (quoteRooms.size > 0 || candleRooms.size > 0 || bookRooms.size > 0) {
     return
   }
   intentionalClose = true
@@ -281,6 +302,106 @@ export function subscribeAsterMarkPrice(symbol: string, onData: QuoteListener): 
       return
     }
     quoteRooms.delete(stream)
+    if (ws?.readyState === WebSocket.OPEN) {
+      unsubscribeStreams([stream])
+    }
+    maybeCloseIdle()
+  }
+}
+
+function mapAsterBookSide(raw: unknown, desc: boolean): AsterBookLevel[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  const out: AsterBookLevel[] = []
+  for (const row of raw) {
+    if (!Array.isArray(row) || row.length < 2) continue
+    const price = Number(row[0])
+    const qty = Number(row[1])
+    if (!(price > 0) || !(qty > 0) || !Number.isFinite(price) || !Number.isFinite(qty)) continue
+    out.push({ price, qty })
+  }
+  return out.sort((a, b) => (desc ? b.price - a.price : a.price - b.price))
+}
+
+function handleDepth(payload: Record<string, unknown>): void {
+  const symbol = String(payload.s ?? '')
+    .trim()
+    .toUpperCase()
+  const book: AsterOrderbook = {
+    bids: mapAsterBookSide(payload.bids ?? payload.b, true),
+    asks: mapAsterBookSide(payload.asks ?? payload.a, false),
+  }
+  if (book.bids.length === 0 && book.asks.length === 0) {
+    return
+  }
+  if (symbol) {
+    const stream = `${symbol.toLowerCase()}@depth20@100ms`
+    const room = bookRooms.get(stream)
+    if (!room) {
+      return
+    }
+    room.last = book
+    for (const listener of room.listeners) {
+      try {
+        listener(book)
+      } catch {
+        // ignore
+      }
+    }
+    return
+  }
+  if (bookRooms.size === 1) {
+    const room = [...bookRooms.values()][0]
+    if (!room) return
+    room.last = book
+    for (const listener of room.listeners) {
+      try {
+        listener(book)
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
+/**
+ * Подписка на частичный стакан `@depth20@100ms`.
+ */
+export function subscribeAsterOrderbook(symbol: string, onData: BookListener): () => void {
+  const sym = symbol.trim().toUpperCase()
+  if (!sym) {
+    return () => undefined
+  }
+  const stream = `${sym.toLowerCase()}@depth20@100ms`
+  let room = bookRooms.get(stream)
+  const isNew = !room
+  if (!room) {
+    room = { listeners: new Set(), stream, last: null }
+    bookRooms.set(stream, room)
+  }
+  room.listeners.add(onData)
+  if (room.last) {
+    try {
+      onData(room.last)
+    } catch {
+      // ignore
+    }
+  }
+  ensureConnected()
+  if (isNew && ws?.readyState === WebSocket.OPEN) {
+    subscribeStreams([stream])
+  }
+  return () => {
+    const current = bookRooms.get(stream)
+    if (!current) {
+      return
+    }
+    current.listeners.delete(onData)
+    if (current.listeners.size > 0) {
+      return
+    }
+    bookRooms.delete(stream)
     if (ws?.readyState === WebSocket.OPEN) {
       unsubscribeStreams([stream])
     }

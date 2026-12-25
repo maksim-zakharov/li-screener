@@ -32,6 +32,7 @@ export interface AppHeaderNavItem {
 const DEFAULT_NAV_ITEMS: AppHeaderNavItem[] = [
   { to: '/', label: 'Графики', end: true },
   { to: '/arbitrages', label: 'Арбитражи' },
+  { to: '/arbitrage-perpdex', label: 'PerpDex' },
   { to: '/clusters', label: 'Кластера' },
   { to: '/trades', label: 'Сделки' },
   { to: '/scalp', label: 'Скальп' },

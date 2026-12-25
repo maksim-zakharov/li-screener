@@ -12,6 +12,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { isOiPageEnabled } from '@/oi-page-access'
 import { isReplayPageEnabled } from '@/replay-page-access'
 import { ArbitragesPage } from '@/pages/ArbitragesPage'
+import { PerpDexArbsPage } from '@/pages/PerpDexArbsPage/PerpDexArbsPage'
 import { BalancesPage } from '@/pages/BalancesPage'
 import { ClustersPage } from '@/pages/ClustersPage'
 import { HomePage } from '@/pages/HomePage'
@@ -96,6 +97,8 @@ function App() {
           <Route element={<AppLayout />}>
             <Route index element={<HomePage />} />
             <Route path="arbitrages" element={<ArbitragesPage />} />
+            <Route path="arbitrage-perpdex" element={<PerpDexArbsPage />} />
+            <Route path="arbitrage-perpdex/:pairSlug" element={<PerpDexArbsPage />} />
             <Route path="clusters" element={<ClustersPage />} />
             <Route path="trades" element={<TradesPage />} />
             <Route path="scalp" element={<ScalpPage />} />

@@ -209,6 +209,13 @@ export default defineConfig({
         secure: true,
         rewrite: (p) => p.replace(/^\/aster-fapi/, ''),
       },
+      /** EdgeX Quote API v2 (PerpDex) */
+      '/edgex-api': {
+        target: 'https://edgex-prod-v2.edgex.exchange',
+        changeOrigin: true,
+        secure: true,
+        rewrite: (p) => p.replace(/^\/edgex-api/, ''),
+      },
       /** Bybit v5 public */
       '/bybit-v5': {
         target: 'https://api.bybit.com',

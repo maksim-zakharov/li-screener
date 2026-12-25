@@ -5,6 +5,7 @@ const VENUE_SEARCH_PREFIXES = [
   'BYBITFX',
   'BYBIT',
   'ASTER',
+  'EDGEX',
   'GATEIO',
   'GATE',
   'FXPRO',

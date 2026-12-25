@@ -21,8 +21,23 @@ export interface HlWsCandle {
   volume: number
 }
 
+/** Уровень l2Book. */
+export interface HlBookLevel {
+  /** Цена */
+  price: number
+  /** Объём */
+  qty: number
+}
+
+/** Снимок стакана HL. */
+export interface HlOrderbook {
+  bids: HlBookLevel[]
+  asks: HlBookLevel[]
+}
+
 type MidsListener = (mids: HlMidsMap) => void
 type CandleListener = (bar: HlWsCandle) => void
+type BookListener = (book: HlOrderbook) => void
 
 interface DexRoom {
   /** Слушатели allMids */
@@ -42,6 +57,15 @@ interface CandleRoom {
   last: HlWsCandle | null
 }
 
+interface BookRoom {
+  /** Слушатели стакана */
+  listeners: Set<BookListener>
+  /** coin */
+  coin: string
+  /** Последний снимок */
+  last: HlOrderbook | null
+}
+
 let ws: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let pingTimer: ReturnType<typeof setInterval> | null = null
@@ -49,6 +73,7 @@ let intentionalClose = false
 
 const dexRooms = new Map<string, DexRoom>()
 const candleRooms = new Map<string, CandleRoom>()
+const bookRooms = new Map<string, BookRoom>()
 
 function candleKey(coin: string, interval: string): string {
   return `${coin}|${interval}`
@@ -107,12 +132,29 @@ function unsubscribeCandle(coin: string, interval: string): void {
   })
 }
 
+function subscribeBook(coin: string): void {
+  send({
+    method: 'subscribe',
+    subscription: { type: 'l2Book', coin },
+  })
+}
+
+function unsubscribeBook(coin: string): void {
+  send({
+    method: 'unsubscribe',
+    subscription: { type: 'l2Book', coin },
+  })
+}
+
 function resubscribeAll(): void {
   for (const dex of dexRooms.keys()) {
     subscribeDex(dex)
   }
   for (const room of candleRooms.values()) {
     subscribeCandle(room.coin, room.interval)
+  }
+  for (const room of bookRooms.values()) {
+    subscribeBook(room.coin)
   }
 }
 
@@ -156,6 +198,10 @@ function ensureConnected(): void {
       }
       if (frame.channel === 'candle') {
         handleCandle(frame.data)
+        return
+      }
+      if (frame.channel === 'l2Book') {
+        handleL2Book(frame.data)
       }
     } catch (error) {
       console.warn('HL WS message:', error)
@@ -169,7 +215,7 @@ function ensureConnected(): void {
   ws.onclose = () => {
     clearPing()
     ws = null
-    if (!intentionalClose && (dexRooms.size > 0 || candleRooms.size > 0)) {
+    if (!intentionalClose && (dexRooms.size > 0 || candleRooms.size > 0 || bookRooms.size > 0)) {
       scheduleReconnect()
     }
   }
@@ -184,7 +230,7 @@ function scheduleReconnect(): void {
 }
 
 function maybeCloseIdle(): void {
-  if (dexRooms.size > 0 || candleRooms.size > 0) {
+  if (dexRooms.size > 0 || candleRooms.size > 0 || bookRooms.size > 0) {
     return
   }
   intentionalClose = true
@@ -329,6 +375,93 @@ export function subscribeHyperliquidMids(
     dexRooms.delete(key)
     if (ws?.readyState === WebSocket.OPEN) {
       unsubscribeDex(key)
+    }
+    maybeCloseIdle()
+  }
+}
+
+function mapHlBookSide(raw: unknown, desc: boolean): HlBookLevel[] {
+  if (!Array.isArray(raw)) {
+    return []
+  }
+  const out: HlBookLevel[] = []
+  for (const row of raw) {
+    if (row == null || typeof row !== 'object') continue
+    const item = row as { px?: unknown; sz?: unknown }
+    const price = Number(item.px)
+    const qty = Number(item.sz)
+    if (!(price > 0) || !(qty > 0) || !Number.isFinite(price) || !Number.isFinite(qty)) continue
+    out.push({ price, qty })
+  }
+  return out.sort((a, b) => (desc ? b.price - a.price : a.price - b.price))
+}
+
+function handleL2Book(data: unknown): void {
+  if (!data || typeof data !== 'object') {
+    return
+  }
+  const payload = data as { coin?: unknown; levels?: unknown }
+  const coin = String(payload.coin ?? '').trim()
+  if (!coin) {
+    return
+  }
+  const room = bookRooms.get(coin)
+  if (!room) {
+    return
+  }
+  const levels = Array.isArray(payload.levels) ? payload.levels : []
+  const book: HlOrderbook = {
+    bids: mapHlBookSide(levels[0], true),
+    asks: mapHlBookSide(levels[1], false),
+  }
+  room.last = book
+  for (const listener of room.listeners) {
+    try {
+      listener(book)
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
+ * Подписка на l2Book Hyperliquid.
+ */
+export function subscribeHyperliquidOrderbook(coin: string, onData: BookListener): () => void {
+  const trimmed = coin.trim()
+  if (!trimmed) {
+    return () => undefined
+  }
+  let room = bookRooms.get(trimmed)
+  const isNew = !room
+  if (!room) {
+    room = { listeners: new Set(), coin: trimmed, last: null }
+    bookRooms.set(trimmed, room)
+  }
+  room.listeners.add(onData)
+  if (room.last) {
+    try {
+      onData(room.last)
+    } catch {
+      // ignore
+    }
+  }
+  ensureConnected()
+  if (isNew && ws?.readyState === WebSocket.OPEN) {
+    subscribeBook(trimmed)
+  }
+  return () => {
+    const current = bookRooms.get(trimmed)
+    if (!current) {
+      return
+    }
+    current.listeners.delete(onData)
+    if (current.listeners.size > 0) {
+      return
+    }
+    bookRooms.delete(trimmed)
+    if (ws?.readyState === WebSocket.OPEN) {
+      unsubscribeBook(trimmed)
     }
     maybeCloseIdle()
   }

@@ -22,6 +22,7 @@
     "core:window:allow-set-size",
     "allow-fetch-moex-oi",
     "allow-fetch-moex-iss",
+    "allow-fetch-edgex-public",
     "allow-fetch-cbr-key-rate",
     "allow-fetch-nyfed-json",
     "allow-get-replay-api-base",

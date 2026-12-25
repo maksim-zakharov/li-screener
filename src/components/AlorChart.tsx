@@ -13,7 +13,7 @@ import type {
 import { TradedGroupHorizontalAlignment, widget } from '@/assets/charting_library'
 import { ALOR_TOKEN_CHANGED_EVENT, getAlorRefreshToken } from '@/api/alor-client'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
-import { AlorDatafeed } from '@/chart/alor-datafeed'
+import { AlorDatafeed, alorChartSymbolNeedsAlorToken } from '@/chart/alor-datafeed'
 import {
   ARB_READONLY_BROKER_CONFIG,
   createArbReadonlyBroker,
@@ -283,7 +283,9 @@ export function AlorChart({
   }
   /** Поколение setSymbol — отсекает устаревшие async-ответы (ready / load_last_chart / клик). */
   const setSymbolGenRef = useRef(0)
-  const [tokenMissing, setTokenMissing] = useState(() => !getAlorRefreshToken())
+  const [tokenMissing, setTokenMissing] = useState(
+    () => alorChartSymbolNeedsAlorToken(symbol) && !getAlorRefreshToken(),
+  )
   const [error, setError] = useState<string | null>(null)
   /** Инкремент только при ALOR_TOKEN_CHANGED — единственный повод пересоздать виджет. */
   const [chartEpoch, setChartEpoch] = useState(0)
@@ -299,7 +301,7 @@ export function AlorChart({
 
   useEffect(() => {
     const onTokenChanged = () => {
-      setTokenMissing(!getAlorRefreshToken())
+      setTokenMissing(alorChartSymbolNeedsAlorToken(propsRef.current.symbol) && !getAlorRefreshToken())
       setChartEpoch((epoch) => epoch + 1)
     }
     window.addEventListener(ALOR_TOKEN_CHANGED_EVENT, onTokenChanged)
@@ -312,15 +314,6 @@ export function AlorChart({
       return
     }
 
-    if (!getAlorRefreshToken()) {
-      setTokenMissing(true)
-      return
-    }
-
-    setTokenMissing(false)
-    setError(null)
-    setChartReadyVersion(0)
-
     const {
       symbol: currentSymbol,
       interval: currentInterval,
@@ -330,6 +323,16 @@ export function AlorChart({
       loadLastChart: shouldLoadLastChart,
       compactUi: compact,
     } = propsRef.current
+
+    if (alorChartSymbolNeedsAlorToken(currentSymbol) && !getAlorRefreshToken()) {
+      setTokenMissing(true)
+      return
+    }
+
+    setTokenMissing(false)
+    setError(null)
+    setChartReadyVersion(0)
+
     if (!currentSymbol.trim()) {
       return
     }

@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-fetch-edgex-public"
+description = "Разрешает публичные GET к EdgeX Quote API через Rust (без CORS WebView)"
+commands.allow = ["fetch_edgex_public"]
