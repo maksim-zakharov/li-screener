@@ -1,5 +1,5 @@
 /**
- * Tab-хаб Aster USDT-M fstream: markPrice + kline, refcount.
+ * Tab-хаб Aster USDT-M fstream: markPrice + kline + depth + aggTrade, refcount.
  */
 
 const ASTER_WS_URL = 'wss://fstream.asterdex.com/ws'
@@ -38,9 +38,24 @@ export interface AsterOrderbook {
   asks: AsterBookLevel[]
 }
 
+/** Публичная сделка Aster (`aggTrade`) для ленты стакана. */
+export interface AsterWsTrade {
+  /** aggTrade id */
+  id: string
+  /** Время, мс */
+  timeMs: number
+  /** Цена */
+  price: number
+  /** Объём в монете */
+  qty: number
+  /** Сторона тейкера */
+  side: 'buy' | 'sell'
+}
+
 type QuoteListener = (quote: AsterWsQuote) => void
 type CandleListener = (bar: AsterWsCandle) => void
 type BookListener = (book: AsterOrderbook) => void
+type TradeListener = (trades: AsterWsTrade[]) => void
 
 interface StreamRoom<T> {
   /** Слушатели */
@@ -51,6 +66,13 @@ interface StreamRoom<T> {
   last: T | null
 }
 
+interface TradeRoom {
+  /** Слушатели сделок */
+  listeners: Set<TradeListener>
+  /** Stream id */
+  stream: string
+}
+
 let ws: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let intentionalClose = false
@@ -59,6 +81,7 @@ let nextReqId = 1
 const quoteRooms = new Map<string, StreamRoom<AsterWsQuote>>()
 const candleRooms = new Map<string, StreamRoom<AsterWsCandle>>()
 const bookRooms = new Map<string, StreamRoom<AsterOrderbook>>()
+const tradeRooms = new Map<string, TradeRoom>()
 
 function clearReconnect(): void {
   if (reconnectTimer != null) {
@@ -83,6 +106,7 @@ function allStreams(): string[] {
     ...[...quoteRooms.values()].map((r) => r.stream),
     ...[...candleRooms.values()].map((r) => r.stream),
     ...[...bookRooms.values()].map((r) => r.stream),
+    ...[...tradeRooms.values()].map((r) => r.stream),
   ]
 }
 
@@ -144,7 +168,11 @@ function ensureConnected(): void {
         return
       }
       const event = String(payload.e ?? '')
-      if (event === 'markPriceUpdate' || (payload.s && payload.p && !payload.k)) {
+      if (event === 'aggTrade') {
+        handleAggTrade(payload)
+        return
+      }
+      if (event === 'markPriceUpdate' || (payload.s && payload.p && !payload.k && payload.q == null)) {
         handleMarkPrice(payload)
         return
       }
@@ -166,7 +194,10 @@ function ensureConnected(): void {
 
   ws.onclose = () => {
     ws = null
-    if (!intentionalClose && (quoteRooms.size > 0 || candleRooms.size > 0 || bookRooms.size > 0)) {
+    if (
+      !intentionalClose &&
+      (quoteRooms.size > 0 || candleRooms.size > 0 || bookRooms.size > 0 || tradeRooms.size > 0)
+    ) {
       scheduleReconnect()
     }
   }
@@ -181,7 +212,7 @@ function scheduleReconnect(): void {
 }
 
 function maybeCloseIdle(): void {
-  if (quoteRooms.size > 0 || candleRooms.size > 0 || bookRooms.size > 0) {
+  if (quoteRooms.size > 0 || candleRooms.size > 0 || bookRooms.size > 0 || tradeRooms.size > 0) {
     return
   }
   intentionalClose = true
@@ -402,6 +433,85 @@ export function subscribeAsterOrderbook(symbol: string, onData: BookListener): (
       return
     }
     bookRooms.delete(stream)
+    if (ws?.readyState === WebSocket.OPEN) {
+      unsubscribeStreams([stream])
+    }
+    maybeCloseIdle()
+  }
+}
+
+/**
+ * Маппинг Aster `aggTrade` / REST aggTrades. `m` = buyer is maker → тейкер продаёт.
+ */
+export function mapAsterAggTrade(raw: unknown): AsterWsTrade | null {
+  if (raw == null || typeof raw !== 'object') {
+    return null
+  }
+  const item = raw as { a?: unknown; T?: unknown; E?: unknown; p?: unknown; q?: unknown; m?: unknown }
+  const price = Number(item.p)
+  const qty = Number(item.q)
+  const timeMs = Number(item.T ?? item.E)
+  if (!(price > 0) || !(qty > 0) || !(timeMs > 0) || !Number.isFinite(price) || !Number.isFinite(qty)) {
+    return null
+  }
+  const maker = item.m === true || item.m === 'true'
+  const side: 'buy' | 'sell' = maker ? 'sell' : 'buy'
+  const id = item.a != null && String(item.a) !== '' ? String(item.a) : `${timeMs}|${price}|${qty}|${side}`
+  return { id, timeMs: Math.floor(timeMs), price, qty, side }
+}
+
+function handleAggTrade(payload: Record<string, unknown>): void {
+  const symbol = String(payload.s ?? '')
+    .trim()
+    .toUpperCase()
+  const trade = mapAsterAggTrade(payload)
+  if (!symbol || !trade) {
+    return
+  }
+  const stream = `${symbol.toLowerCase()}@aggTrade`
+  const room = tradeRooms.get(stream)
+  if (!room) {
+    return
+  }
+  for (const listener of room.listeners) {
+    try {
+      listener([trade])
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
+ * Подписка на агрегированные сделки Aster (`@aggTrade`).
+ */
+export function subscribeAsterTrades(symbol: string, onData: TradeListener): () => void {
+  const sym = symbol.trim().toUpperCase()
+  if (!sym) {
+    return () => undefined
+  }
+  const stream = `${sym.toLowerCase()}@aggTrade`
+  let room = tradeRooms.get(stream)
+  const isNew = !room
+  if (!room) {
+    room = { listeners: new Set(), stream }
+    tradeRooms.set(stream, room)
+  }
+  room.listeners.add(onData)
+  ensureConnected()
+  if (isNew && ws?.readyState === WebSocket.OPEN) {
+    subscribeStreams([stream])
+  }
+  return () => {
+    const current = tradeRooms.get(stream)
+    if (!current) {
+      return
+    }
+    current.listeners.delete(onData)
+    if (current.listeners.size > 0) {
+      return
+    }
+    tradeRooms.delete(stream)
     if (ws?.readyState === WebSocket.OPEN) {
       unsubscribeStreams([stream])
     }

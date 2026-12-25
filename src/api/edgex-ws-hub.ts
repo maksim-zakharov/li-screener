@@ -1,5 +1,5 @@
 /**
- * Tab-хаб EdgeX public WS: depth + kline, refcount.
+ * Tab-хаб EdgeX public WS: depth + kline + trades, refcount.
  */
 import {
   edgexKlineTypeFromTf,
@@ -13,8 +13,23 @@ import {
 const EDGEX_WS_URL = 'wss://edgex-quote-prod-v2.edgex.exchange/api/v1/public/ws'
 const RECONNECT_MS = 2_000
 
+/** Публичная сделка EdgeX для ленты стакана. */
+export interface EdgexWsTrade {
+  /** ticketId / tradeId */
+  id: string
+  /** Время, мс */
+  timeMs: number
+  /** Цена */
+  price: number
+  /** Объём в монете */
+  qty: number
+  /** Сторона тейкера */
+  side: 'buy' | 'sell'
+}
+
 type BookListener = (book: EdgexDepthBook) => void
 type CandleListener = (bar: EdgexCandleBar) => void
+type TradeListener = (trades: EdgexWsTrade[]) => void
 
 interface BookRoom {
   listeners: Set<BookListener>
@@ -33,14 +48,23 @@ interface CandleRoom {
   last: EdgexCandleBar | null
 }
 
+interface TradeRoom {
+  listeners: Set<TradeListener>
+  symbol: string
+  channel: string | null
+  last: EdgexWsTrade[] | null
+}
+
 let ws: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let intentionalClose = false
 
 const bookRooms = new Map<string, BookRoom>()
 const candleRooms = new Map<string, CandleRoom>()
+const tradeRooms = new Map<string, TradeRoom>()
 const bookByChannel = new Map<string, BookRoom>()
 const candleByChannel = new Map<string, CandleRoom>()
+const tradeByChannel = new Map<string, TradeRoom>()
 
 function clearReconnect(): void {
   if (reconnectTimer != null) {
@@ -160,6 +184,11 @@ function resubscribeAll(): void {
       sendJson({ type: 'subscribe', channel: room.channel })
     }
   }
+  for (const room of tradeRooms.values()) {
+    if (room.channel) {
+      sendJson({ type: 'subscribe', channel: room.channel })
+    }
+  }
 }
 
 function ensureConnected(): void {
@@ -207,11 +236,15 @@ function ensureConnected(): void {
     }
     if (channel.startsWith('kline.')) {
       handleKline(channel, rows)
+      return
+    }
+    if (channel.startsWith('trades.')) {
+      handleTrades(channel, rows)
     }
   }
   ws.onclose = () => {
     ws = null
-    if (!intentionalClose && (bookRooms.size > 0 || candleRooms.size > 0)) {
+    if (!intentionalClose && (bookRooms.size > 0 || candleRooms.size > 0 || tradeRooms.size > 0)) {
       scheduleReconnect()
     }
   }
@@ -226,7 +259,7 @@ function scheduleReconnect(): void {
 }
 
 function maybeCloseIdle(): void {
-  if (bookRooms.size > 0 || candleRooms.size > 0) {
+  if (bookRooms.size > 0 || candleRooms.size > 0 || tradeRooms.size > 0) {
     return
   }
   intentionalClose = true
@@ -353,6 +386,122 @@ export function subscribeEdgexKline(symbol: string, tf: string, onData: CandleLi
       candleByChannel.delete(current.channel)
     }
     candleRooms.delete(key)
+    maybeCloseIdle()
+  }
+}
+
+/**
+ * Маппинг публичной сделки EdgeX.
+ * `isBuyerMaker` / `side` BUY|SELL; время — `timestamp` или `time`.
+ */
+export function mapEdgexPublicTrade(raw: unknown): EdgexWsTrade | null {
+  if (raw == null || typeof raw !== 'object') {
+    return null
+  }
+  const item = raw as {
+    ticketId?: unknown
+    tradeId?: unknown
+    time?: unknown
+    timestamp?: unknown
+    price?: unknown
+    size?: unknown
+    side?: unknown
+    isBuyerMaker?: unknown
+  }
+  const price = Number(item.price)
+  const qty = Number(item.size)
+  const timeRaw = Number(item.timestamp ?? item.time)
+  if (!(price > 0) || !(qty > 0) || !(timeRaw > 0) || !Number.isFinite(price) || !Number.isFinite(qty)) {
+    return null
+  }
+  const timeMs = timeRaw < 1e12 ? Math.round(timeRaw * 1000) : Math.floor(timeRaw)
+  let side: 'buy' | 'sell' | null = null
+  if (item.isBuyerMaker === true || item.isBuyerMaker === 'true') side = 'sell'
+  else if (item.isBuyerMaker === false || item.isBuyerMaker === 'false') side = 'buy'
+  else {
+    const sideRaw = String(item.side ?? '')
+      .trim()
+      .toUpperCase()
+    if (sideRaw === 'BUY' || sideRaw === 'B') side = 'buy'
+    if (sideRaw === 'SELL' || sideRaw === 'S' || sideRaw === 'A') side = 'sell'
+  }
+  if (!side) {
+    return null
+  }
+  const idRaw = item.ticketId ?? item.tradeId
+  const id = idRaw != null && String(idRaw) !== '' ? String(idRaw) : `${timeMs}|${price}|${qty}|${side}`
+  return { id, timeMs, price, qty, side }
+}
+
+function handleTrades(channel: string, rows: unknown[]): void {
+  const room = tradeByChannel.get(channel)
+  if (!room) return
+  const trades: EdgexWsTrade[] = []
+  for (const row of rows) {
+    const trade = mapEdgexPublicTrade(row)
+    if (trade) trades.push(trade)
+  }
+  if (trades.length === 0) return
+  room.last = trades
+  for (const listener of room.listeners) {
+    try {
+      listener(trades)
+    } catch {
+      // ignore
+    }
+  }
+}
+
+/**
+ * Подписка на публичные сделки EdgeX (`trades.{contractId}`).
+ */
+export function subscribeEdgexTrades(symbol: string, onData: TradeListener): () => void {
+  const name = toEdgexContractName(symbol)
+  if (!name) {
+    return () => undefined
+  }
+  const key = `trades:${name}`
+  let room = tradeRooms.get(key)
+  const isNew = !room
+  if (!room) {
+    room = { listeners: new Set(), symbol: name, channel: null, last: null }
+    tradeRooms.set(key, room)
+  }
+  room.listeners.add(onData)
+  if (room.last) {
+    try {
+      onData(room.last)
+    } catch {
+      // ignore
+    }
+  }
+  ensureConnected()
+  if (isNew) {
+    void resolveEdgexContractId(name)
+      .then((contractId) => {
+        const current = tradeRooms.get(key)
+        if (!current) return
+        const channel = `trades.${contractId}`
+        current.channel = channel
+        tradeByChannel.set(channel, current)
+        if (ws?.readyState === WebSocket.OPEN) {
+          sendJson({ type: 'subscribe', channel })
+        }
+      })
+      .catch((error: unknown) => {
+        console.warn('EdgeX trades subscribe:', error)
+      })
+  }
+  return () => {
+    const current = tradeRooms.get(key)
+    if (!current) return
+    current.listeners.delete(onData)
+    if (current.listeners.size > 0) return
+    if (current.channel) {
+      sendJson({ type: 'unsubscribe', channel: current.channel })
+      tradeByChannel.delete(current.channel)
+    }
+    tradeRooms.delete(key)
     maybeCloseIdle()
   }
 }

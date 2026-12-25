@@ -1,5 +1,5 @@
 /**
- * Tab-хаб Hyperliquid public WS: allMids (dex) + candle, refcount.
+ * Tab-хаб Hyperliquid public WS: allMids (dex) + candle + l2Book + trades, refcount.
  */
 import { hyperliquidDexFromCoin } from '@/api/hyperliquid-info'
 
@@ -35,9 +35,24 @@ export interface HlOrderbook {
   asks: HlBookLevel[]
 }
 
+/** Публичная сделка HL для ленты стакана. */
+export interface HlWsTrade {
+  /** tid сделки */
+  id: string
+  /** Время, мс */
+  timeMs: number
+  /** Цена */
+  price: number
+  /** Объём в монете */
+  qty: number
+  /** Сторона тейкера */
+  side: 'buy' | 'sell'
+}
+
 type MidsListener = (mids: HlMidsMap) => void
 type CandleListener = (bar: HlWsCandle) => void
 type BookListener = (book: HlOrderbook) => void
+type TradeListener = (trades: HlWsTrade[]) => void
 
 interface DexRoom {
   /** Слушатели allMids */
@@ -66,6 +81,13 @@ interface BookRoom {
   last: HlOrderbook | null
 }
 
+interface TradeRoom {
+  /** Слушатели сделок */
+  listeners: Set<TradeListener>
+  /** coin */
+  coin: string
+}
+
 let ws: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let pingTimer: ReturnType<typeof setInterval> | null = null
@@ -74,6 +96,7 @@ let intentionalClose = false
 const dexRooms = new Map<string, DexRoom>()
 const candleRooms = new Map<string, CandleRoom>()
 const bookRooms = new Map<string, BookRoom>()
+const tradeRooms = new Map<string, TradeRoom>()
 
 function candleKey(coin: string, interval: string): string {
   return `${coin}|${interval}`
@@ -146,6 +169,20 @@ function unsubscribeBook(coin: string): void {
   })
 }
 
+function subscribeTrades(coin: string): void {
+  send({
+    method: 'subscribe',
+    subscription: { type: 'trades', coin },
+  })
+}
+
+function unsubscribeTrades(coin: string): void {
+  send({
+    method: 'unsubscribe',
+    subscription: { type: 'trades', coin },
+  })
+}
+
 function resubscribeAll(): void {
   for (const dex of dexRooms.keys()) {
     subscribeDex(dex)
@@ -155,6 +192,9 @@ function resubscribeAll(): void {
   }
   for (const room of bookRooms.values()) {
     subscribeBook(room.coin)
+  }
+  for (const room of tradeRooms.values()) {
+    subscribeTrades(room.coin)
   }
 }
 
@@ -202,6 +242,10 @@ function ensureConnected(): void {
       }
       if (frame.channel === 'l2Book') {
         handleL2Book(frame.data)
+        return
+      }
+      if (frame.channel === 'trades') {
+        handleTrades(frame.data)
       }
     } catch (error) {
       console.warn('HL WS message:', error)
@@ -215,7 +259,10 @@ function ensureConnected(): void {
   ws.onclose = () => {
     clearPing()
     ws = null
-    if (!intentionalClose && (dexRooms.size > 0 || candleRooms.size > 0 || bookRooms.size > 0)) {
+    if (
+      !intentionalClose &&
+      (dexRooms.size > 0 || candleRooms.size > 0 || bookRooms.size > 0 || tradeRooms.size > 0)
+    ) {
       scheduleReconnect()
     }
   }
@@ -230,7 +277,7 @@ function scheduleReconnect(): void {
 }
 
 function maybeCloseIdle(): void {
-  if (dexRooms.size > 0 || candleRooms.size > 0 || bookRooms.size > 0) {
+  if (dexRooms.size > 0 || candleRooms.size > 0 || bookRooms.size > 0 || tradeRooms.size > 0) {
     return
   }
   intentionalClose = true
@@ -462,6 +509,94 @@ export function subscribeHyperliquidOrderbook(coin: string, onData: BookListener
     bookRooms.delete(trimmed)
     if (ws?.readyState === WebSocket.OPEN) {
       unsubscribeBook(trimmed)
+    }
+    maybeCloseIdle()
+  }
+}
+
+/**
+ * Маппинг публичной сделки HL (`side`: B — покупка тейкера, A — продажа).
+ */
+export function mapHyperliquidPublicTrade(raw: unknown): HlWsTrade | null {
+  if (raw == null || typeof raw !== 'object') {
+    return null
+  }
+  const item = raw as { tid?: unknown; time?: unknown; px?: unknown; sz?: unknown; side?: unknown }
+  const price = Number(item.px)
+  const qty = Number(item.sz)
+  const timeMs = Number(item.time)
+  if (!(price > 0) || !(qty > 0) || !(timeMs > 0) || !Number.isFinite(price) || !Number.isFinite(qty)) {
+    return null
+  }
+  const sideRaw = String(item.side ?? '')
+    .trim()
+    .toUpperCase()
+  const side = sideRaw === 'B' || sideRaw === 'BUY' ? 'buy' : sideRaw === 'A' || sideRaw === 'SELL' ? 'sell' : null
+  if (!side) {
+    return null
+  }
+  const id = item.tid != null && String(item.tid) !== '' ? String(item.tid) : `${timeMs}|${price}|${qty}|${side}`
+  return { id, timeMs: Math.floor(timeMs), price, qty, side }
+}
+
+function handleTrades(data: unknown): void {
+  if (!Array.isArray(data) || data.length === 0) {
+    return
+  }
+  const byCoin = new Map<string, HlWsTrade[]>()
+  for (const row of data) {
+    if (row == null || typeof row !== 'object') continue
+    const coin = String((row as { coin?: unknown }).coin ?? '').trim()
+    const trade = mapHyperliquidPublicTrade(row)
+    if (!coin || !trade) continue
+    const list = byCoin.get(coin)
+    if (list) list.push(trade)
+    else byCoin.set(coin, [trade])
+  }
+  for (const [coin, trades] of byCoin) {
+    const room = tradeRooms.get(coin)
+    if (!room || trades.length === 0) continue
+    for (const listener of room.listeners) {
+      try {
+        listener(trades)
+      } catch {
+        // ignore
+      }
+    }
+  }
+}
+
+/**
+ * Подписка на публичные сделки Hyperliquid (`trades`).
+ */
+export function subscribeHyperliquidTrades(coin: string, onData: TradeListener): () => void {
+  const trimmed = coin.trim()
+  if (!trimmed) {
+    return () => undefined
+  }
+  let room = tradeRooms.get(trimmed)
+  const isNew = !room
+  if (!room) {
+    room = { listeners: new Set(), coin: trimmed }
+    tradeRooms.set(trimmed, room)
+  }
+  room.listeners.add(onData)
+  ensureConnected()
+  if (isNew && ws?.readyState === WebSocket.OPEN) {
+    subscribeTrades(trimmed)
+  }
+  return () => {
+    const current = tradeRooms.get(trimmed)
+    if (!current) {
+      return
+    }
+    current.listeners.delete(onData)
+    if (current.listeners.size > 0) {
+      return
+    }
+    tradeRooms.delete(trimmed)
+    if (ws?.readyState === WebSocket.OPEN) {
+      unsubscribeTrades(trimmed)
     }
     maybeCloseIdle()
   }

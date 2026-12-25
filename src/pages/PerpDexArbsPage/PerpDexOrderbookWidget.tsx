@@ -1,12 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ScalpingOrderbookCanvas, type ScalpingOrderbookCanvasHandle } from '@/pages/Scalping/ScalpingOrderbookCanvas'
+import { mergeScalpingOrderbookTradeClusters } from '@/pages/Scalping/scalping-orderbook-draw'
+import {
+  appendScalpingOrderbookClusterTrades,
+  resolveScalpingOrderbookClusterTradeKeepMs,
+} from '@/pages/Scalping/scalping-orderbook-clusters'
 import {
   defaultCryptoScalpingOrderbookTickerSettings,
   getScalpingOrderbookTickerSettings,
   loadScalpingOrderbookSettingsMap,
+  upsertScalpingOrderbookTickerSettings,
 } from '@/pages/Scalping/scalping-orderbook-settings'
-import type { ScalpingOrderbookBook } from '@/pages/Scalping/scalping-orderbook-types'
+import type {
+  ScalpingOrderbookBook,
+  ScalpingOrderbookTrade,
+  ScalpingOrderbookTradeCluster,
+} from '@/pages/Scalping/scalping-orderbook-types'
 import { subscribePerpDexOrderbook } from './perpdex-orderbook'
+import { fetchPerpDexTradesSeed, subscribePerpDexTrades, type PerpDexTapeTrade } from './perpdex-trades'
+
+const MAX_TRADES = 4000
 
 interface PerpDexOrderbookWidgetProps {
   /** Биржа ноги */
@@ -23,38 +36,100 @@ interface PerpDexOrderbookWidgetProps {
 export function PerpDexOrderbookWidget({ exchange, ticker, quoteSymbol }: PerpDexOrderbookWidgetProps) {
   const canvasRef = useRef<ScalpingOrderbookCanvasHandle | null>(null)
   const bookRef = useRef<ScalpingOrderbookBook | null>(null)
+  const tradesRef = useRef<ScalpingOrderbookTrade[]>([])
+  const clustersRef = useRef<ScalpingOrderbookTradeCluster[]>([])
+  const seenTradeIdsRef = useRef<Set<string>>(new Set())
   const symbol = quoteSymbol?.trim() || ticker
   const settingsKey = `${exchange}:${symbol}`
   const [emptyMessage, setEmptyMessage] = useState<string | undefined>('Подключение…')
-  const [settings] = useState(() => {
+  const [settings, setSettings] = useState(() => {
     return getScalpingOrderbookTickerSettings(
       loadScalpingOrderbookSettingsMap(),
       settingsKey,
       defaultCryptoScalpingOrderbookTickerSettings,
     )
   })
+  const aggregateMs = settings.ticksAggregateMs
+  const clusterKeepMs = resolveScalpingOrderbookClusterTradeKeepMs(settings.clusterBucketMs)
+
+  const onBookCompressionChange = useCallback(
+    (next: number) => {
+      const current = getScalpingOrderbookTickerSettings(
+        loadScalpingOrderbookSettingsMap(),
+        settingsKey,
+        defaultCryptoScalpingOrderbookTickerSettings,
+      )
+      setSettings(
+        upsertScalpingOrderbookTickerSettings(settingsKey, {
+          ...current,
+          bookCompression: next,
+        }),
+      )
+    },
+    [settingsKey],
+  )
 
   const paint = useCallback(() => {
     canvasRef.current?.applySnapshot({
       book: bookRef.current,
-      clusters: [],
-      trades: [],
+      clusters: clustersRef.current,
+      trades: tradesRef.current,
       playheadMs: Date.now(),
     })
   }, [])
 
   useEffect(() => {
     bookRef.current = null
+    tradesRef.current = []
+    clustersRef.current = []
+    seenTradeIdsRef.current = new Set()
     setEmptyMessage('Подключение…')
-    const unsub = subscribePerpDexOrderbook(exchange, symbol, (book) => {
+    const abort = new AbortController()
+
+    const pushTrades = (batch: readonly PerpDexTapeTrade[]) => {
+      const fresh: ScalpingOrderbookTrade[] = []
+      for (const trade of batch) {
+        if (seenTradeIdsRef.current.has(trade.id)) continue
+        seenTradeIdsRef.current.add(trade.id)
+        fresh.push({
+          timeMs: trade.timeMs,
+          price: trade.price,
+          qty: trade.qty,
+          quoteQty: trade.quoteQty,
+          side: trade.side,
+        })
+      }
+      if (fresh.length === 0) return
+      tradesRef.current = appendScalpingOrderbookClusterTrades(tradesRef.current, fresh, {
+        keepMs: clusterKeepMs,
+        maxCount: MAX_TRADES,
+      })
+      clustersRef.current = mergeScalpingOrderbookTradeClusters(clustersRef.current, fresh, aggregateMs)
+    }
+
+    const unsubBook = subscribePerpDexOrderbook(exchange, symbol, (book) => {
       bookRef.current = book
       setEmptyMessage(undefined)
       paint()
     })
+    const unsubTrades = subscribePerpDexTrades(exchange, symbol, (batch) => {
+      pushTrades(batch)
+      paint()
+    })
+    void fetchPerpDexTradesSeed(exchange, symbol, abort.signal)
+      .then((seed) => {
+        if (abort.signal.aborted || seed.length === 0) return
+        pushTrades(seed)
+        paint()
+      })
+      .catch(() => undefined)
+
     return () => {
-      unsub()
+      abort.abort()
+      unsubBook()
+      unsubTrades()
     }
-  }, [exchange, paint, symbol])
+  }, [aggregateMs, clusterKeepMs, exchange, paint, symbol])
 
   return (
     <section className="relative flex h-full min-h-0 flex-col overflow-hidden bg-card">
@@ -81,6 +156,7 @@ export function PerpDexOrderbookWidget({ exchange, ticker, quoteSymbol }: PerpDe
           tapeQtyFormat={settings.tapeQtyFormat}
           avgVolumeWindowSec={settings.avgVolumeWindowSec}
           bookCompression={settings.bookCompression}
+          onBookCompressionChange={onBookCompressionChange}
           useWebGl={settings.useWebGl}
           showClusterColumns={false}
           className="absolute inset-0"
