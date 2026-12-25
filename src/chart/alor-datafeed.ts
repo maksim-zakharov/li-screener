@@ -145,6 +145,11 @@ import {
 } from '@/chart/chart-fair-quarterly'
 import { processChartBarForAlerts } from '@/chart/chart-price-alerts'
 import { getArbSiTwapMarksForRange } from '@/chart/arb-si-twap'
+import {
+  CHART_SESSION_TZ,
+  resolveChartSessionForTicker,
+  TRADINGVIEW_MOEX_SESSION_MSK,
+} from '@/chart/chart-session'
 
 /** Нога Alor/MOEX (не CEX / FXPRO / MT5 / Vantage / BybitFX). */
 function isAlorLegCode(code: string): boolean {
@@ -179,8 +184,8 @@ export function alorChartSymbolNeedsAlorToken(symbol: string): boolean {
 }
 
 /** Сессия MOEX для TradingView (как в smartmoney chart-session). */
-const MOEX_SESSION = '0700-2350|1000-1900:17'
-const MOEX_TIMEZONE = 'Europe/Moscow'
+const MOEX_SESSION = TRADINGVIEW_MOEX_SESSION_MSK
+const MOEX_TIMEZONE = CHART_SESSION_TZ
 
 /** Поддерживаемые ТФ (Alor tf в секундах: 1 / 5 / 15 / 60 / …). */
 const SUPPORTED_RESOLUTIONS = [
@@ -1932,13 +1937,14 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     const precision = 3
     const pricescale = 10 ** precision
     const codes = legs.map((leg) => leg.code).join('/')
+    const { session, timezone } = resolveChartSessionForTicker(symbol)
     return {
       ticker: symbol,
       name: symbol,
       description: `(${codes})×${MOEX_SPREAD_MULTIPLE}`,
       type: 'spread',
-      session: MOEX_SESSION,
-      timezone: MOEX_TIMEZONE,
+      session,
+      timezone,
       exchange,
       listed_exchange: exchange,
       currency_code: currency,
@@ -1964,13 +1970,14 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     const bare = symbol.replace(/^FXPRO:/i, '')
     const precision = 5
     const pricescale = 10 ** precision
+    const { session, timezone } = resolveChartSessionForTicker(symbol)
     return {
       ticker: symbol,
       name: symbol,
       description: bare,
       type: 'forex',
-      session: '24x7',
-      timezone: MOEX_TIMEZONE,
+      session,
+      timezone,
       exchange: 'FXPRO',
       listed_exchange: 'FXPRO',
       currency_code: 'USD',
@@ -1996,13 +2003,14 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     const bare = symbol.replace(/^BYBITFX:/i, '')
     const precision = 5
     const pricescale = 10 ** precision
+    const { session, timezone } = resolveChartSessionForTicker(symbol)
     return {
       ticker: symbol,
       name: symbol,
       description: bare,
       type: 'forex',
-      session: '24x7',
-      timezone: MOEX_TIMEZONE,
+      session,
+      timezone,
       exchange: 'BYBITFX',
       listed_exchange: 'BYBITFX',
       currency_code: 'USD',
@@ -2027,13 +2035,14 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
     const bare = vantageBareSymbol(symbol)
     const precision = 5
     const pricescale = 10 ** precision
+    const { session, timezone } = resolveChartSessionForTicker(symbol)
     return {
       ticker: symbol,
       name: symbol,
       description: bare,
       type: 'forex',
-      session: '24x7',
-      timezone: MOEX_TIMEZONE,
+      session,
+      timezone,
       exchange: 'VANTAGE',
       listed_exchange: 'VANTAGE',
       currency_code: 'USD',
@@ -2060,13 +2069,14 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
   ): LibrarySymbolInfo {
     const precision = 4
     const pricescale = 10 ** precision
+    const { session, timezone } = resolveChartSessionForTicker(symbolName)
     return {
       ticker: symbolName,
       name: symbolName,
       description: bare,
       type: 'futures',
-      session: '24x7',
-      timezone: MOEX_TIMEZONE,
+      session,
+      timezone,
       exchange,
       listed_exchange: exchange,
       currency_code: 'USDT',
@@ -2206,13 +2216,14 @@ export class AlorDatafeed implements IBasicDataFeed, IDatafeedQuotesApi {
       const precision = getPrecision(step)
       const pricescale = Number((10 ** precision).toFixed(precision))
 
+      const { session, timezone } = resolveChartSessionForTicker(symbol)
       const info: LibrarySymbolInfo = {
         ticker: symbol,
         name: String(security.shortname ?? symbol),
         description: String(security.description ?? security.shortname ?? symbol),
         type: normalizeSearchType(security.type, exchange),
-        session: MOEX_SESSION,
-        timezone: MOEX_TIMEZONE,
+        session,
+        timezone,
         exchange,
         listed_exchange: exchange,
         currency_code: String(security.currency ?? 'RUB'),
