@@ -1,7 +1,15 @@
 /**
- * Tab-хаб Hyperliquid public WS: allMids (dex) + candle + l2Book + trades, refcount.
+ * Tab-хаб Hyperliquid public WS: allMids (dex) + candle + l2 + trades, refcount.
  */
 import { hyperliquidDexFromCoin } from '@/api/hyperliquid-info'
+import {
+  applyHyperliquidL2Diff,
+  parseHyperliquidL2Message,
+  type HlBookLevel,
+  type HlOrderbook,
+} from '@/api/hyperliquid-l2'
+
+export type { HlBookLevel, HlOrderbook }
 
 const HL_WS_URL = 'wss://api.hyperliquid.xyz/ws'
 const RECONNECT_MS = 2_000
@@ -19,20 +27,6 @@ export interface HlWsCandle {
   low: number
   close: number
   volume: number
-}
-
-/** Уровень l2Book. */
-export interface HlBookLevel {
-  /** Цена */
-  price: number
-  /** Объём */
-  qty: number
-}
-
-/** Снимок стакана HL. */
-export interface HlOrderbook {
-  bids: HlBookLevel[]
-  asks: HlBookLevel[]
 }
 
 /** Публичная сделка HL для ленты стакана. */
@@ -92,6 +86,8 @@ let ws: WebSocket | null = null
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null
 let pingTimer: ReturnType<typeof setInterval> | null = null
 let intentionalClose = false
+/** Очередь кадров: сжатые l2-diff нельзя применять вразнобой. */
+let messageChain: Promise<void> = Promise.resolve()
 
 const dexRooms = new Map<string, DexRoom>()
 const candleRooms = new Map<string, CandleRoom>()
@@ -158,14 +154,14 @@ function unsubscribeCandle(coin: string, interval: string): void {
 function subscribeBook(coin: string): void {
   send({
     method: 'subscribe',
-    subscription: { type: 'l2Book', coin },
+    subscription: { type: 'l2', c: coin },
   })
 }
 
 function unsubscribeBook(coin: string): void {
   send({
     method: 'unsubscribe',
-    subscription: { type: 'l2Book', coin },
+    subscription: { type: 'l2', c: coin },
   })
 }
 
@@ -224,32 +220,12 @@ function ensureConnected(): void {
   }
 
   ws.onmessage = (ev) => {
-    try {
-      const frame = JSON.parse(String(ev.data)) as {
-        channel?: string
-        data?: unknown
-      }
-      if (!frame.channel || frame.channel === 'subscriptionResponse' || frame.channel === 'pong') {
-        return
-      }
-      if (frame.channel === 'allMids') {
-        handleAllMids(frame.data)
-        return
-      }
-      if (frame.channel === 'candle') {
-        handleCandle(frame.data)
-        return
-      }
-      if (frame.channel === 'l2Book') {
-        handleL2Book(frame.data)
-        return
-      }
-      if (frame.channel === 'trades') {
-        handleTrades(frame.data)
-      }
-    } catch (error) {
-      console.warn('HL WS message:', error)
-    }
+    const raw = String(ev.data)
+    messageChain = messageChain
+      .then(() => handleWsFrame(raw))
+      .catch((error) => {
+        console.warn('HL WS message:', error)
+      })
   }
 
   ws.onerror = () => {
@@ -290,6 +266,31 @@ function maybeCloseIdle(): void {
       // ignore
     }
     ws = null
+  }
+}
+
+async function handleWsFrame(raw: string): Promise<void> {
+  const frame = JSON.parse(raw) as {
+    channel?: string
+    data?: unknown
+  }
+  if (!frame.channel || frame.channel === 'subscriptionResponse' || frame.channel === 'pong') {
+    return
+  }
+  if (frame.channel === 'allMids') {
+    handleAllMids(frame.data)
+    return
+  }
+  if (frame.channel === 'candle') {
+    handleCandle(frame.data)
+    return
+  }
+  if (frame.channel === 'l2') {
+    await handleL2(frame.data)
+    return
+  }
+  if (frame.channel === 'trades') {
+    handleTrades(frame.data)
   }
 }
 
@@ -427,39 +428,10 @@ export function subscribeHyperliquidMids(
   }
 }
 
-function mapHlBookSide(raw: unknown, desc: boolean): HlBookLevel[] {
-  if (!Array.isArray(raw)) {
-    return []
-  }
-  const out: HlBookLevel[] = []
-  for (const row of raw) {
-    if (row == null || typeof row !== 'object') continue
-    const item = row as { px?: unknown; sz?: unknown }
-    const price = Number(item.px)
-    const qty = Number(item.sz)
-    if (!(price > 0) || !(qty > 0) || !Number.isFinite(price) || !Number.isFinite(qty)) continue
-    out.push({ price, qty })
-  }
-  return out.sort((a, b) => (desc ? b.price - a.price : a.price - b.price))
-}
-
-function handleL2Book(data: unknown): void {
-  if (!data || typeof data !== 'object') {
-    return
-  }
-  const payload = data as { coin?: unknown; levels?: unknown }
-  const coin = String(payload.coin ?? '').trim()
-  if (!coin) {
-    return
-  }
+function emitBook(coin: string, book: HlOrderbook): void {
   const room = bookRooms.get(coin)
   if (!room) {
     return
-  }
-  const levels = Array.isArray(payload.levels) ? payload.levels : []
-  const book: HlOrderbook = {
-    bids: mapHlBookSide(levels[0], true),
-    asks: mapHlBookSide(levels[1], false),
   }
   room.last = book
   for (const listener of room.listeners) {
@@ -471,8 +443,24 @@ function handleL2Book(data: unknown): void {
   }
 }
 
+async function handleL2(data: unknown): Promise<void> {
+  const parsed = await parseHyperliquidL2Message(data)
+  if (!parsed) {
+    return
+  }
+  if (parsed.kind === 'snapshot') {
+    emitBook(parsed.coin, parsed.book)
+    return
+  }
+  const room = bookRooms.get(parsed.diff.coin)
+  if (!room?.last) {
+    return
+  }
+  emitBook(parsed.diff.coin, applyHyperliquidL2Diff(room.last, parsed.diff))
+}
+
 /**
- * Подписка на l2Book Hyperliquid.
+ * Подписка на live L2 Hyperliquid (`l2`: снимок + diff ~0.5 с).
  */
 export function subscribeHyperliquidOrderbook(coin: string, onData: BookListener): () => void {
   const trimmed = coin.trim()
