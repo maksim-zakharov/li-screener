@@ -25,6 +25,7 @@ import {
 } from '@/chart/chart-plus-ticker-settings'
 import { createLocalChartSaveLoadAdapter } from '@/chart/chart-save-load-adapter'
 import { useChartAlertLines } from '@/chart/use-chart-alert-lines'
+import { useChartWeekendHighlight } from '@/chart/use-chart-weekend-highlight'
 import { useChartFairSiOverlay } from '@/chart/use-chart-fair-si-overlay'
 import { getArbSiTwapMarkTooltip } from '@/chart/arb-si-twap'
 import { useChartSiTwapOverlay } from '@/chart/use-chart-si-twap-overlay'
@@ -585,6 +586,7 @@ export function AlorChart({
   }, [symbol, chartReadyVersion])
 
   useChartAlertLines(widgetRef, symbol, chartReadyVersion)
+  useChartWeekendHighlight(widgetRef, symbol, chartReadyVersion)
   useChartFairSiOverlay(widgetRef, chartReadyVersion, symbol)
   const siTwap = useChartSiTwapOverlay(widgetRef, chartReadyVersion, symbol)
 

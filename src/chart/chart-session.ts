@@ -112,10 +112,21 @@ export function chartSessionPartsFromTicker(symbol: string): string[] {
 }
 
 /**
+ * Составной тикер MOEX + Hyperliquid (выходная сессия 09:30–19:00).
+ */
+export function shouldUseMoexHyperliquidChartSession(parts: readonly string[]): boolean {
+  return parts.some(isChartMoexSessionPart) && parts.some(isChartHyperliquidSessionPart)
+}
+
+/**
  * Сессия графика по ногам тикера.
  * По умолчанию 24×7. Любая MOEX-нога → текущая сессия MOEX. Форекс без MOEX → без выходных.
+ * MOEX + Hyperliquid: выходные 09:30–19:00.
  */
 export function resolveChartSession(parts: readonly string[]): ChartSessionInfo {
+  if (shouldUseMoexHyperliquidChartSession(parts)) {
+    return { session: TRADINGVIEW_MOEX_HYPERLIQUID_SESSION_MSK, timezone: CHART_SESSION_TZ }
+  }
   if (parts.some(isChartMoexSessionPart)) {
     return { session: TRADINGVIEW_MOEX_SESSION_MSK, timezone: CHART_SESSION_TZ }
   }
