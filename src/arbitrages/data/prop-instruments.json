@@ -1,0 +1,5650 @@
+{
+  "items": [
+    {
+      "ticker": "AAOIF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "ABNBF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "ADBEF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "AED-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "AED-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "AED-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "AFKS-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AFKS-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AFKS-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AFLT-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AFLT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AFLT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AFRICA-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AFRICA-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AFRICA-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AI92-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AI92-11.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AI92-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AI92-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AI92-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AI95-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AI95-11.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AI95-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AI95-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AI95-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ALABF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "ALIBABA-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ALIBABA-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ALIBABA-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ALRS-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ALRS-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ALRS-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ALUM-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ALUM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ALUM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AMD-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "AMD-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AMD-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "AMDF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AMZNF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ANTF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "APPF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ARGT-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ARGT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ARGT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ARMF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "ASML-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ASML-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ASML-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ASTR-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ASTRM-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ASTRM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ASTRM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AUDU-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AUDU-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "AUDU-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BAIDU-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BAIDU-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BAIDU-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BANE-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BANE-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BANE-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BEF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "BELUGA-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BELUGAM-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BELUGAM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BELUGAM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BIIBF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "BR-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BR-12.26",
+      "closeType": "all",
+      "closeTime": "18:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BR-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BR-4.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BR-5.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BR-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BR-7.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BR-8.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BRAZIL-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BRAZIL-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BRAZIL-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BRM-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BRM-12.26",
+      "closeType": "all",
+      "closeTime": "18:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BRM-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BRM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BRM-4.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BRM-5.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BRM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BRM-7.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BRM-8.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BSPB-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BSPB-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BSPB-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BSXF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BTC-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "BTC-11.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BTC-12.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "BTC-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "BTC-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "BTCUSDF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "BYN-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BYN-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "BYN-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CBOM-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CBOM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CBOM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CHINA-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CHINA-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CHINA-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CHMFM-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CHMFM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CHMFM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CIENF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "CMGF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CNI-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CNI-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CNY-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "CNY-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CNY-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "CNY-3.28",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CNY-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "CNY-6.28",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CNY-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CNYRUBF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "COCOA-11.26",
+      "closeType": "all",
+      "closeTime": "18:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "COCOA-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "COCOA-4.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "COFFEE-11.26",
+      "closeType": "all",
+      "closeTime": "18:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "COFFEE-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "COFFEE-4.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "COHRF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "COINF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "COPPER-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "COPPER-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "COPPER-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CORN-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CORN-4.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CRCLF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "CRDOF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "CRWDF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "CRWVF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "CVNAF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DASHF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DAX-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DAX-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DAX-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DDOGF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "DJ30-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DJ30-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DJ30-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DOMRF-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DOMRF-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DOMRF-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DTL-1.27",
+      "closeType": "none",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DTL-11.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DTL-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DTL-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DTL-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "DUOLF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "ECAD-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ED-12.26",
+      "closeType": "all",
+      "closeTime": "18:15",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "ED-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ED-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "ED-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "ED-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "EGBP-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "EJPY-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "EM-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "EM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "EM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ENPG-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ENPG-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ENPG-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ETH-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "ETH-11.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ETH-12.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "ETH-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "ETH-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "ETHA-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ETHAA-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ETHAA-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ETHUSDF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "EURM-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "EURM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "EURM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "EURRUBF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "Eu-12.26",
+      "closeType": "all",
+      "closeTime": "18:15",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "Eu-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "Eu-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "Eu-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "Eu-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FEES-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FEES-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FEES-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FESH-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FESH-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FESH-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FIXR-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FIXR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FIXR-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FLOT-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FLOT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FLOT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FNI-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "FNI-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GAZPF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "GAZR-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GAZR-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GAZR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GAZR-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GAZR-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GBPU-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GBPU-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GBPU-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GL-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GL-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GL-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GL-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GL-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GLDRUBF",
+      "closeType": "none",
+      "closeTime": "18:39",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "GMKN-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GMKN-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GMKN-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GOLD-12.26",
+      "closeType": "all",
+      "closeTime": "13:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GOLD-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GOLD-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GOLD-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GOLD-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GOLDM-12.26",
+      "closeType": "all",
+      "closeTime": "13:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GOLDM-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GOLDM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GOLDM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GOLDM-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "GTLBF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "HANG-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HANG-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HANG-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HEAD-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HEAD-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HEAD-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HKD-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HKD-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HKD-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HOME-12.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HOME-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HOME-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HOODF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HYDR-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HYDR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HYDR-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HYNIX-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HYNIX-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "HYNIX-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "IBIT-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "IBIT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "IBIT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "IMOEXF",
+      "closeType": "none",
+      "closeTime": "18:39",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "INDIA-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "INDIA-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "INDIA-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "INR-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "INR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "INR-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "INTCF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "IPO-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "IPO-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "IRAO-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "IRAO-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "IRAO-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "IRENF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "ISKJ-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ISKJ-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ISKJ-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "IVAT-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "IVAT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "IVAT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "JDCOM-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "JDCOM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "JDCOM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "KEYRATE-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "KEYRATE-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "KEYRATE-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "KMAZ-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "KMAZ-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "KMAZ-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "KOREA-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "KOREA-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "KOREA-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "KZT-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "KZT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "KZT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "LEAS-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "LENT-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "LENT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "LENT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "LITEF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "LKOH-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "LKOH-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "LKOH-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "LKOH-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "LKOH-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "LULUF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MAGN-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MAGN-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MAGN-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MDMG-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MDMG-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MDMG-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MGNT-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MGNT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MGNT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MIX-12.26",
+      "closeType": "all",
+      "closeTime": "18:15",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MIX-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MIX-12.28",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MIX-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MIX-3.28",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MIX-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MIX-6.28",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MIX-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MIX-9.28",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MMI-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "MMI-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MOEX-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MOEX-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MOEX-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MOEXCNY-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MOEXCNY-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MOEXCNY-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MRNAF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "MSTRF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "MTLR-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MTLR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MTLR-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MTSI-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MTSI-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MTSI-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MVID-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MVID-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MVID-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MXI-12.26",
+      "closeType": "all",
+      "closeTime": "18:15",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MXI-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MXI-12.28",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MXI-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MXI-3.28",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MXI-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MXI-6.28",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MXI-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "MXI-9.28",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NASD-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NASD-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NASD-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NASD-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NASD-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NBISF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NFLXF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NG-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NG-11.26",
+      "closeType": "all",
+      "closeTime": "13:55",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NG-12.26",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NG-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NG-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NG-4.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NG-5.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NG-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NG-7.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NGM-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NGM-11.26",
+      "closeType": "all",
+      "closeTime": "13:55",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NGM-12.26",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NGM-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NGM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NGM-4.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NGM-5.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NGM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NGM-7.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NICKEL-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NICKEL-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NICKEL-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NIKK-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NIKK-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NIKK-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NLMK-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NLMK-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NLMK-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NOTKM-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NOTKM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NOTKM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NOVARTIS-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NOVARTIS-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NOVARTIS-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "NOWF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "OGI-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "OGI-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ONF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "ORANGE-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ORANGE-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ORANGE-5.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "OZON-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "OZON-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "OZON-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PANWF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PDD-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PDD-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PDD-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PHOR-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PHOR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PHOR-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLD-12.26",
+      "closeType": "all",
+      "closeTime": "13:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLD-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLD-3.27",
+      "closeType": "none",
+      "closeTime": "23:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLD-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLD-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLDM-12.26",
+      "closeType": "all",
+      "closeTime": "13:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLDM-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLDM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLDM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLDM-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLT-12.26",
+      "closeType": "all",
+      "closeTime": "13:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLT-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLT-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLTM-12.26",
+      "closeType": "all",
+      "closeTime": "13:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLTM-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLTM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLTM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLTM-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLZLM-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLZLM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "PLZLM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "POSI-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "POSI-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "POSI-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "QQQF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "R2000-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "R2000-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "R2000-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RAGR-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RAGR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RAGR-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RASP-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RASP-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RASP-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RCBI-11.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RCBI-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RCBI-5.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RCBI-8.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RDDTF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "RENI-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RENI-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RENI-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RGBI-12.26",
+      "closeType": "all",
+      "closeTime": "18:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RGBI-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RGBI-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RGBI-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RGBI-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RGBIF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "RNFT-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RNFT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RNFT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ROSN-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ROSN-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ROSN-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ROSN-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ROSN-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTKM-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTKM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTKM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTKMP-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTKMP-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTKMP-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTS-12.26",
+      "closeType": "all",
+      "closeTime": "18:15",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTS-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTS-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTS-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTS-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTSM-12.26",
+      "closeType": "all",
+      "closeTime": "18:15",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTSM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RTSM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RUAL-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RUAL-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RUAL-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RUONIA-12.26",
+      "closeType": "all",
+      "closeTime": "18:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RUONIA-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RUONIA-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RUONIA-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RUONIA-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RVI-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RVI-11.26",
+      "closeType": "all",
+      "closeTime": "18:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RVI-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "RVI-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SAMSUNG-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SAMSUNG-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SAMSUNG-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SAP-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SAP-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SAP-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SAUDI-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SAUDI-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SAUDI-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SBERF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "SBPR-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SBPR-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SBPR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SBPR-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SBPR-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SBRF-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SBRF-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SBRF-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SBRF-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SBRF-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SFIN-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SFIN-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SFIN-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SGZH-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SGZH-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SGZH-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SHOPF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "SIBN-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SIBN-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SIBN-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SILV-12.26",
+      "closeType": "all",
+      "closeTime": "13:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SILV-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SILV-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SILV-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SILV-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SILVM-12.26",
+      "closeType": "all",
+      "closeTime": "13:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SILVM-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SILVM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SILVM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SILVM-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SL-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SL-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SL-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SLVRUBF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "SMCIF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SMLT-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SMLT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SMLT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SNDKF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SNGP-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SNGP-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SNGP-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SNGR-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SNGR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SNGR-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SNOWF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "SOFL-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SOFL-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SOFL-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SOL-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "SOL-11.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SOL-12.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "SOL-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "SOL-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "SOLUSDF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "SONY-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SONY-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SONY-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SOXQ-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SOXQ-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SOXQ-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SOYBEAN-12.26",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SOYBEAN-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SOYBEAN-4.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SP500F",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "SPBE-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SPBE-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SPBE-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SPOTF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "SPYF-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SPYF-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SPYF-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SPYF-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SPYF-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "STOX-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "STOX-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "STOX-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SUGAR-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SUGAR-12.26",
+      "closeType": "all",
+      "closeTime": "18:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SUGAR-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SUGR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SUGR-5.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SVCB-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SVCB-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "SVCB-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "Si-12.26",
+      "closeType": "all",
+      "closeTime": "18:15",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "Si-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "Si-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "Si-3.28",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "Si-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "Si-6.28",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "Si-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "T-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "T-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "T-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TATN-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TATN-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TATN-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TATP-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TATP-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TATP-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TEAMF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "TENCENT-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TENCENT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TENCENT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TLT-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TLT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TLT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TOYOTA-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TOYOTA-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TOYOTA-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TRNF-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TRNF-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TRNF-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TRX-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TRX-11.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TRX-12.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TRX-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TRX-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TRXUSDF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TRY-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TRY-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TRY-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TSLAF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TSM-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TSM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TSM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TTF-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TTF-11.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TTF-12.26",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TTF-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "TTWOF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "UBERF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UCAD-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UCAD-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UCAD-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UCHF-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UCHF-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UCHF-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UCNY-12.26",
+      "closeType": "all",
+      "closeTime": "18:15",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "UCNY-12.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UCNY-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "UCNY-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "UCNY-9.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1.5"
+    },
+    {
+      "ticker": "UF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "UINR-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UINR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UINR-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UJPY-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UJPY-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UJPY-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UKZT-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UKZT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UPRO-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UPRO-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UPRO-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "USDM-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "USDM-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "USDM-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "USDRUBF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "2"
+    },
+    {
+      "ticker": "UTRY-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "UTRY-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "VKCO-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "VKCO-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "VKCO-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "VTBR-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "VTBR-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "VTBR-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WHEAT-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WHEAT-11.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WHEAT-12.26",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WHEAT-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WHEAT-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WHEAT-4.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WHEAT-5.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WHEAT-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WHEAT-7.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WHEAT-8.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": false,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WTI-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WTI-11.26",
+      "closeType": "all",
+      "closeTime": "13:55",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WTI-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WTI-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WTI-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WTI-4.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WTI-5.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WTI-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WUSH-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WUSH-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "WUSH-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "X5-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "X5-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "X5-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "XIA-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "XIA-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "XIA-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "XRP-1.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "XRP-11.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "XRP-12.26",
+      "closeType": "all",
+      "closeTime": "18:30",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "XRP-2.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "XRP-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "XRPUSDF",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "YDEX-12.26",
+      "closeType": "all",
+      "closeTime": "17:00",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "YDEX-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "YDEX-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ZINC-12.26",
+      "closeType": "all",
+      "closeTime": "13:40",
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ZINC-3.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    },
+    {
+      "ticker": "ZINC-6.27",
+      "closeType": "none",
+      "closeTime": null,
+      "autoCloseEnabled": true,
+      "shortSellingRestricted": false,
+      "marginCoefficient": "1"
+    }
+  ],
+  "commissionRates": {
+    "stockTakerPercent": "0.0442",
+    "stockMakerPercent": "0.0052",
+    "futuresTakerMultiplier": "1.8",
+    "futuresFixedRub": "0.18"
+  }
+}

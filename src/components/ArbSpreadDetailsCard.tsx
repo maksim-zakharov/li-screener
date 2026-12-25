@@ -32,6 +32,10 @@ import {
 } from '@/arbitrages/moex-futures-repo'
 import { calcExternalLegMarginRub } from '@/arbitrages/arb-external-leg-volume'
 import { isExternalArbLegCode } from '@/arbitrages/arb-leg-catalog'
+import {
+  calcPropMoexGoRub,
+  resolvePropMarginCoefficient,
+} from '@/arbitrages/prop-margin-coefficient'
 import { resolveLegFundingHistorySpec } from '@/arbitrages/leg-funding-history'
 import { useCexLegMeta } from '@/arbitrages/useCexLegMeta'
 import { useLegFunding } from '@/arbitrages/useLegFunding'
@@ -179,9 +183,10 @@ export function ArbSpreadDetailsCard({
 
   const rows = codes.map((code, idx) => {
     const qty = lots[idx] ?? 0
-    const moexGo = marginByCode[code]
+    const exchangeGo = marginByCode[code]
     const cex = cexMetaByCode.get(code)
     const isExternal = isExternalArbLegCode(code)
+    const propCoef = isExternal ? 1 : resolvePropMarginCoefficient(code)
     const mult =
       isExternal && cex?.contractMultiplier != null && cex.contractMultiplier > 0
         ? cex.contractMultiplier
@@ -192,12 +197,9 @@ export function ArbSpreadDetailsCard({
         ? rawVolume * mult
         : null
     const volume = volumePerLot != null && qty > 0 ? volumePerLot * qty : null
-    const go =
-      moexGo != null && moexGo > 0
-        ? moexGo
-        : isExternal
-          ? calcExternalLegMarginRub(rawVolume, cex?.maxLeverage, mult)
-          : null
+    const go = isExternal
+      ? calcExternalLegMarginRub(rawVolume, cex?.maxLeverage, mult)
+      : calcPropMoexGoRub(exchangeGo, code)
     const margin = go != null && qty > 0 ? go * qty : null
     return {
       code,
@@ -206,6 +208,7 @@ export function ArbSpreadDetailsCard({
       volume,
       margin,
       isExternal,
+      propCoef,
     }
   })
 
@@ -220,7 +223,7 @@ export function ArbSpreadDetailsCard({
     (loading || cexMetaLoading) && rows.some((row) => row.go == null) && !hasAnyMargin
   const waitingVolumes = loading && rows.some((row) => row.volume == null) && !hasAnyVolume
 
-  /** РЕПО только по MOEX-ногам (биржевое ГО), без CEX. */
+  /** РЕПО только по MOEX-ногам (ГО пропа = биржевое × коэф), без CEX. */
   const moexMarginTotal = rows
     .filter((row) => !row.isExternal && row.margin != null)
     .reduce((sum, row) => sum + (row.margin ?? 0), 0)
@@ -381,6 +384,11 @@ export function ArbSpreadDetailsCard({
               >
                 <span className="truncate font-medium text-foreground" title={code}>
                   {code}
+                  {!isExternalArbLegCode(code) ? (
+                    <span className="ml-1 font-normal text-muted-foreground">
+                      ×{formatPropCoef(resolvePropMarginCoefficient(code))}
+                    </span>
+                  ) : null}
                 </span>
                 <Input
                   type="number"
@@ -407,7 +415,8 @@ export function ArbSpreadDetailsCard({
               <TableRow>
                 <TableHead>Нога</TableHead>
                 <TableHead className="text-right">Лоты</TableHead>
-                <TableHead className="text-right">ГО, ₽</TableHead>
+                <TableHead className="text-right">Коэф</TableHead>
+                <TableHead className="text-right">ГО пропа, ₽</TableHead>
                 <TableHead className="text-right">Маржа, ₽</TableHead>
                 <TableHead className="text-right">Объём, ₽</TableHead>
               </TableRow>
@@ -419,7 +428,24 @@ export function ArbSpreadDetailsCard({
                     {row.code}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">{row.qty}</TableCell>
-                  <TableCell className="text-right tabular-nums text-muted-foreground">
+                  <TableCell
+                    className="text-right tabular-nums"
+                    title={
+                      row.isExternal
+                        ? undefined
+                        : `Коэффициент маржи пропа ${formatPropCoef(row.propCoef)}`
+                    }
+                  >
+                    {row.isExternal ? '—' : `×${formatPropCoef(row.propCoef)}`}
+                  </TableCell>
+                  <TableCell
+                    className="text-right tabular-nums text-muted-foreground"
+                    title={
+                      !row.isExternal && row.propCoef !== 1
+                        ? `Биржевое ГО × коэф. пропа ${formatPropCoef(row.propCoef)}`
+                        : undefined
+                    }
+                  >
                     {(loading || (row.isExternal && cexMetaLoading)) && row.go == null
                       ? '…'
                       : formatRub(row.go)}
@@ -440,6 +466,7 @@ export function ArbSpreadDetailsCard({
                 <TableCell className="font-medium">Итого</TableCell>
                 <TableCell />
                 <TableCell />
+                <TableCell />
                 <TableCell className="text-right font-medium tabular-nums">
                   {waitingMargins ? '…' : formatRub(hasAnyMargin ? totalMargin : null)}
                 </TableCell>
@@ -449,6 +476,11 @@ export function ArbSpreadDetailsCard({
               </TableRow>
             </TableFooter>
           </Table>
+          {rows.some((row) => !row.isExternal) ? (
+            <div className="mt-1 text-[11px] text-muted-foreground">
+              ГО пропа = биржевое ГО × коэффициент маржи
+            </div>
+          ) : null}
 
           {hasMoexMargin ? (
             <div className="mt-3 space-y-1.5">
@@ -1148,6 +1180,11 @@ function formatRub(value: number | null): string {
   return `${value.toLocaleString('ru-RU', {
     maximumFractionDigits: 0,
   })} ₽`
+}
+
+/** Коэффициент пропа: 2 или 1,5. */
+function formatPropCoef(value: number): string {
+  return value.toLocaleString('ru-RU', { maximumFractionDigits: 2 })
 }
 
 /** Годовая ставка как процент. */
