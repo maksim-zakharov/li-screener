@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   isEdFxTriple,
+  isEurSiFxPair,
   isFxCnyrubfPair,
   isFxproCnhTriple,
   isSiCnyFxPair,
   isUcnyFxTriple,
   resolveEdFuturesCode,
   resolveEdFxTripleLotRatios,
+  resolveEurSiPairLotRatios,
   resolveFxCnyrubfPairLotRatios,
   resolveFxproCnhTripleLotRatios,
   resolveMetalFuturesCode,
@@ -50,6 +52,7 @@ const POLL_MS = 30_000
  * - SI/CNY/UCNY — средняя CNY-нога от LAST UCNY;
  * - SI|EU/CNY — CNY = LAST(left)/LAST(CNY)/1000 (Alor REST → WS);
  * - USDRUBF|EURRUBF/CNYRUBF — CNYRUBF = LAST(FX)/LAST(CNYRUBF);
+ * - EURRUBF|EU / SI — SI = LAST(EUR)/LAST(SI) (ISS);
  * - иначе исходные lotRatios пары.
  */
 export function useMetalTripleLots(
@@ -83,15 +86,17 @@ export function useMetalTripleLots(
   const fxproCnhTriple = useMemo(() => isFxproCnhTriple(codes), [codes])
   const siCnyPair = useMemo(() => isSiCnyFxPair(codes), [codes])
   const fxCnyrubfPair = useMemo(() => isFxCnyrubfPair(codes), [codes])
+  const eurSiPair = useMemo(() => isEurSiFxPair(codes), [codes])
   const twoLegAlorPair = siCnyPair || fxCnyrubfPair
+  const twoLegPair = twoLegAlorPair || eurSiPair
   const edCode = useMemo(() => (edTriple ? resolveEdFuturesCode(codes) : null), [codes, edTriple])
   const ucnyCode = useMemo(
     () => (ucnyTriple ? resolveUcnyFuturesCode(codes) : null),
     [codes, ucnyTriple],
   )
   const fxproCnhCode = fxproCnhTriple ? (codes[2] ?? null) : null
-  const leftCode = twoLegAlorPair ? (codes[0] ?? null) : null
-  const rightCode = twoLegAlorPair ? (codes[1] ?? null) : null
+  const leftCode = twoLegPair ? (codes[0] ?? null) : null
+  const rightCode = twoLegPair ? (codes[1] ?? null) : null
   const quoteCode = metalCode ?? edCode ?? ucnyCode ?? fxproCnhCode ?? leftCode
   const quoteLabel =
     metalCode != null
@@ -110,7 +115,9 @@ export function useMetalTripleLots(
               ? `${leftCode?.split('-')[0] ?? 'FX'}/CNY`
               : fxCnyrubfPair
                 ? `${leftCode}/${rightCode}`
-                : null
+                : eurSiPair
+                  ? 'EURUSD'
+                  : null
 
   const [quotePrice, setQuotePrice] = useState<number | null>(null)
   const [rightLast, setRightLast] = useState<number | null>(null)
@@ -119,7 +126,9 @@ export function useMetalTripleLots(
   /** SI/CNY и FX/CNYRUBF: Alor REST-снимок сразу, затем WS. */
   useEffect(() => {
     if (!twoLegAlorPair || !leftCode || !rightCode) {
-      setRightLast(null)
+      if (!eurSiPair) {
+        setRightLast(null)
+      }
       return
     }
     if (!getAlorRefreshToken()) {
@@ -181,7 +190,60 @@ export function useMetalTripleLots(
         unsub()
       }
     }
-  }, [leftCode, rightCode, twoLegAlorPair])
+  }, [eurSiPair, leftCode, rightCode, twoLegAlorPair])
+
+  /** EUR/SI: LAST обеих ног с ISS (без Alor token тоже считается). */
+  useEffect(() => {
+    if (!eurSiPair || !leftCode || !rightCode) {
+      return
+    }
+
+    let cancelled = false
+    let timer: ReturnType<typeof setInterval> | undefined
+
+    setQuotePrice(null)
+    setRightLast(null)
+
+    const load = async (showLoading: boolean) => {
+      if (showLoading) {
+        setLoading(true)
+      }
+      try {
+        const [leftLast, siLast] = await Promise.all([
+          fetchMoexIssLast(leftCode),
+          fetchMoexIssLast(rightCode),
+        ])
+        if (cancelled) {
+          return
+        }
+        if (leftLast != null && leftLast > 0) {
+          setQuotePrice(leftLast)
+        }
+        if (siLast != null && siLast > 0) {
+          setRightLast(siLast)
+        }
+        setLoading(false)
+      } catch (err) {
+        if (cancelled) {
+          return
+        }
+        console.warn('LAST ISS для лотностей EUR/SI:', leftCode, rightCode, err)
+        setLoading(false)
+      }
+    }
+
+    void load(true)
+    timer = setInterval(() => {
+      void load(false)
+    }, POLL_MS)
+
+    return () => {
+      cancelled = true
+      if (timer) {
+        clearInterval(timer)
+      }
+    }
+  }, [eurSiPair, leftCode, rightCode])
 
   /** Forex CNH (FXPRO / Vantage / BybitFX): quotes hub. */
   useEffect(() => {
@@ -290,7 +352,7 @@ export function useMetalTripleLots(
 
   /** Металл / ED / UCNY: ISS REST poll. */
   useEffect(() => {
-    if (twoLegAlorPair || fxproCnhTriple) {
+    if (twoLegAlorPair || fxproCnhTriple || eurSiPair) {
       return
     }
 
@@ -336,7 +398,7 @@ export function useMetalTripleLots(
         clearInterval(timer)
       }
     }
-  }, [quoteCode, twoLegAlorPair, fxproCnhTriple])
+  }, [quoteCode, twoLegAlorPair, fxproCnhTriple, eurSiPair])
 
   const resolved = useMemo(() => {
     if (metalKind) {
@@ -357,12 +419,16 @@ export function useMetalTripleLots(
     if (fxCnyrubfPair) {
       return resolveFxCnyrubfPairLotRatios(quotePrice, rightLast)
     }
+    if (eurSiPair) {
+      return resolveEurSiPairLotRatios(quotePrice, rightLast)
+    }
     return {
       lotRatios: pair.lotRatios,
       defaultBaseLots: pair.defaultBaseLots,
     }
   }, [
     edTriple,
+    eurSiPair,
     fxCnyrubfPair,
     fxproCnhTriple,
     metalKind,
@@ -374,17 +440,23 @@ export function useMetalTripleLots(
     ucnyTriple,
   ])
 
+  const eurUsdQuote =
+    eurSiPair && quotePrice != null && rightLast != null && rightLast > 0
+      ? (quotePrice >= 1000 ? quotePrice / 1000 : quotePrice) /
+        (rightLast >= 1000 ? rightLast / 1000 : rightLast)
+      : null
+
   return {
     lotRatios: resolved.lotRatios,
     defaultBaseLots: resolved.defaultBaseLots,
     metalUsdPrice: metalKind ? quotePrice : null,
     metalCode: metalKind ? metalCode : null,
-    quotePrice,
-    quoteCode,
+    quotePrice: eurSiPair ? eurUsdQuote : quotePrice,
+    quoteCode: eurSiPair && leftCode && rightCode ? `${leftCode}/${rightCode}` : quoteCode,
     quoteLabel,
     loading:
       Boolean(quoteCode) &&
       loading &&
-      (twoLegAlorPair ? quotePrice == null || rightLast == null : quotePrice == null),
+      (twoLegPair ? quotePrice == null || rightLast == null : quotePrice == null),
   }
 }

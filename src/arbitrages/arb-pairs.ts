@@ -265,6 +265,27 @@ export function isSiCnyFxPair(codes: readonly string[]): boolean {
   return /^(SI|EU)-\d/i.test(codes[0]!) && /^CNY-\d/i.test(codes[1]!)
 }
 
+/**
+ * Синтетика EURUSD: EURRUBF|EU-* / SI-* (€1000 / $1000).
+ * 1 EUR ↔ LAST(EUR) / LAST(SI) лотов SI.
+ */
+export function isEurSiFxPair(codes: readonly string[]): boolean {
+  if (codes.length !== 2) {
+    return false
+  }
+  const left = codes[0]!
+  const right = codes[1]!
+  const leftOk = left.toUpperCase() === 'EURRUBF' || /^EU-\d/i.test(left)
+  return leftOk && /^SI-\d/i.test(right)
+}
+
+/**
+ * Котировка EUR/SI: вечник ~88, фьючерс ~88000 → рубли за 1 единицу валюты.
+ */
+function normalizeThousandFxLast(last: number): number {
+  return last >= 1000 ? last / 1000 : last
+}
+
 /** Префикс forex-брокера в тикере арбитража. */
 export type ArbForexBrokerPrefix =
   | 'FXPRO'
@@ -669,6 +690,45 @@ export function resolveSiCnyPairLotRatios(
 /** Пара SI|EU/CNY: вторая нога пересчитывается от LAST left и LAST CNY. */
 function siCnyFxPair(ticker: string, description = ''): ArbPair {
   const { lotRatios, defaultBaseLots } = resolveSiCnyPairLotRatios(null, null)
+  return {
+    id: ticker,
+    ticker,
+    label: ticker.replace(/\*/g, '×').replace(/\//g, ' / '),
+    description,
+    lotRatios,
+    defaultBaseLots,
+  }
+}
+
+/**
+ * Лотности EURRUBF|EU / SI: на 1 EUR лотов SI = LAST(EUR) / LAST(SI)
+ * после нормализации тысячного масштаба фьючерсов.
+ */
+export function resolveEurSiPairLotRatios(
+  leftLast: number | null | undefined,
+  siLast: number | null | undefined,
+): { lotRatios: number[]; defaultBaseLots: number } {
+  if (
+    leftLast == null ||
+    siLast == null ||
+    !Number.isFinite(leftLast) ||
+    !Number.isFinite(siLast) ||
+    !(leftLast > 0) ||
+    !(siLast > 0)
+  ) {
+    return { lotRatios: [1, 1], defaultBaseLots: 1 }
+  }
+  const leftNorm = normalizeThousandFxLast(leftLast)
+  const siNorm = normalizeThousandFxLast(siLast)
+  if (!(siNorm > 0)) {
+    return { lotRatios: [1, 1], defaultBaseLots: 1 }
+  }
+  return { lotRatios: [1, leftNorm / siNorm], defaultBaseLots: 1 }
+}
+
+/** Пара EUR/SI: вторая нога пересчитывается от LAST обеих ног. */
+function eurSiFxPair(ticker: string, description = ''): ArbPair {
+  const { lotRatios, defaultBaseLots } = resolveEurSiPairLotRatios(null, null)
   return {
     id: ticker,
     ticker,
@@ -1134,9 +1194,9 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   calendarPair('SI-6.27/USDRUBF'),
   calendarPair('EU-3.27/EURRUBF'),
   calendarPair('EU-6.27/EURRUBF'),
-  /** Вечный EUR vs квартальный SI: синтетика EURUSD, лоты 1:1. */
-  calendarPair('EURRUBF/SI-3.27', 'EURRUBF/SI · синтетика EURUSD'),
-  calendarPair('EURRUBF/SI-6.27', 'EURRUBF/SI · синтетика EURUSD'),
+  /** Вечный EUR vs квартальный SI: синтетика EURUSD, SI = LAST(EUR)/LAST(SI). */
+  eurSiFxPair('EURRUBF/SI-3.27', 'EURRUBF/SI · синтетика EURUSD'),
+  eurSiFxPair('EURRUBF/SI-6.27', 'EURRUBF/SI · синтетика EURUSD'),
   calendarPair('MIX-3.27/IMOEXF'),
   // Crypto-вечники vs текущий + следующий датированный (ISS: *-3.27 / *-1.27)
   calendarPair('BTCUSDF/BTC-12.26'),
@@ -1157,9 +1217,9 @@ export const ARB_FOREX_PAIRS: ArbPair[] = [
   siCnyFxPair('EU-6.27/CNY-6.27'),
   siCnyFxPair('EU-3.27/CNY-6.27'),
   siCnyFxPair('EU-6.27/CNY-3.27'),
-  /** Синтетика EURUSD: EU €1000 / SI $1000, лоты 1:1. */
-  calendarPair('EU-3.27/SI-3.27', 'EU/SI · синтетика EURUSD'),
-  calendarPair('EU-6.27/SI-6.27', 'EU/SI · синтетика EURUSD'),
+  /** Синтетика EURUSD: EU €1000 / SI $1000, SI = LAST(EU)/LAST(SI). */
+  eurSiFxPair('EU-3.27/SI-3.27', 'EU/SI · синтетика EURUSD'),
+  eurSiFxPair('EU-6.27/SI-6.27', 'EU/SI · синтетика EURUSD'),
   fxCnyrubfPair('USDRUBF/CNYRUBF'),
   fxCnyrubfPair('EURRUBF/CNYRUBF'),
   edFxTriplePair('EURRUBF/USDRUBF/ED-3.27'),
@@ -2035,7 +2095,7 @@ export function normalizeCustomArbTicker(raw: string): string {
 
 /**
  * Собирает ArbPair из произвольного композитного тикера.
- * Лотности: известные тройники (металл / ED / UCNY / FXPRO CNH) — как builtin;
+ * Лотности: известные тройники (металл / ED / UCNY / FXPRO CNH) и EUR/SI — как builtin;
  * иначе 1:1 по числу ног.
  */
 export function tickerToCustomArbPair(raw: string): ArbPair | null {
@@ -2058,6 +2118,9 @@ export function tickerToCustomArbPair(raw: string): ArbPair | null {
   }
   if (isFxproCnhTriple(codes)) {
     return fxproCnhTriplePair(ticker, description)
+  }
+  if (isEurSiFxPair(codes)) {
+    return eurSiFxPair(ticker, description)
   }
   if (
     codes.length >= 3 &&

@@ -149,7 +149,7 @@ describe('ARB_FOREX_PAIRS SL/SI/SILV', () => {
 })
 
 describe('ARB_FOREX_PAIRS EU/SI', () => {
-  it('содержит EU-3.27/SI-3.27 и EU-6.27/SI-6.27 с лотностью 1:1', () => {
+  it('содержит EU-3.27/SI-3.27 и EU-6.27/SI-6.27 с запасной лотностью 1:1', () => {
     const near = ARB_FOREX_PAIRS.find((item) => item.ticker === 'EU-3.27/SI-3.27')
     const next = ARB_FOREX_PAIRS.find((item) => item.ticker === 'EU-6.27/SI-6.27')
     expect(near).toMatchObject({
@@ -162,7 +162,7 @@ describe('ARB_FOREX_PAIRS EU/SI', () => {
     })
   })
 
-  it('содержит EURRUBF/SI-3.27 и EURRUBF/SI-6.27 с лотностью 1:1', () => {
+  it('содержит EURRUBF/SI-3.27 и EURRUBF/SI-6.27 с запасной лотностью 1:1', () => {
     const near = ARB_FOREX_PAIRS.find((item) => item.ticker === 'EURRUBF/SI-3.27')
     const next = ARB_FOREX_PAIRS.find((item) => item.ticker === 'EURRUBF/SI-6.27')
     expect(near).toMatchObject({
