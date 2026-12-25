@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react'
 import { ClusterChartPanel } from '@/ClusterChart/ClusterChartPanel'
-import { Tabs } from '@/components/ui/tabs'
-import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
+import { Tabs } from '@max89701/react-bybit-uikit/tabs'
+import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs'
 import { cn } from '@/lib/utils'
 import { isReplayPageEnabled } from '@/replay-page-access'
 import {

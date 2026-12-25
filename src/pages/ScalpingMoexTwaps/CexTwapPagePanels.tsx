@@ -3,7 +3,7 @@ import React, { memo, useCallback, useEffect, useMemo, useState, useSyncExternal
 import { useTranslation } from 'react-i18next';
 import { PanelLeft } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
-import { Button } from '../../components/ui/button';
+import { Button } from '@max89701/react-bybit-uikit/button';
 import type {
   AlorServerIceLevel,
   AlorServerSizeHit,

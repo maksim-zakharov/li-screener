@@ -17,7 +17,7 @@ import {
   tickerToCustomArbPair,
   type ArbForexAvailability,
 } from '@/arbitrages/arb-pairs'
-import { Button } from '@/components/ui/button'
+import { Button } from '@max89701/react-bybit-uikit/button'
 import {
   Dialog,
   DialogBody,
@@ -25,14 +25,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Input } from '@max89701/react-bybit-uikit/input'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
+} from '@max89701/react-bybit-uikit/select'
 import { cn } from '@/lib/utils'
 import {
   resolveSymbolSearchNeedle,

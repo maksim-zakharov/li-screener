@@ -2,7 +2,7 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
 import { Filter } from 'lucide-react';
-import { Button } from '../../components/ui/button';
+import { Button } from '@max89701/react-bybit-uikit/button';
 import { cn } from '../../lib/utils';
 
 export interface TwapBottomListHeaderProps {

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useEffect, useMemo } from 'react';
-import { Button } from '../../components/ui/button';
+import { Button } from '@max89701/react-bybit-uikit/button';
 import { ChartAtrBadgeView } from '../../components/ChartAtrBadgeView';
 import { ChartTwapBadgesView } from '../../components/ChartTwapBadgesView';
 import {

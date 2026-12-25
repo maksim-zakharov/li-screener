@@ -1,7 +1,7 @@
 ﻿import type { ComponentProps } from 'react'
 import { Grid3x3 } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Button } from '@max89701/react-bybit-uikit/button'
+import { Popover, PopoverContent, PopoverTrigger } from '@max89701/react-bybit-uikit/popover'
 import {
   GridSizeSelector,
   type GridSize,

@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useEffect, useMemo, useState } from 'react';
-import { Switch } from '../../components/ui/switch';
+import { Switch } from '@max89701/react-bybit-uikit/switch';
 import { cn } from '../../lib/utils';
 import {
   runSyntheticOrderbookBench,

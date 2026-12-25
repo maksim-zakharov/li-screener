@@ -9,11 +9,11 @@ import {
   Snowflake,
   Zap,
 } from 'lucide-react';
-import { Button } from '../../components/ui/button';
-import { Label } from '../../components/ui/label';
-import { Spinner } from '../../components/ui/spinner';
-import { Tabs } from '../../components/ui/tabs';
-import { UnderlineTabsList, UnderlineTabsTrigger } from '../../components/ui/underline-tabs';
+import { Button } from '@max89701/react-bybit-uikit/button';
+import { Label } from '@max89701/react-bybit-uikit/label';
+import { Spinner } from '@max89701/react-bybit-uikit/spinner';
+import { Tabs } from '@max89701/react-bybit-uikit/tabs';
+import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs';
 import { cn } from '../../lib/utils';
 import { formatChartIceAge } from '../../components/TWChart/modules/chart-ice-overlays/chart-ice-overlays';
 import { isMoexAlgoPatternConfirmed } from '../ScalpingMoex/detection/moex-algo-detection';

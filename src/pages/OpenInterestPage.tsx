@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { OiChart } from '@/components/OiChart'
-import { Tabs } from '@/components/ui/tabs'
-import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
+import { Tabs } from '@max89701/react-bybit-uikit/tabs'
+import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs'
 
 const OI_TABS = [
   'SI-12.26',

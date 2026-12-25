@@ -1,10 +1,10 @@
 // @ts-nocheck
 import React, { useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
-import { Button } from '../../components/ui/button';
-import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../../components/ui/table';
-import { Tabs, TabsContent } from '../../components/ui/tabs';
-import { UnderlineTabsList, UnderlineTabsTrigger } from '../../components/ui/underline-tabs';
+import { Button } from '@max89701/react-bybit-uikit/button';
+import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@max89701/react-bybit-uikit/table';
+import { Tabs, TabsContent } from '@max89701/react-bybit-uikit/tabs';
+import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs';
 import { cn } from '../../lib/utils';
 import type { ReplayMoexPnlScale } from './replay-strategy-engine';
 import {

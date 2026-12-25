@@ -4,11 +4,12 @@ import { fileURLToPath } from 'node:url';
 
 /** Локальные пакеты scalp-libs, которые веб-сборка берёт из GitHub Packages. */
 const PACKAGES = [
-  'canvas-chart',
-  'cluster-chart',
-  'scalp-core',
-  'scalping-orderbook',
-  'twap-detect',
+  { name: 'canvas-chart', version: '^0.1.4' },
+  { name: 'cluster-chart', version: '^0.1.4' },
+  { name: 'react-bybit-uikit', version: '^0.1.0' },
+  { name: 'scalp-core', version: '^0.1.4' },
+  { name: 'scalping-orderbook', version: '^0.1.4' },
+  { name: 'twap-detect', version: '^0.1.4' },
 ];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -20,12 +21,12 @@ if (!pkg.dependencies) {
   throw new Error('В package.json нет dependencies');
 }
 
-for (const shortName of PACKAGES) {
+for (const { name: shortName, version } of PACKAGES) {
   const localName = `@max89701/${shortName}`;
   if (!pkg.dependencies[localName]) {
     throw new Error(`В package.json нет ${localName}`);
   }
-  pkg.dependencies[localName] = `npm:@maksim-zakharov/${shortName}@^0.1.4`;
+  pkg.dependencies[localName] = `npm:@maksim-zakharov/${shortName}@${version}`;
 }
 
 fs.writeFileSync(pkgPath, `${JSON.stringify(pkg, null, 2)}\n`);

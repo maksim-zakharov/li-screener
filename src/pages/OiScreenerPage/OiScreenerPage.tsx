@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@max89701/react-bybit-uikit/button'
 import { cn } from '@/lib/utils'
 import { OiScreenerCard } from '@/pages/OiScreenerPage/OiScreenerCard'
 import {

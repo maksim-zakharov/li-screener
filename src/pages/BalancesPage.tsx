@@ -35,7 +35,7 @@ import {
   useCassandraFinRezConnected,
   useCassandraFinRezSync,
 } from '@/trade/cassandra-trade/useCassandraPositionsSync'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@max89701/react-bybit-uikit/card'
 
 function formatMoney(value: number, digits = 2): string {
   if (!Number.isFinite(value)) {

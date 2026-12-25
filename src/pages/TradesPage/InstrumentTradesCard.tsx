@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { XIcon } from 'lucide-react'
 import { List, type RowComponentProps } from 'react-window'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
+import { Card, CardContent, CardHeader, CardTitle } from '@max89701/react-bybit-uikit/card'
 import { cn } from '@/lib/utils'
 import {
   TRADES_AGGREGATE_MS,

@@ -4,16 +4,16 @@ import { useTranslation } from 'react-i18next';
 import { ChevronDown, ChevronUp, Filter, PanelLeftClose, Search } from 'lucide-react';
 import { List, type RowComponentProps } from 'react-window';
 import { formatVolume24h } from '../../CryptoArbs/cryptoArbsFormatters';
-import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { Spinner } from '../../components/ui/spinner';
-import { Tabs } from '../../components/ui/tabs';
-import { Table, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { Button } from '@max89701/react-bybit-uikit/button';
+import { Input } from '@max89701/react-bybit-uikit/input';
+import { Spinner } from '@max89701/react-bybit-uikit/spinner';
+import { Tabs } from '@max89701/react-bybit-uikit/tabs';
+import { Table, TableHead, TableHeader, TableRow } from '@max89701/react-bybit-uikit/table';
 import {
   UnderlineTabsList,
   UnderlineTabsTrigger,
   underlineTabsListClassName,
-} from '../../components/ui/underline-tabs';
+} from '@max89701/react-bybit-uikit/underline-tabs';
 import { cn } from '../../lib/utils';
 import type { CexTwapSymbolListRow } from './cex-twap-symbol-list';
 import type { CexTwapSymbolSortDir, CexTwapSymbolSortKey, CexTwapSymbolSortState } from './cex-twap-symbol-sort';

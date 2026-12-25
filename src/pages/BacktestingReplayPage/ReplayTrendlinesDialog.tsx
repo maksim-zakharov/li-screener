@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
-import { Button } from '../../components/ui/button';
-import { Checkbox } from '../../components/ui/checkbox';
+import { Button } from '@max89701/react-bybit-uikit/button';
+import { Checkbox } from '@max89701/react-bybit-uikit/checkbox';
 import {
   Dialog,
   DialogBody,
@@ -10,7 +10,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../components/ui/dialog';
-import { Label } from '../../components/ui/label';
+import { Label } from '@max89701/react-bybit-uikit/label';
 import {
   getChartTechAnalysisSetting,
   useChartTechAnalysisSettingsStore,

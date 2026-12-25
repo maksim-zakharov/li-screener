@@ -1,4 +1,4 @@
-import { Button } from '@/components/ui/button'
+import { Button } from '@max89701/react-bybit-uikit/button'
 import { useAppUpdateAvailable } from '@/hooks/useAppUpdateAvailable'
 
 /**

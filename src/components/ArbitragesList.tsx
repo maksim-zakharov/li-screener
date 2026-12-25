@@ -33,9 +33,9 @@ import {
   saveArbDetailsCardHeight,
 } from '@/arbitrages/arb-details-card-height-storage'
 import { ArbSpreadDetailsCard } from '@/components/ArbSpreadDetailsCard'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Tabs } from '@/components/ui/tabs'
+import { Button } from '@max89701/react-bybit-uikit/button'
+import { Input } from '@max89701/react-bybit-uikit/input'
+import { Tabs } from '@max89701/react-bybit-uikit/tabs'
 import {
   Table,
   TableBody,
@@ -43,8 +43,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
+} from '@max89701/react-bybit-uikit/table'
+import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs'
 import { cn } from '@/lib/utils'
 import { useIsMobile } from '@/useIsMobile'
 

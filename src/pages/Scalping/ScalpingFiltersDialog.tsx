@@ -1,10 +1,10 @@
 // @ts-nocheck
 import React from 'react';
-import { Button } from '../../components/ui/button';
+import { Button } from '@max89701/react-bybit-uikit/button';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
+import { Input } from '@max89701/react-bybit-uikit/input';
+import { Label } from '@max89701/react-bybit-uikit/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@max89701/react-bybit-uikit/select';
 import { SCALPING_NATR_PERIOD, SCALPING_NATR_TIMEFRAMES, isScalpingNatrTimeframe, type ScalpingNatrTimeframe } from './scalping-natr';
 
 /**

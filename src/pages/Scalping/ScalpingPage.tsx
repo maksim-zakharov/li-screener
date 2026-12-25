@@ -56,18 +56,18 @@ import type { MEXCContractDetailV2 } from '../../api/mexc.models';
 import { useGetBybitBalanceQuery, useGetBybitClosedPnlQuery } from '../../api/trading.api';
 import { useAppSelector } from '../../store';
 import type { DataService } from '../../api/common/data.service';
-import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { Button } from '@max89701/react-bybit-uikit/button';
+import { Input } from '@max89701/react-bybit-uikit/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@max89701/react-bybit-uikit/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@max89701/react-bybit-uikit/table';
 import { TWChart } from '../../components/TWChart';
 import { GridSizeSelectorButton } from '../../components/GridSizeSelectorButton';
 import { exchangeImgMap } from '../../utils';
 import { BookOpen, CalendarIcon, ChevronDownIcon, Filter, LineChart, List, Search, ShieldAlert, Star, X, Zap } from 'lucide-react';
 import { cn } from '../../lib/utils';
-import { Calendar } from '../../components/ui/calendar';
-import { useDateRangeDraft } from '../../components/use-date-range-draft';
-import { Popover, PopoverContent, PopoverTrigger } from '../../components/ui/popover';
+import { Calendar } from '@max89701/react-bybit-uikit/calendar';
+import { useDateRangeDraft } from '@max89701/react-bybit-uikit/use-date-range-draft';
+import { Popover, PopoverContent, PopoverTrigger } from '@max89701/react-bybit-uikit/popover';
 import { Panel, PanelGroup, type ImperativePanelHandle } from 'react-resizable-panels';
 import { CryptoArbsResizeHandleHorizontalBar, CryptoArbsResizeHandleVerticalBar } from '../../CryptoArbs/CryptoArbsDesktopResizableLayout';
 import { CryptoArbsPortfolioTabsPanel, type CryptoArbsPortfolioTabSelection } from '../../CryptoArbs/components/CryptoArbsPortfolioTabsPanel';
@@ -110,7 +110,7 @@ import { ScalpingTickersTable, ScalpingVenueOptionLabel } from './ScalpingTicker
 import { CryptoArbsScalpingOrderbookWidget } from '../../CryptoArbs/components/CryptoArbsScalpingOrderbookWidget';
 import { getTickerWithSuffix, quoteSymbolForArbLegMarket } from '../../api/utils/tickers';
 
-import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '../../components/ui/chart';
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from '@max89701/react-bybit-uikit/chart';
 import { CartesianGrid, Line, LineChart as RechartsLineChart, ReferenceLine, XAxis, YAxis } from 'recharts';
 import { useDataService } from '../../api/market-clients';
 

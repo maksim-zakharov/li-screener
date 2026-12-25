@@ -1,8 +1,8 @@
 // @ts-nocheck
 import React, { useState } from 'react';
-import { Button } from '../../components/ui/button';
-import { Label } from '../../components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../components/ui/select';
+import { Button } from '@max89701/react-bybit-uikit/button';
+import { Label } from '@max89701/react-bybit-uikit/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@max89701/react-bybit-uikit/select';
 import { cn } from '../../lib/utils';
 import {
   REPLAY_STRATEGY_LOT_PRESETS,

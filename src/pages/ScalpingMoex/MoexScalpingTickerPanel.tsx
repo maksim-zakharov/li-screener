@@ -3,8 +3,8 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Settings, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import type { DataService } from '../../api/common/data.service';
-import { Button } from '../../components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader } from '../../components/ui/card';
+import { Button } from '@max89701/react-bybit-uikit/button';
+import { Card, CardContent, CardDescription, CardHeader } from '@max89701/react-bybit-uikit/card';
 import { cn } from '../../lib/utils';
 import { formatScalpingOrderbookQty } from '../Scalping/scalping-orderbook-draw';
 import {

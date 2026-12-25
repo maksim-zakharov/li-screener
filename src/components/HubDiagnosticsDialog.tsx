@@ -5,7 +5,7 @@ import {
   type HubDiagLevel,
   type HubDiagnosticsSnapshot,
 } from '@/api/hub-diagnostics'
-import { Button } from '@/components/ui/button'
+import { Button } from '@max89701/react-bybit-uikit/button'
 import {
   Dialog,
   DialogBody,
@@ -15,7 +15,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Spinner } from '@/components/ui/spinner'
+import { Spinner } from '@max89701/react-bybit-uikit/spinner'
 import { cn } from '@/lib/utils'
 
 interface HubDiagnosticsDialogProps {

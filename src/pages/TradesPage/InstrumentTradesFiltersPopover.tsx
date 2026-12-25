@@ -1,8 +1,8 @@
 import { FilterIcon } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { Button } from '@max89701/react-bybit-uikit/button'
+import { Input } from '@max89701/react-bybit-uikit/input'
+import { Label } from '@max89701/react-bybit-uikit/label'
+import { Popover, PopoverContent, PopoverTrigger } from '@max89701/react-bybit-uikit/popover'
 import { cn } from '@/lib/utils'
 import {
   hasActiveTradeFilters,

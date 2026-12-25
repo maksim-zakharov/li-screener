@@ -1,6 +1,6 @@
 // @ts-nocheck
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Button } from '../components/ui/button';
+import { Button } from '@max89701/react-bybit-uikit/button';
 import {
   Dialog,
   DialogBody,
@@ -9,16 +9,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../components/ui/dialog';
-import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
+import { Input } from '@max89701/react-bybit-uikit/input';
+import { Label } from '@max89701/react-bybit-uikit/label';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '../components/ui/select';
-import { Spinner } from '../components/ui/spinner';
+} from '@max89701/react-bybit-uikit/select';
+import { Spinner } from '@max89701/react-bybit-uikit/spinner';
 import { cn } from '../lib/utils';
 import { useScalpingOrderbookShell } from '../pages/Scalping/ScalpingOrderbookCanvas';
 import { resolveScalpingOrderbookPaneLayout } from '../pages/Scalping/scalping-orderbook-draw';

@@ -1,5 +1,5 @@
 import { List } from 'lucide-react'
-import { Button } from '@/components/ui/button'
+import { Button } from '@max89701/react-bybit-uikit/button'
 
 interface ArbDesktopListToolbarProps {
   /** Список сейчас виден */

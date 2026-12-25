@@ -18,7 +18,7 @@ import {
   type ArbPositionSide,
 } from '@/arbitrages/arb-positions'
 import { useMetalTripleLots } from '@/arbitrages/useMetalTripleLots'
-import { Button } from '@/components/ui/button'
+import { Button } from '@max89701/react-bybit-uikit/button'
 import {
   Dialog,
   DialogBody,
@@ -28,16 +28,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { Input } from '@max89701/react-bybit-uikit/input'
+import { Label } from '@max89701/react-bybit-uikit/label'
+import { RadioGroup, RadioGroupItem } from '@max89701/react-bybit-uikit/radio-group'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
+} from '@max89701/react-bybit-uikit/select'
 
 interface AddArbPositionDialogProps {
   /** Открыта */

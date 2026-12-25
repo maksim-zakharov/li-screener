@@ -44,8 +44,8 @@ import { useFairQuarterlyInfo } from '@/arbitrages/useFairQuarterlyInfo'
 import { useLegMargins } from '@/arbitrages/useLegMargins'
 import { useMetalTripleLots } from '@/arbitrages/useMetalTripleLots'
 import { ArbLegFundingChart } from '@/components/ArbLegFundingChart'
-import { Input } from '@/components/ui/input'
-import { Tabs, TabsContent } from '@/components/ui/tabs'
+import { Input } from '@max89701/react-bybit-uikit/input'
+import { Tabs, TabsContent } from '@max89701/react-bybit-uikit/tabs'
 import {
   Table,
   TableBody,
@@ -54,8 +54,8 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
+} from '@max89701/react-bybit-uikit/table'
+import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs'
 
 /** Вкладка info-карточки. */
 type DetailsTab = 'calculator' | 'funding' | 'info'

@@ -5,11 +5,11 @@ import { useTranslation } from 'react-i18next';
 import type { DataService } from '../../api/common/data.service';
 import { useAppSelector } from '../../store';
 import { useIsMobile } from '../../useIsMobile';
-import { Button } from '../../components/ui/button';
-import { Card } from '../../components/ui/card';
-import { Checkbox } from '../../components/ui/checkbox';
+import { Button } from '@max89701/react-bybit-uikit/button';
+import { Card } from '@max89701/react-bybit-uikit/card';
+import { Checkbox } from '@max89701/react-bybit-uikit/checkbox';
 import { GridSizeSelectorButton } from '../../components/GridSizeSelectorButton';
-import { Input } from '../../components/ui/input';
+import { Input } from '@max89701/react-bybit-uikit/input';
 import { MoexScalpingTickerPanel } from './MoexScalpingTickerPanel';
 import {
   isCifraScalpingSymbol,

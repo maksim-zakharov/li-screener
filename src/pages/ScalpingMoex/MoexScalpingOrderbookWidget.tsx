@@ -9,7 +9,7 @@ import {
   notifyOrderCanceled,
   notifyOrderSubmitted,
   notifyOrdersCanceled,
-} from '../../components/ui/order-toast';
+} from '@max89701/react-bybit-uikit/order-toast';
 import { ALOR_ALLTRADES_SEED_LOOKBACK_MS, type DataService } from '../../api/common/data.service';
 import { resolveIsAdmin } from '../../constants/admin';
 import { mergeWorkingOrdersWithDrafts } from '../../CryptoArbs/components/cryptoArbsBybitOrderbookTrade';

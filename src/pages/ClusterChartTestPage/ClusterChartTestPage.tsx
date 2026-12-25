@@ -1,17 +1,17 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { Button } from '@/components/ui/button'
-import { DatePicker } from '@/components/ui/DatePicker'
-import { Label } from '@/components/ui/label'
+import { Button } from '@max89701/react-bybit-uikit/button'
+import { DatePicker } from '@max89701/react-bybit-uikit/DatePicker'
+import { Label } from '@max89701/react-bybit-uikit/label'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
-import { Tabs } from '@/components/ui/tabs'
-import { UnderlineTabsList, UnderlineTabsTrigger } from '@/components/ui/underline-tabs'
+} from '@max89701/react-bybit-uikit/select'
+import { Tabs } from '@max89701/react-bybit-uikit/tabs'
+import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs'
 import { cn } from '@/lib/utils'
 import { CLUSTER_TAB_SYMBOLS, resolveClusterTabSymbol } from '@/pages/cluster-tab-symbols'
 import type { AlorServerSizeHit } from '@/ClusterChart/alor-moex-types'

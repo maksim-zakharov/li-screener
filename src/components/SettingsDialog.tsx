@@ -45,7 +45,7 @@ import { getOiServiceToken, setOiServiceToken } from '@/api/oi-service'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 import { notifyCassandraSettingsChanged } from '@/trade/cassandra-trade/useCassandraPositionsSync'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
-import { Button } from '@/components/ui/button'
+import { Button } from '@max89701/react-bybit-uikit/button'
 import {
   Dialog,
   DialogBody,
@@ -55,15 +55,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
+import { Input } from '@max89701/react-bybit-uikit/input'
+import { Label } from '@max89701/react-bybit-uikit/label'
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '@/components/ui/select'
+} from '@max89701/react-bybit-uikit/select'
 
 interface SettingsDialogProps {
   /** Открыта ли модалка */

@@ -6,7 +6,7 @@ import {
   DialogContent,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
+import { Input } from '@max89701/react-bybit-uikit/input'
 import { cn } from '@/lib/utils'
 import {
   filterScalpInstruments,

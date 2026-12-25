@@ -32,7 +32,7 @@ import {
 import { useLegFunding } from '@/arbitrages/useLegFunding'
 import { useLegMargins } from '@/arbitrages/useLegMargins'
 import { AddArbPositionDialog } from '@/components/AddArbPositionDialog'
-import { Button } from '@/components/ui/button'
+import { Button } from '@max89701/react-bybit-uikit/button'
 import {
   Dialog,
   DialogBody,
@@ -50,7 +50,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
+} from '@max89701/react-bybit-uikit/table'
 import { useIsMobile } from '@/useIsMobile'
 
 /** Строка позиции для таблицы / мобильных карточек. */

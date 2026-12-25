@@ -1,9 +1,9 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '../../components/ui/button';
+import { Button } from '@max89701/react-bybit-uikit/button';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
+import { Input } from '@max89701/react-bybit-uikit/input';
 import { SCALPING_TWAP_SYMBOLS } from './twap-chart-algos';
 import { CHART_ICE_BACKEND_SYMBOLS } from '../../components/TWChart/modules/chart-ice-constants/chart-ice-constants';
 import {

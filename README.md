@@ -33,9 +33,9 @@ npm run preview  # превью сборки
 
 ## UI-кит
 
-Компоненты: `src/components/ui/`  
-Стили и design tokens: `src/index.css`  
-Тема: `src/components/theme-provider.tsx` (по умолчанию `dark`)
+Компоненты: `@max89701/react-bybit-uikit` (обёртки скринера: `src/components/ui/app-header`, `dialog`, `mobile-bottom-nav`)  
+Стили и design tokens: `@max89701/react-bybit-uikit/styles.css` + `src/index.css`  
+Тема: `@max89701/react-bybit-uikit/theme-provider` (по умолчанию `dark`)
 
 ## TradingView Charting Library
 

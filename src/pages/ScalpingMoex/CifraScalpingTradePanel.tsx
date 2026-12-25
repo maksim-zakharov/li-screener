@@ -1,9 +1,9 @@
 // @ts-nocheck
 import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Button } from '@max89701/react-bybit-uikit/button';
+import { Input } from '@max89701/react-bybit-uikit/input';
+import { Label } from '@max89701/react-bybit-uikit/label';
 import {
   cifraService,
   readCifraUserCredentials,

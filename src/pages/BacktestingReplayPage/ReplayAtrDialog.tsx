@@ -1,7 +1,7 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
-import { Button } from '../../components/ui/button';
-import { Checkbox } from '../../components/ui/checkbox';
+import { Button } from '@max89701/react-bybit-uikit/button';
+import { Checkbox } from '@max89701/react-bybit-uikit/checkbox';
 import {
   Dialog,
   DialogBody,
@@ -10,15 +10,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
+import { Input } from '@max89701/react-bybit-uikit/input';
+import { Label } from '@max89701/react-bybit-uikit/label';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '../../components/ui/select';
+} from '@max89701/react-bybit-uikit/select';
 import {
   CHART_ATR_PERIOD_MAX,
   CHART_ATR_PERIOD_MIN,

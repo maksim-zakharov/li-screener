@@ -1,10 +1,10 @@
 // @ts-nocheck
 import React, { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button } from '../../components/ui/button';
+import { Button } from '@max89701/react-bybit-uikit/button';
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '../../components/ui/dialog';
-import { Input } from '../../components/ui/input';
-import { Label } from '../../components/ui/label';
+import { Input } from '@max89701/react-bybit-uikit/input';
+import { Label } from '@max89701/react-bybit-uikit/label';
 
 export interface BinanceTwapFiltersApplyPayload {
   /** Мин. объём клипа TWAP, базовый qty. 0 — без фильтра */

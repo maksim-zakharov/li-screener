@@ -4,7 +4,7 @@ import {
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-} from '@/components/ui/tooltip'
+} from '@max89701/react-bybit-uikit/tooltip'
 
 /** Размер сетки (строки × столбцы). */
 export interface GridSize {

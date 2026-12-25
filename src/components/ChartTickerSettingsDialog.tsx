@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Trash } from 'lucide-react'
 import { getTelegramNotificationsService } from '@/api/telegramNotifications.service'
 import { TelegramSetupGuide } from '@/components/TelegramSetupGuide'
-import { Button } from '@/components/ui/button'
+import { Button } from '@max89701/react-bybit-uikit/button'
 import {
   Dialog,
   DialogBody,
@@ -10,10 +10,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
-import { Switch } from '@/components/ui/switch'
+import { Input } from '@max89701/react-bybit-uikit/input'
+import { Label } from '@max89701/react-bybit-uikit/label'
+import { RadioGroup, RadioGroupItem } from '@max89701/react-bybit-uikit/radio-group'
+import { Switch } from '@max89701/react-bybit-uikit/switch'
 import {
   Table,
   TableBody,
@@ -21,12 +21,12 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '@/components/ui/table'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+} from '@max89701/react-bybit-uikit/table'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@max89701/react-bybit-uikit/tabs'
 import {
   underlineTabsListClassName,
   underlineTabTriggerClassName,
-} from '@/components/ui/underline-tabs'
+} from '@max89701/react-bybit-uikit/underline-tabs'
 import { cn } from '@/lib/utils'
 import {
   useAlertDraft,

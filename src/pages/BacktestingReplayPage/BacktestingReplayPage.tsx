@@ -6,10 +6,10 @@ import {
 } from '../../api/oi-service';
 import { useSearchParams } from 'react-router-dom';
 import { ArrowLeftRight, ChevronLeft, ChevronRight, Dices, Layers, Sparkles } from 'lucide-react';
-import { Button } from '../../components/ui/button';
-import { DatePicker } from '../../components/ui/DatePicker';
-import { Label } from '../../components/ui/label';
-import { SearchSelect } from '../../components/ui/search-select';
+import { Button } from '@max89701/react-bybit-uikit/button';
+import { DatePicker } from '@max89701/react-bybit-uikit/DatePicker';
+import { Label } from '@max89701/react-bybit-uikit/label';
+import { SearchSelect } from '@max89701/react-bybit-uikit/search-select';
 import { useLazyGetOiHistoryQuery } from '../../api/algopack.api';
 import { MoexDetectionSettingsDialog } from '../ScalpingMoex/MoexDetectionSettingsDialog';
 import {

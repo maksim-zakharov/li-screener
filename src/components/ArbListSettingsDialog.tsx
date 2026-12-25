@@ -9,8 +9,8 @@ import {
   loadArbSiTwapEnabled,
   saveArbSiTwapEnabled,
 } from '@/arbitrages/arb-si-twap-settings'
-import { Button } from '@/components/ui/button'
-import { Checkbox, CheckboxLabel } from '@/components/ui/checkbox'
+import { Button } from '@max89701/react-bybit-uikit/button'
+import { Checkbox, CheckboxLabel } from '@max89701/react-bybit-uikit/checkbox'
 import {
   Dialog,
   DialogBody,

@@ -2,8 +2,8 @@
 import React, { useMemo } from 'react';
 import { ChevronDown, ChevronUp, SendHorizontal, Star } from 'lucide-react';
 import { List, type RowComponentProps } from 'react-window';
-import { Input } from '../../components/ui/input';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../../components/ui/table';
+import { Input } from '@max89701/react-bybit-uikit/input';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@max89701/react-bybit-uikit/table';
 import { FuturesSpotBadge } from '../../CryptoArbs/components/FuturesSpotBadge';
 import { cn } from '../../lib/utils';
 import { exchangeImgMap } from '../../utils';
