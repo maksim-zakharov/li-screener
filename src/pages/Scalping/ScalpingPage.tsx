@@ -2307,7 +2307,7 @@ export const ScalpingPage: React.FC = () => {
                         title="Номер линковки; Enter — добавить тег"
                       />
                     </div>
-                    <Button type="button" size="sm" className="h-7 shrink-0 text-xs" onClick={() => void openFavoritesBatchInMetaScalp()}>
+                    <Button type="button" size="md" className="h-7 shrink-0 text-xs" onClick={() => void openFavoritesBatchInMetaScalp()}>
                       Открыть в MetaScalp
                     </Button>
                   </div>
@@ -2349,7 +2349,7 @@ export const ScalpingPage: React.FC = () => {
                         className="h-9 pl-7 text-xs"
                       />
                     </div>
-                    <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" onClick={() => setFiltersDialogOpen(true)}>
+                    <Button type="button" variant="outline" size="md" className="h-9 shrink-0" onClick={() => setFiltersDialogOpen(true)}>
                       <Filter className="size-4" />
                       {activeFiltersCount > 0 ? `Фильтры (${activeFiltersCount})` : 'Фильтры'}
                     </Button>

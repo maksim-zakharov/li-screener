@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { OiChart } from '@/components/OiChart'
-import { Tabs } from '@max89701/react-bybit-uikit/tabs'
-import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs'
+import { Tabs, TabsList, TabsTrigger } from '@max89701/react-bybit-uikit/tabs';
 
 const OI_TABS = [
   'SI-12.26',
@@ -26,13 +25,13 @@ export function OpenInterestPage() {
     <div className="flex h-[calc(100vh-var(--app-chrome-offset,3.5rem))] min-h-0 flex-col gap-2 pt-3 pb-0">
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 px-3">
         <Tabs value={ticker} onValueChange={(value) => setTicker(value as OiTabTicker)}>
-          <UnderlineTabsList>
+          <TabsList>
             {OI_TABS.map((tab) => (
-              <UnderlineTabsTrigger key={tab} value={tab}>
+              <TabsTrigger key={tab} value={tab}>
                 {tab}
-              </UnderlineTabsTrigger>
+              </TabsTrigger>
             ))}
-          </UnderlineTabsList>
+          </TabsList>
         </Tabs>
       </div>
 

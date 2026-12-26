@@ -109,13 +109,13 @@ export const ReplaySessionTransport: React.FC<{
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <Button variant="outline" size="sm" onClick={onTogglePlay} disabled={!ready}>
+      <Button variant="outline" size="md" onClick={onTogglePlay} disabled={!ready}>
         {playing ? 'Пауза' : 'Play'}
       </Button>
-      <Button variant="outline" size="sm" onClick={() => onSkip(-10_000)} disabled={!ready}>
+      <Button variant="outline" size="md" onClick={() => onSkip(-10_000)} disabled={!ready}>
         −10с
       </Button>
-      <Button variant="outline" size="sm" onClick={() => onSkip(10_000)} disabled={!ready}>
+      <Button variant="outline" size="md" onClick={() => onSkip(10_000)} disabled={!ready}>
         +10с
       </Button>
       <div className="flex items-center gap-1">
@@ -123,7 +123,7 @@ export const ReplaySessionTransport: React.FC<{
           <Button
             key={item}
             variant={speed === item ? 'default' : 'outline'}
-            size="sm"
+            size="md"
             onClick={() => onSpeedChange(item)}
             disabled={!ready}
           >

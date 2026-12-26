@@ -3,8 +3,9 @@ import React, { useMemo, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button } from '@max89701/react-bybit-uikit/button';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '@max89701/react-bybit-uikit/table';
-import { Tabs, TabsContent } from '@max89701/react-bybit-uikit/tabs';
-import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@max89701/react-bybit-uikit/tabs';
+
+
 import { cn } from '../../lib/utils';
 import type { ReplayMoexPnlScale } from './replay-strategy-engine';
 import {
@@ -162,7 +163,7 @@ export const ReplayVirtualTradePanel: React.FC<ReplayVirtualTradePanelProps> = (
             <Button
               type="button"
               variant="ghost"
-              size="sm"
+              size="md"
               className="h-7 w-7 shrink-0 p-0"
               title="Обновить сессию торговли"
               onClick={onResetSession}
@@ -185,17 +186,17 @@ export const ReplayVirtualTradePanel: React.FC<ReplayVirtualTradePanelProps> = (
         className="flex min-h-0 flex-1 flex-col gap-2"
       >
         <div className="relative mx-2 mt-0.5 shrink-0">
-          <UnderlineTabsList>
-            <UnderlineTabsTrigger value="positions">
+          <TabsList>
+            <TabsTrigger value="positions">
               Позиции ({openPositionsCount})
-            </UnderlineTabsTrigger>
-            <UnderlineTabsTrigger value="orders">
+            </TabsTrigger>
+            <TabsTrigger value="orders">
               Заявки ({orders.length})
-            </UnderlineTabsTrigger>
-            <UnderlineTabsTrigger value="trades">
+            </TabsTrigger>
+            <TabsTrigger value="trades">
               Сделки ({fillRows.length})
-            </UnderlineTabsTrigger>
-          </UnderlineTabsList>
+            </TabsTrigger>
+          </TabsList>
         </div>
 
         <TabsContent value="positions" className="min-h-0 flex-1 overflow-auto p-0 data-[state=inactive]:hidden">
@@ -284,7 +285,7 @@ export const ReplayVirtualTradePanel: React.FC<ReplayVirtualTradePanelProps> = (
           <div className="flex justify-end px-2 pt-1">
             <Button
               variant="outline"
-              size="xs"
+              size="sm"
               className="h-6 text-[10px]"
               onClick={handleCancelAll}
               disabled={!canCancelOrders || orders.length === 0}
@@ -336,7 +337,7 @@ export const ReplayVirtualTradePanel: React.FC<ReplayVirtualTradePanelProps> = (
                       <TableCell className="text-right">
                         <Button
                           variant="outline"
-                          size="xs"
+                          size="sm"
                           className="h-6 text-[10px]"
                           onClick={() => onCancelOrder?.(order)}
                           disabled={!canCancelOrders}

@@ -2884,7 +2884,7 @@ export const BacktestingReplayPage: React.FC = () => {
         <Button
           type="button"
           variant="outline"
-          size="sm"
+          size="md"
           className="h-9 shrink-0 gap-1.5"
           title="Пересчитать ice / TWAP / крупные на сервере и сохранить в ClickHouse"
           onClick={() => void runDetectionsBackfill()}
@@ -2897,7 +2897,7 @@ export const BacktestingReplayPage: React.FC = () => {
           <Button
             type="button"
             variant={twapTransferCount > 0 ? 'default' : 'outline'}
-            size="sm"
+            size="md"
             className="h-9 shrink-0 gap-1.5"
             title="Сделки соседних юань-инструментов → TWAP → переливы (лонг/шорт одним объёмом около одного времени)"
             onClick={() => void runLoadTwapTransfers()}
@@ -2914,7 +2914,7 @@ export const BacktestingReplayPage: React.FC = () => {
         <Button
           type="button"
           variant={orderbookDayLoaded ? 'default' : 'outline'}
-          size="sm"
+          size="md"
           className="h-9 shrink-0 gap-1.5"
           title={
             orderbookDayLoaded
@@ -3033,7 +3033,7 @@ export const BacktestingReplayPage: React.FC = () => {
                     key={item.stepSec}
                     type="button"
                     variant="icon"
-                    size="xs"
+                    size="sm"
                     className="h-auto min-w-0 gap-0 rounded-none p-2 text-[11px] font-medium leading-none text-bds-gray-t2 hover:text-bds-static-white aria-pressed:text-bds-brand-700-normal aria-pressed:hover:text-bds-brand-700-normal"
                     aria-pressed={candleStepSec === item.stepSec}
                     onClick={() => replaySessionStore.patch({ candleStepSec: item.stepSec })}

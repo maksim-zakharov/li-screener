@@ -173,7 +173,7 @@ export const ReplayStrategyPanel: React.FC<ReplayStrategyPanelProps> = ({
               <Button
                 key={preset}
                 type="button"
-                size="sm"
+                size="md"
                 variant={lots === preset ? 'default' : 'ghost'}
                 className="h-7 px-1.5 text-[10px]"
                 title={lotTitle}

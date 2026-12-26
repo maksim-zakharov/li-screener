@@ -103,7 +103,7 @@ export function PerpDexArbListPanel({
         </div>
         <div className="flex flex-wrap gap-1">
           <Button
-            size="sm"
+            size="md"
             variant={settings.sortType === SortType.Spread ? 'default' : 'outline'}
             className={compact && !dense ? 'h-9' : undefined}
             onClick={() => onSettingsChange({ ...settings, sortType: SortType.Spread })}
@@ -111,7 +111,7 @@ export function PerpDexArbListPanel({
             Спред
           </Button>
           <Button
-            size="sm"
+            size="md"
             variant={settings.sortType === SortType.Funding ? 'default' : 'outline'}
             className={compact && !dense ? 'h-9' : undefined}
             onClick={() => onSettingsChange({ ...settings, sortType: SortType.Funding })}
@@ -120,7 +120,7 @@ export function PerpDexArbListPanel({
           </Button>
           {hideFavoritesToggle ? null : (
             <Button
-              size="sm"
+              size="md"
               variant={showFavorites ? 'default' : 'outline'}
               className={compact && !dense ? 'h-9' : undefined}
               onClick={onToggleFavorites}
@@ -129,7 +129,7 @@ export function PerpDexArbListPanel({
             </Button>
           )}
           {excludedTickers.length > 0 ? (
-            <Button size="sm" variant="outline" className={compact && !dense ? 'h-9' : undefined} onClick={onClearExcluded}>
+            <Button size="md" variant="outline" className={compact && !dense ? 'h-9' : undefined} onClick={onClearExcluded}>
               Показать скрытые
             </Button>
           ) : null}

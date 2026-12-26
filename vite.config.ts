@@ -67,7 +67,7 @@ export default defineConfig({
         },
         workbox: {
           /** Не прекэшировать огромную charting library целиком. */
-          globPatterns: ['**/*.{js,css,html,ico,svg,woff2,png,webp,webmanifest}'],
+          globPatterns: ['**/*.{js,css,html,ico,svg,woff2,ttf,png,webp,webmanifest}'],
           globIgnores: [
             '**/charting_library/**',
             '**/assets/charting_library/**',
@@ -115,8 +115,12 @@ export default defineConfig({
       }),
   ].filter(Boolean),
   resolve: {
+    /** file:../react-bybit-uikit иначе резолвит свой React 18 рядом с React 19 приложения. */
+    dedupe: ['react', 'react-dom'],
     alias: {
       '@': path.resolve(__dirname, './src'),
+      react: path.resolve(__dirname, './node_modules/react'),
+      'react-dom': path.resolve(__dirname, './node_modules/react-dom'),
       // Browser polyfill for Node `ws` — alor-api subscriptions
       ws: path.resolve(__dirname, './src/alias/ws.js'),
       'react-i18next': path.resolve(__dirname, './src/alias/react-i18next-stub.ts'),
@@ -132,6 +136,17 @@ export default defineConfig({
     },
   },
   server: {
+    /**
+     * file:../react-bybit-uikit лежит вне корня приложения.
+     * Без allow Vite отдаёт @fs-шрифты кита с 403.
+     */
+    fs: {
+      allow: [
+        __dirname,
+        path.resolve(__dirname, '../react-bybit-uikit'),
+        path.resolve(__dirname, '../scalp-libs'),
+      ],
+    },
     proxy: {
       /** MOEX ISS — ГО FORTS / swaprates без CORS в dev */
       '/moex-iss': {

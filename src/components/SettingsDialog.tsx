@@ -571,7 +571,7 @@ export function SettingsDialog({ open, onOpenChange, onOpenDiagnostics }: Settin
                       </div>
                       <Button
                         type="button"
-                        size="sm"
+                        size="md"
                         variant="secondary"
                         disabled={mtBusy}
                         onClick={() => void handleMetatraderLogout(account.broker)}

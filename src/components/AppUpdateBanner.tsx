@@ -18,7 +18,7 @@ export function AppUpdateBanner() {
     >
       <div className="pointer-events-auto flex max-w-full items-center gap-3 rounded-lg border border-border bg-card px-3 py-2 text-sm text-card-foreground shadow-lg">
         <span>Доступна новая версия приложения</span>
-        <Button type="button" size="sm" onClick={() => void reloadWithCacheClear()}>
+        <Button type="button" size="md" onClick={() => void reloadWithCacheClear()}>
           Обновить
         </Button>
       </div>

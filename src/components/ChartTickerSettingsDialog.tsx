@@ -22,11 +22,7 @@ import {
   TableHeader,
   TableRow,
 } from '@max89701/react-bybit-uikit/table'
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@max89701/react-bybit-uikit/tabs'
-import {
-  underlineTabsListClassName,
-  underlineTabTriggerClassName,
-} from '@max89701/react-bybit-uikit/underline-tabs'
+import { Tabs, TabsContent, TabsList, TabsTrigger, underlineTabsListClassName, underlineTabTriggerClassName } from '@max89701/react-bybit-uikit/tabs';
 import { cn } from '@/lib/utils'
 import {
   useAlertDraft,
@@ -246,7 +242,7 @@ export function ChartTickerSettingsDialog() {
                           </TableCell>
                           <TableCell className="text-right">
                             <Button
-                              size="sm"
+                              size="md"
                               variant="ghost"
                               className="h-4 w-4 p-0"
                               onClick={() => deleteAlert(alert)}

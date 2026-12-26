@@ -12,8 +12,9 @@ import {
 import { Button } from '@max89701/react-bybit-uikit/button';
 import { Label } from '@max89701/react-bybit-uikit/label';
 import { Spinner } from '@max89701/react-bybit-uikit/spinner';
-import { Tabs } from '@max89701/react-bybit-uikit/tabs';
-import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs';
+import { Tabs, TabsList, TabsTrigger } from '@max89701/react-bybit-uikit/tabs';
+
+
 import { cn } from '../../lib/utils';
 import { formatChartIceAge } from '../../components/TWChart/modules/chart-ice-overlays/chart-ice-overlays';
 import { isMoexAlgoPatternConfirmed } from '../ScalpingMoex/detection/moex-algo-detection';
@@ -262,22 +263,22 @@ export const ReplayDetectionsPanel: React.FC<ReplayDetectionsPanelProps> = ({
             onValueChange={(value) => onTwapModeChange(value as ReplayTwapDetectionMode)}
             className="gap-0"
           >
-            <UnderlineTabsList className="w-full justify-stretch gap-0">
-              <UnderlineTabsTrigger
+            <TabsList className="w-full justify-stretch gap-0">
+              <TabsTrigger
                 value="history"
                 className="flex-1 justify-center"
                 title="Все TWAP и крупные сделки за день сразу"
               >
                 День
-              </UnderlineTabsTrigger>
-              <UnderlineTabsTrigger
+              </TabsTrigger>
+              <TabsTrigger
                 value="realtime"
                 className="flex-1 justify-center"
                 title="TWAP и крупные сделки по playhead, как в live"
               >
                 Плей
-              </UnderlineTabsTrigger>
-            </UnderlineTabsList>
+              </TabsTrigger>
+            </TabsList>
           </Tabs>
         ) : null}
         {statusLabel ? (

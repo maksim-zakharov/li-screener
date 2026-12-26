@@ -197,7 +197,7 @@ export const CifraScalpingTradePanel: React.FC<CifraScalpingTradePanelProps> = (
     <div className="flex h-full min-h-0 flex-col gap-2 overflow-auto border-l border-border/40 bg-card/40 p-2 text-xs">
       <div className="flex items-center justify-between gap-2">
         <span className="font-medium text-foreground">{t('scalpingMoex.cifraTrade.title')}</span>
-        <Button type="button" variant="ghost" size="sm" className="h-6 px-2 text-[10px]" onClick={() => void refresh()} disabled={loading || submitting}>
+        <Button type="button" variant="ghost" size="md" className="h-6 px-2 text-[10px]" onClick={() => void refresh()} disabled={loading || submitting}>
           {loading ? t('scalpingMoex.cifraTrade.refreshing') : t('scalpingMoex.cifraTrade.refresh')}
         </Button>
       </div>
@@ -281,7 +281,7 @@ export const CifraScalpingTradePanel: React.FC<CifraScalpingTradePanelProps> = (
       <div className="grid grid-cols-2 gap-1.5">
         <Button
           type="button"
-          size="sm"
+          size="md"
           className="h-7 bg-emerald-600 text-xs hover:bg-emerald-500"
           disabled={submitting}
           onClick={() => void place('buy')}
@@ -290,7 +290,7 @@ export const CifraScalpingTradePanel: React.FC<CifraScalpingTradePanelProps> = (
         </Button>
         <Button
           type="button"
-          size="sm"
+          size="md"
           variant="destructive"
           className="h-7 text-xs"
           disabled={submitting}
@@ -317,7 +317,7 @@ export const CifraScalpingTradePanel: React.FC<CifraScalpingTradePanelProps> = (
                     <Button
                       type="button"
                       variant="ghost"
-                      size="sm"
+                      size="md"
                       className="h-5 px-1.5 text-[10px] text-destructive"
                       disabled={submitting}
                       onClick={() => void cancel(id)}

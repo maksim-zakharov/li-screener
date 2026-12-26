@@ -7,13 +7,10 @@ import { formatVolume24h } from '../../CryptoArbs/cryptoArbsFormatters';
 import { Button } from '@max89701/react-bybit-uikit/button';
 import { Input } from '@max89701/react-bybit-uikit/input';
 import { Spinner } from '@max89701/react-bybit-uikit/spinner';
-import { Tabs } from '@max89701/react-bybit-uikit/tabs';
+import { Tabs, TabsList, TabsTrigger, underlineTabsListClassName } from '@max89701/react-bybit-uikit/tabs';
+
 import { Table, TableHead, TableHeader, TableRow } from '@max89701/react-bybit-uikit/table';
-import {
-  UnderlineTabsList,
-  UnderlineTabsTrigger,
-  underlineTabsListClassName,
-} from '@max89701/react-bybit-uikit/underline-tabs';
+
 import { cn } from '../../lib/utils';
 import type { CexTwapSymbolListRow } from './cex-twap-symbol-list';
 import type { CexTwapSymbolSortDir, CexTwapSymbolSortKey, CexTwapSymbolSortState } from './cex-twap-symbol-sort';
@@ -126,17 +123,17 @@ export const TwapSymbolTable = memo(function TwapSymbolTable({
           onValueChange={marketTabs.onValueChange}
           className="shrink-0 gap-0 border-b border-border px-1.5"
         >
-          <UnderlineTabsList className={cn(underlineTabsListClassName, 'w-full justify-stretch gap-0')}>
+          <TabsList className={cn(underlineTabsListClassName, 'w-full justify-stretch gap-0')}>
             {marketTabs.items.map((item) => (
-              <UnderlineTabsTrigger
+              <TabsTrigger
                 key={item.value}
                 value={item.value}
                 className="flex-1 justify-center"
               >
                 {item.label}
-              </UnderlineTabsTrigger>
+              </TabsTrigger>
             ))}
-          </UnderlineTabsList>
+          </TabsList>
         </Tabs>
       ) : null}
       <div className="flex shrink-0 items-center gap-1.5 p-1.5">

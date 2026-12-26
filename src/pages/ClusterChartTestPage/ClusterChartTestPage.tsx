@@ -10,8 +10,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@max89701/react-bybit-uikit/select'
-import { Tabs } from '@max89701/react-bybit-uikit/tabs'
-import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs'
+import { Tabs, TabsList, TabsTrigger } from '@max89701/react-bybit-uikit/tabs';
+
+
 import { cn } from '@/lib/utils'
 import { CLUSTER_TAB_SYMBOLS, resolveClusterTabSymbol } from '@/pages/cluster-tab-symbols'
 import type { AlorServerSizeHit } from '@/ClusterChart/alor-moex-types'
@@ -1304,13 +1305,13 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
             onValueChange={onPresetSymbolChange}
             className="min-w-0 flex-1"
           >
-            <UnderlineTabsList>
+            <TabsList>
               {CLUSTER_TAB_SYMBOLS.map((tab) => (
-                <UnderlineTabsTrigger key={tab} value={tab} disabled={controlsDisabled}>
+                <TabsTrigger key={tab} value={tab} disabled={controlsDisabled}>
                   {tab}
-                </UnderlineTabsTrigger>
+                </TabsTrigger>
               ))}
-            </UnderlineTabsList>
+            </TabsList>
           </Tabs>
           {!isToday ? (
             <Button onClick={() => void loadDay()} disabled={loading || !symbol || !day}>

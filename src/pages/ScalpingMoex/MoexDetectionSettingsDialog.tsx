@@ -390,14 +390,14 @@ export const MoexDetectionSettingsDialog: React.FC<MoexDetectionSettingsDialogPr
           </div>
         </DialogBody>
         <DialogFooter className="gap-2 px-5 pb-5 sm:justify-between">
-          <Button type="button" variant="ghost" size="sm" onClick={handleReset}>
+          <Button type="button" variant="ghost" size="md" onClick={handleReset}>
             Сбросить
           </Button>
           <div className="flex gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" size="md" onClick={() => onOpenChange(false)}>
               Отмена
             </Button>
-            <Button type="button" size="sm" onClick={handleSave}>
+            <Button type="button" size="md" onClick={handleSave}>
               Сохранить
             </Button>
           </div>

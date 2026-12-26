@@ -45,7 +45,8 @@ import { useLegMargins } from '@/arbitrages/useLegMargins'
 import { useMetalTripleLots } from '@/arbitrages/useMetalTripleLots'
 import { ArbLegFundingChart } from '@/components/ArbLegFundingChart'
 import { Input } from '@max89701/react-bybit-uikit/input'
-import { Tabs, TabsContent } from '@max89701/react-bybit-uikit/tabs'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@max89701/react-bybit-uikit/tabs';
+
 import {
   Table,
   TableBody,
@@ -55,7 +56,7 @@ import {
   TableHeader,
   TableRow,
 } from '@max89701/react-bybit-uikit/table'
-import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs'
+
 
 /** Вкладка info-карточки. */
 type DetailsTab = 'calculator' | 'funding' | 'info'
@@ -317,17 +318,17 @@ export function ArbSpreadDetailsCard({
         onValueChange={(value) => setDetailsTab(value as DetailsTab)}
         className="gap-2"
       >
-        <UnderlineTabsList className="w-full justify-stretch gap-0">
-          <UnderlineTabsTrigger value="calculator" className="flex-1 justify-center">
+        <TabsList className="w-full justify-stretch gap-0">
+          <TabsTrigger value="calculator" className="flex-1 justify-center">
             Калькулятор
-          </UnderlineTabsTrigger>
-          <UnderlineTabsTrigger value="funding" className="flex-1 justify-center">
+          </TabsTrigger>
+          <TabsTrigger value="funding" className="flex-1 justify-center">
             Фандинг
-          </UnderlineTabsTrigger>
-          <UnderlineTabsTrigger value="info" className="flex-1 justify-center">
+          </TabsTrigger>
+          <TabsTrigger value="info" className="flex-1 justify-center">
             Инфо
-          </UnderlineTabsTrigger>
-        </UnderlineTabsList>
+          </TabsTrigger>
+        </TabsList>
 
         <TabsContent value="calculator" className="mt-0 outline-none">
           <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[rgb(156,165,178)]">

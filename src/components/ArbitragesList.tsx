@@ -35,7 +35,8 @@ import {
 import { ArbSpreadDetailsCard } from '@/components/ArbSpreadDetailsCard'
 import { Button } from '@max89701/react-bybit-uikit/button'
 import { Input } from '@max89701/react-bybit-uikit/input'
-import { Tabs } from '@max89701/react-bybit-uikit/tabs'
+import { Tabs, TabsList, TabsTrigger } from '@max89701/react-bybit-uikit/tabs';
+
 import {
   Table,
   TableBody,
@@ -44,7 +45,7 @@ import {
   TableHeader,
   TableRow,
 } from '@max89701/react-bybit-uikit/table'
-import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs'
+
 import { cn } from '@/lib/utils'
 import { useIsMobile } from '@/useIsMobile'
 
@@ -332,14 +333,14 @@ export function ArbitragesList({
             onValueChange={(value) => setListTab(value as ListTab)}
             className="gap-0"
           >
-            <UnderlineTabsList className="w-full justify-stretch gap-0">
-              <UnderlineTabsTrigger value="spreads" className="flex-1 justify-center">
+            <TabsList className="w-full justify-stretch gap-0">
+              <TabsTrigger value="spreads" className="flex-1 justify-center">
                 Спреды
-              </UnderlineTabsTrigger>
-              <UnderlineTabsTrigger value="favorites" className="flex-1 justify-center">
+              </TabsTrigger>
+              <TabsTrigger value="favorites" className="flex-1 justify-center">
                 Избранное
-              </UnderlineTabsTrigger>
-            </UnderlineTabsList>
+              </TabsTrigger>
+            </TabsList>
           </Tabs>
         </div>
 

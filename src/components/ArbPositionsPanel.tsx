@@ -314,7 +314,7 @@ export function ArbPositionsPanel({
   const desktopHeaderActions = (
     <div className="flex items-center justify-between gap-2">
       <span className="text-sm font-medium">Позиции</span>
-      <Button type="button" variant="outline" size="sm" onClick={onOpenCreate}>
+      <Button type="button" variant="outline" size="md" onClick={onOpenCreate}>
         Добавить позицию
       </Button>
     </div>
@@ -516,7 +516,7 @@ export function ArbPositionsPanel({
                       <Button
                         type="button"
                         variant="outline"
-                        size="xs"
+                        size="sm"
                         className="h-6 text-[10px]"
                         onClick={(event) => {
                           event.stopPropagation()
@@ -528,7 +528,7 @@ export function ArbPositionsPanel({
                       <Button
                         type="button"
                         variant="outline"
-                        size="xs"
+                        size="sm"
                         className="h-6 text-[10px]"
                         onClick={(event) => {
                           event.stopPropagation()

@@ -1,7 +1,6 @@
 import { lazy, Suspense, useState } from 'react'
 import { ClusterChartPanel } from '@/ClusterChart/ClusterChartPanel'
-import { Tabs } from '@max89701/react-bybit-uikit/tabs'
-import { UnderlineTabsList, UnderlineTabsTrigger } from '@max89701/react-bybit-uikit/underline-tabs'
+import { Tabs, TabsList, TabsTrigger } from '@max89701/react-bybit-uikit/tabs';
 import { cn } from '@/lib/utils'
 import { isReplayPageEnabled } from '@/replay-page-access'
 import {
@@ -44,13 +43,13 @@ export function ClustersPage() {
         onValueChange={(v) => setSymbol(resolveClusterTabSymbol(v))}
         className="shrink-0 px-3"
       >
-        <UnderlineTabsList>
+        <TabsList>
           {CLUSTER_TAB_SYMBOLS.map((tab) => (
-            <UnderlineTabsTrigger key={tab} value={tab}>
+            <TabsTrigger key={tab} value={tab}>
               {tab}
-            </UnderlineTabsTrigger>
+            </TabsTrigger>
           ))}
-        </UnderlineTabsList>
+        </TabsList>
       </Tabs>
       <ClusterChartPanel key={symbol} symbol={symbol} className={cn('min-h-0 flex-1')} />
     </div>
