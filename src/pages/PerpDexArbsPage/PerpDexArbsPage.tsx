@@ -1,13 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Search } from 'lucide-react'
+import { Layers, LineChart, List, Star } from 'lucide-react'
 import { useNavigate, useParams } from 'react-router-dom'
-import { AlorChart } from '@/components/AlorChart'
-import { Button } from '@max89701/react-bybit-uikit/button'
-import { Input } from '@max89701/react-bybit-uikit/input'
-import { Spinner } from '@max89701/react-bybit-uikit/spinner'
-import { cn } from '@/lib/utils'
-import { PerpDexArbCard } from './PerpDexArbCard'
-import { PerpDexOrderbookWidget } from './PerpDexOrderbookWidget'
+import { MobileBottomNav, MobileBottomNavItem } from '@/components/ui/mobile-bottom-nav'
+import { PerpDexArbListPanel } from './PerpDexArbListPanel'
+import { PerpDexChartSection } from './PerpDexChartSection'
+import { PerpDexOrderbooksSection } from './PerpDexOrderbooksSection'
 import { enrichArbForDisplay } from './perpdex-enrich'
 import { PERPDEX_ARBS_BASE_PATH } from './perpdex-direct-md'
 import { arbLegChartInstrument } from './perpdex-normalize'
@@ -28,9 +25,13 @@ import {
   writePerpDexArbsSettings,
   type PerpDexArbsSettings,
 } from './perpdex-storage'
-import { SortType, type PerpDexArbPair } from './perpdex-types'
+import type { PerpDexArbPair } from './perpdex-types'
 import { isPerpDexArbVenuesEnabled, isPerpDexExchangeEnabled, PERPDEX_VENUES } from './perpdex-venues'
 import { usePerpDexArbList } from './usePerpDexArbList'
+import { usePerpDexCompactLayout } from './usePerpDexCompactLayout'
+
+/** Вкладки мобильного меню PerpDex. */
+type PerpDexMobileTab = 'list' | 'favorites' | 'chart' | 'orderbook'
 
 /**
  * Страница арбитражей PerpDEX: список DEX↔DEX, график спреда и два стакана.
@@ -39,11 +40,13 @@ import { usePerpDexArbList } from './usePerpDexArbList'
 export function PerpDexArbsPage() {
   const navigate = useNavigate()
   const { pairSlug } = useParams<{ pairSlug?: string }>()
+  const { compact, landscape } = usePerpDexCompactLayout()
   const [settings, setSettings] = useState<PerpDexArbsSettings>(() => readPerpDexArbsSettings())
   const [favoriteKeys, setFavoriteKeys] = useState<string[]>(() => readPerpDexArbsFavorites())
   const [excludedTickers, setExcludedTickers] = useState<string[]>(() => readPerpDexArbsExcluded())
   const [showFavorites, setShowFavorites] = useState(false)
   const [selectedArb, setSelectedArb] = useState<PerpDexArbPair | null>(null)
+  const [mobileTab, setMobileTab] = useState<PerpDexMobileTab>(() => (pairSlug ? 'chart' : 'list'))
 
   const selectedArbKey = selectedArb ? perpDexArbStorageKey(selectedArb) : null
   const { allArbs, enrichedArbs, fundingMap, venueErrors, loading } = usePerpDexArbList(
@@ -151,6 +154,14 @@ export function PerpDexArbsPage() {
     [navigate],
   )
 
+  const handleSelectArbMobile = useCallback(
+    (arb: PerpDexArbPair) => {
+      handleSelectArb(arb)
+      setMobileTab('chart')
+    },
+    [handleSelectArb],
+  )
+
   const toggleFavorite = useCallback((key: string) => {
     setFavoriteKeys((prev) => {
       const next = prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
@@ -168,10 +179,17 @@ export function PerpDexArbsPage() {
     })
   }, [])
 
+  const clearExcluded = useCallback(() => {
+    setExcludedTickers([])
+    writePerpDexArbsExcluded([])
+  }, [])
+
   const isFavorite = useCallback((key: string) => favoriteKeys.includes(key), [favoriteKeys])
 
+  const listShowsFavorites = compact ? mobileTab === 'favorites' : showFavorites
+
   const visibleArbs = useMemo(() => {
-    if (!showFavorites) {
+    if (!listShowsFavorites) {
       return enrichedArbs
     }
     return allArbs
@@ -182,7 +200,16 @@ export function PerpDexArbsPage() {
           !excludedTickers.includes(arb.ticker),
       )
       .map((arb) => enrichArbForDisplay(arb, fundingMap, selectedArbKey))
-  }, [allArbs, enrichedArbs, excludedTickers, favoriteKeys, fundingMap, selectedArbKey, settings.enabledExchanges, showFavorites])
+  }, [
+    allArbs,
+    enrichedArbs,
+    excludedTickers,
+    favoriteKeys,
+    fundingMap,
+    listShowsFavorites,
+    selectedArbKey,
+    settings.enabledExchanges,
+  ])
 
   const chartArb = selectedVenuesEnabled ? selectedArb : null
 
@@ -202,177 +229,118 @@ export function PerpDexArbsPage() {
 
   const orderbookLegs = chartArb ? [chartArb.left, chartArb.right] : []
   const venueErrorText = venueErrors.map((row) => `${row.venue}: ${row.error}`).join(' · ')
+  const venuesLabel = PERPDEX_VENUES.map((venue) => venue.label).join(' · ')
+  const chartFavorite = chartArb != null && isFavorite(perpDexArbStorageKey(chartArb))
+  const emptyPairText = 'Выберите пару в списке'
+
+  const toggleChartFavorite = () => {
+    if (!chartArb) {
+      return
+    }
+    toggleFavorite(perpDexArbStorageKey(chartArb))
+  }
+
+  const listPanel = (
+    <PerpDexArbListPanel
+      settings={settings}
+      onSettingsChange={persistSettings}
+      showFavorites={listShowsFavorites}
+      onToggleFavorites={() => setShowFavorites((value) => !value)}
+      hideFavoritesToggle={compact}
+      excludedTickers={excludedTickers}
+      onClearExcluded={clearExcluded}
+      loading={loading}
+      visibleArbs={visibleArbs}
+      onSelect={compact ? handleSelectArbMobile : handleSelectArb}
+      isFavorite={isFavorite}
+      toggleFavorite={toggleFavorite}
+      onHideTicker={hideTicker}
+      compact={compact}
+      dense={compact && landscape}
+    />
+  )
+
+  const chartSection =
+    chartArb && selectedEnriched ? (
+      <PerpDexChartSection
+        chartArb={chartArb}
+        selectedEnriched={selectedEnriched}
+        chartSymbol={chartSymbol}
+        favorite={chartFavorite}
+        onToggleFavorite={toggleChartFavorite}
+        compact={compact}
+      />
+    ) : (
+      <div className="flex flex-1 items-center justify-center px-4 text-center text-sm text-muted-foreground">
+        {emptyPairText}
+      </div>
+    )
+
+  const orderbooksSection = chartArb ? (
+    <PerpDexOrderbooksSection chartArb={chartArb} orderbookLegs={orderbookLegs} sideBySide={compact && landscape} />
+  ) : (
+    <div className="flex flex-1 items-center justify-center px-4 text-center text-sm text-muted-foreground">
+      {emptyPairText}
+    </div>
+  )
+
+  if (compact) {
+    const showList = mobileTab === 'list' || mobileTab === 'favorites'
+    return (
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
+        {venueErrorText ? (
+          <div className="shrink-0 truncate border-b border-border px-3 py-1 text-xs text-destructive">{venueErrorText}</div>
+        ) : null}
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+          {showList ? listPanel : null}
+          {mobileTab === 'chart' ? chartSection : null}
+          {mobileTab === 'orderbook' ? orderbooksSection : null}
+        </div>
+        <MobileBottomNav>
+          <MobileBottomNavItem
+            active={mobileTab === 'list'}
+            icon={<List className="h-5 w-5 shrink-0" />}
+            label="Список"
+            onClick={() => setMobileTab('list')}
+          />
+          <MobileBottomNavItem
+            active={mobileTab === 'favorites'}
+            icon={<Star className="h-5 w-5 shrink-0" />}
+            label="Избранное"
+            onClick={() => setMobileTab('favorites')}
+          />
+          <MobileBottomNavItem
+            active={mobileTab === 'chart'}
+            icon={<LineChart className="h-5 w-5 shrink-0" />}
+            label="График"
+            onClick={() => setMobileTab('chart')}
+          />
+          <MobileBottomNavItem
+            active={mobileTab === 'orderbook'}
+            icon={<Layers className="h-5 w-5 shrink-0" />}
+            label="Стакан"
+            onClick={() => setMobileTab('orderbook')}
+          />
+        </MobileBottomNav>
+      </div>
+    )
+  }
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-background">
       <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-border px-3 py-2">
         <div className="text-sm font-medium">PerpDex</div>
-        <div className="text-xs text-muted-foreground">{PERPDEX_VENUES.map((venue) => venue.label).join(' · ')}</div>
+        <div className="text-xs text-muted-foreground">{venuesLabel}</div>
         {venueErrorText ? <div className="text-xs text-destructive">{venueErrorText}</div> : null}
       </div>
       <div className="flex min-h-0 flex-1 overflow-hidden">
-        <aside className="flex min-h-0 w-[360px] shrink-0 flex-col overflow-hidden border-r border-border">
-          <div className="flex shrink-0 flex-col gap-2 p-2">
-            <div className="relative">
-              <Search className="pointer-events-none absolute top-1/2 left-2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={settings.listSearch}
-                onChange={(event) => persistSettings({ ...settings, listSearch: event.target.value })}
-                placeholder="Тикер или биржа"
-                className="h-8 pl-7"
-              />
-            </div>
-            <div className="flex flex-wrap gap-1">
-              <Button
-                size="sm"
-                variant={settings.sortType === SortType.Spread ? 'default' : 'outline'}
-                onClick={() => persistSettings({ ...settings, sortType: SortType.Spread })}
-              >
-                Спред
-              </Button>
-              <Button
-                size="sm"
-                variant={settings.sortType === SortType.Funding ? 'default' : 'outline'}
-                onClick={() => persistSettings({ ...settings, sortType: SortType.Funding })}
-              >
-                Фандинг
-              </Button>
-              <Button size="sm" variant={showFavorites ? 'default' : 'outline'} onClick={() => setShowFavorites((value) => !value)}>
-                Избранное
-              </Button>
-              {excludedTickers.length > 0 ? (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => {
-                    setExcludedTickers([])
-                    writePerpDexArbsExcluded([])
-                  }}
-                >
-                  Показать скрытые
-                </Button>
-              ) : null}
-            </div>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                Мин. спред, %
-                <Input
-                  type="number"
-                  className="h-7 w-20"
-                  value={settings.minSpread}
-                  onChange={(event) => persistSettings({ ...settings, minSpread: Number(event.target.value) || 0 })}
-                />
-              </label>
-              <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                Объём 24ч, USDT
-                <Input
-                  type="number"
-                  min={0}
-                  step={1000}
-                  className="h-7 w-24"
-                  placeholder="от"
-                  value={Number.isFinite(settings.volumeMin) ? settings.volumeMin : ''}
-                  onChange={(event) => {
-                    const raw = event.target.value
-                    if (raw === '') {
-                      persistSettings({ ...settings, volumeMin: Number.NEGATIVE_INFINITY })
-                      return
-                    }
-                    const next = Number(raw)
-                    if (Number.isFinite(next)) {
-                      persistSettings({ ...settings, volumeMin: next })
-                    }
-                  }}
-                />
-              </label>
-            </div>
-            <div className="flex flex-wrap gap-1">
-              {PERPDEX_VENUES.map((venue) => {
-                const on = settings.enabledExchanges.some((item) => item.toUpperCase() === venue.exchange.toUpperCase())
-                return (
-                  <button
-                    key={venue.id}
-                    type="button"
-                    className={cn(
-                      'rounded border px-1.5 py-0.5 text-[11px]',
-                      on ? 'border-primary bg-primary/10' : 'border-border text-muted-foreground',
-                    )}
-                    onClick={() => {
-                      const next = on
-                        ? settings.enabledExchanges.filter((item) => item.toUpperCase() !== venue.exchange.toUpperCase())
-                        : [...settings.enabledExchanges, venue.exchange]
-                      persistSettings({ ...settings, enabledExchanges: next })
-                    }}
-                  >
-                    {venue.label}
-                  </button>
-                )
-              })}
-            </div>
-          </div>
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-            {loading ? (
-              <div className="flex justify-center py-8">
-                <Spinner className="size-6" />
-              </div>
-            ) : visibleArbs.length === 0 ? (
-              <div className="px-3 py-6 text-sm text-muted-foreground">Нет пар по текущим фильтрам</div>
-            ) : (
-              visibleArbs.map((arb) => (
-                <PerpDexArbCard
-                  key={perpDexArbStorageKey(arb)}
-                  arb={arb}
-                  onSelect={handleSelectArb}
-                  isFavorite={isFavorite}
-                  getArbPairKey={perpDexArbStorageKey}
-                  toggleFavorite={toggleFavorite}
-                  onHideTicker={hideTicker}
-                />
-              ))
-            )}
-          </div>
-        </aside>
+        <aside className="flex min-h-0 w-[360px] shrink-0 flex-col overflow-hidden border-r border-border">{listPanel}</aside>
         <section className="flex min-h-0 min-w-0 flex-1 overflow-hidden">
           {chartArb && selectedEnriched ? (
             <>
-              <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
-                <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-border px-3 py-1.5 text-xs">
-                  <span className="text-sm font-medium">{chartArb.ticker}</span>
-                  <span className={selectedEnriched.spread > 0 ? 'text-emerald-400' : 'text-destructive'}>
-                    {selectedEnriched.spread > 0 ? '+' : ''}
-                    {selectedEnriched.spread.toFixed(2)}%
-                  </span>
-                  <span className="text-muted-foreground">
-                    {chartArb.left.exchange} {chartArb.left.last} / {chartArb.right.exchange} {chartArb.right.last}
-                  </span>
-                  <span>
-                    фандинг{' '}
-                    {Number.isFinite(selectedEnriched.funding) ? `${selectedEnriched.funding.toFixed(4)}%` : '—'}
-                  </span>
-                  <button
-                    type="button"
-                    className="text-muted-foreground hover:text-foreground"
-                    onClick={() => toggleFavorite(perpDexArbStorageKey(chartArb))}
-                  >
-                    {isFavorite(perpDexArbStorageKey(chartArb)) ? '★ избранное' : '☆ в избранное'}
-                  </button>
-                </div>
-                <div className="min-h-0 min-w-0 flex-1 overflow-hidden">
-                  <AlorChart
-                    symbol={chartSymbol}
-                    height="100%"
-                    showWidgetBar={false}
-                    layoutNamespace="perpdex"
-                    loadLastChart={false}
-                  />
-                </div>
-              </div>
+              {chartSection}
               <div className="flex min-h-0 w-80 shrink-0 flex-col overflow-hidden border-l border-border">
-                {orderbookLegs.map((leg) => (
-                  <div key={`${leg.exchange}:${leg.quoteSymbol ?? ''}`} className="min-h-0 min-w-0 flex-1 overflow-hidden">
-                    <PerpDexOrderbookWidget exchange={leg.exchange} ticker={chartArb.ticker} quoteSymbol={leg.quoteSymbol} />
-                  </div>
-                ))}
+                <PerpDexOrderbooksSection chartArb={chartArb} orderbookLegs={orderbookLegs} dividers={false} />
               </div>
             </>
           ) : (
