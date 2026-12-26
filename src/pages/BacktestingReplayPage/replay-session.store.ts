@@ -34,6 +34,7 @@ import {
 import type { ReplayChartDrawingTool } from './ReplayTradesChart';
 import type { ReplayOiChartSeries } from './replay-oi';
 import type { TwapTransferPeer } from '../ScalpingMoexTwaps/twap-transfers';
+import { loadReplayChartMode, type ReplayChartMode } from './replay-chart-mode';
 
 /** Горячий UI-снимок реплея + состояние страницы (без React). */
 export interface ReplaySessionState {
@@ -90,6 +91,8 @@ export interface ReplaySessionState {
   dayToMs: number;
   /** Таймфрейм свечей графика */
   candleStepSec: ReplayChartTimeframeSec;
+  /** Свечи или кластерный график */
+  chartMode: ReplayChartMode;
   /** Инструмент «Профиль объёма» */
   volumeProfileToolActive: boolean;
   /** Активный инструмент рисования */
@@ -179,6 +182,7 @@ export function createInitialReplaySessionState(
     dayFromMs: 0,
     dayToMs: 0,
     candleStepSec: REPLAY_CHART_DEFAULT_TIMEFRAME_SEC,
+    chartMode: loadReplayChartMode(),
     volumeProfileToolActive: false,
     drawingTool: 'none',
     chartToolbarCollapsed: false,

@@ -134,6 +134,11 @@ import {
   type ReplayTradesChartHandle,
 } from './ReplayTradesChart';
 import { ReplayChartToolbar } from './ReplayChartToolbar';
+import {
+  ReplayClusterChart,
+  type ReplayClusterChartHandle,
+} from './ReplayClusterChart';
+import { saveReplayChartMode } from './replay-chart-mode';
 import { ReplayRoundLevelsDialog } from './ReplayRoundLevelsDialog';
 import { ReplayTrendlinesDialog } from './ReplayTrendlinesDialog';
 import { ReplayAtrDialog } from './ReplayAtrDialog';
@@ -269,6 +274,7 @@ export const BacktestingReplayPage: React.FC = () => {
   const playerRef = useRef(new ReplayPlayer());
   const loadGenRef = useRef(0);
   const chartApiRef = useRef<ReplayTradesChartHandle | null>(null);
+  const clusterChartApiRef = useRef<ReplayClusterChartHandle | null>(null);
   const timelineApiRef = useRef<ReplayTimelineBarHandle | null>(null);
   const orderbookApiRef = useRef<ReplayOrderbookCanvasHandle | null>(null);
   const loadedEventsRef = useRef<ReplayTimelineEvent[]>([]);
@@ -322,6 +328,7 @@ export const BacktestingReplayPage: React.FC = () => {
   const dayToMs = useReplaySessionStore((s) => s.dayToMs);
   const candleStepSec = useReplaySessionStore((s) => s.candleStepSec);
   candleStepSecRef.current = candleStepSec;
+  const chartMode = useReplaySessionStore((s) => s.chartMode);
   const volumeProfileToolActive = useReplaySessionStore((s) => s.volumeProfileToolActive);
   const drawingTool = useReplaySessionStore((s) => s.drawingTool);
   const chartToolbarCollapsed = useReplaySessionStore((s) => s.chartToolbarCollapsed);
@@ -466,6 +473,11 @@ export const BacktestingReplayPage: React.FC = () => {
       chartApiRef.current?.setPlayback({
         playheadMs: state.playheadMs,
         candles,
+        playing: state.playing,
+      });
+      clusterChartApiRef.current?.setPlayback({
+        playheadMs: state.playheadMs,
+        trades: state.trades,
         playing: state.playing,
       });
       timelineApiRef.current?.setPlayheadMs(state.playheadMs);
@@ -1757,8 +1769,24 @@ export const BacktestingReplayPage: React.FC = () => {
     }
     return undefined;
     // day — через dayRef: при смене дня историю грузит loadDay.
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- только смена ТФ
-  }, [candleStepSec, loadHistoryWarmup]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- смена ТФ / возврат на свечи
+  }, [candleStepSec, chartMode, loadHistoryWarmup]);
+
+  // Кластеры после remount / смены дня: плеер уже держит префикс сделок.
+  useEffect(() => {
+    if (chartMode !== 'cluster') return undefined;
+    const apply = () => {
+      const state = playerRef.current.getState();
+      clusterChartApiRef.current?.setPlayback({
+        playheadMs: state.playheadMs,
+        trades: state.trades,
+        playing: state.playing,
+      });
+    };
+    apply();
+    const raf = requestAnimationFrame(apply);
+    return () => cancelAnimationFrame(raf);
+  }, [chartMode, ready, symbol, day, priceTick]);
 
   useEffect(() => {
     let cancelled = false;
@@ -2363,6 +2391,7 @@ export const BacktestingReplayPage: React.FC = () => {
     orderbooksLoadingRangeRef.current = null;
     timelineApiRef.current?.setCoverage(CLEAR_TIMELINE_COVERAGE);
     chartApiRef.current?.setVolumeProfileTrades(EMPTY_VP_TRADES);
+    clusterChartApiRef.current?.reset();
     playerRef.current.pause();
 
     const dayWindow = resolveReplayLoadWindow({
@@ -2985,115 +3014,174 @@ export const BacktestingReplayPage: React.FC = () => {
         </div>
         <div className="flex min-h-[280px] min-w-0 flex-[1.8] flex-col gap-1 overflow-hidden lg:min-h-0">
           <div className="relative flex min-h-0 min-w-0 flex-1 rounded-[2px]">
-            <ReplayChartToolbar
-              collapsed={chartToolbarCollapsed}
-              onCollapsedChange={(v) => replaySessionStore.patch({ chartToolbarCollapsed: v })}
-              drawingTool={drawingTool}
-              onDrawingToolChange={(tool) => replaySessionStore.patch({ drawingTool: tool })}
-              volumeProfileActive={volumeProfileToolActive}
-              onVolumeProfileToggle={() =>
-                replaySessionStore.patch({
-                  volumeProfileToolActive: !replaySessionStore.getSnapshot().volumeProfileToolActive,
-                })
-              }
-              levelsActive={
-                isRoundLevelsSettingActive(roundLevelsSetting) || roundLevelsDialogOpen
-              }
-              onLevelsClick={() => replaySessionStore.patch({ roundLevelsDialogOpen: true })}
-              trendlinesActive={autoTrendlinesEnabled || trendlinesDialogOpen}
-              onTrendlinesClick={() => replaySessionStore.patch({ trendlinesDialogOpen: true })}
-              atrActive={atrSetting.enabled || atrDialogOpen}
-              onAtrClick={() => replaySessionStore.patch({ atrDialogOpen: true })}
-              oiActive={openInterestActive}
-              onOiToggle={() =>
-                replaySessionStore.patch({
-                  openInterestActive: !replaySessionStore.getSnapshot().openInterestActive,
-                })
-              }
-              symbolToolsDisabled={!symbol}
-              oiDisabled={!oiSupported || !oiTokenPresent || !ready}
-              oiTitle={
-                !oiSupported
-                  ? 'OI недоступен для этого тикера'
-                  : !oiTokenPresent
-                    ? 'Задайте AlgoPack API key в Настройках'
-                    : oiHistoryQuery.isFetching && openInterestActive
-                      ? 'OI…'
-                      : 'Δ ОИ (4 панели)'
-              }
-            />
-            <div className="relative min-h-0 min-w-0 flex-1 overflow-hidden rounded-r-[2px] bg-card">
-              <div
-                className="absolute left-1 top-0.5 z-10 flex items-center rounded bg-[rgba(16,16,20,0.88)] px-1.5 py-1"
-                role="group"
-                aria-label="Таймфрейм"
-              >
-                {REPLAY_CHART_TIMEFRAMES.map((item) => (
-                  <Button
-                    key={item.stepSec}
-                    type="button"
-                    variant="icon"
-                    size="sm"
-                    className="h-auto min-w-0 gap-0 rounded-none p-2 text-[11px] font-medium leading-none text-bds-gray-t2 hover:text-bds-static-white aria-pressed:text-bds-brand-700-normal aria-pressed:hover:text-bds-brand-700-normal"
-                    aria-pressed={candleStepSec === item.stepSec}
-                    onClick={() => replaySessionStore.patch({ candleStepSec: item.stepSec })}
-                  >
-                    {item.label}
-                  </Button>
-                ))}
-              </div>
-              <ReplaySessionAtrBadge
-                dataService={dataService}
-                symbol={symbol}
-                day={day}
-                dayToMs={dayToMs}
-                ready={ready}
-              />
-              <ReplaySessionAutoTrendlinesBridge
-                chartApiRef={chartApiRef}
-                symbol={symbol}
-                day={day}
-                dayFromMs={dayFromMs}
-                dayToMs={dayToMs}
-                candleStepSec={candleStepSec}
-              />
-              <ReplayTradesChart
-                ref={chartApiRef}
-                key={candleStepSec}
-                className="absolute inset-0 rounded-none"
-                candles={EMPTY_CANDLES}
-                playheadMs={0}
-                algos={EMPTY_ALGOS}
-                largeTrades={EMPTY_LARGE_TRADES}
-                densities={EMPTY_DENSITIES}
-                volumeProfileToolActive={volumeProfileToolActive}
+            {chartMode === 'candles' ? (
+              <ReplayChartToolbar
+                collapsed={chartToolbarCollapsed}
+                onCollapsedChange={(v) => replaySessionStore.patch({ chartToolbarCollapsed: v })}
                 drawingTool={drawingTool}
                 onDrawingToolChange={(tool) => replaySessionStore.patch({ drawingTool: tool })}
-                onAltLimitClick={ready ? onChartAltLimitClick : undefined}
-                onCancelLimitOrder={ready ? onCancelVirtualOrder : undefined}
-                onMoveLimitOrder={ready ? onMoveVirtualOrder : undefined}
-                autoTrendlines={[]}
-                roundLevels={roundLevelsSetting}
-                roundLevelsTicker={symbol}
-                drawingsSymbol={symbol}
-                volumeProfileTrades={EMPTY_VP_TRADES}
-                openInterest={openInterestActive ? openInterestSeries : null}
-                priceTick={priceTick}
-                iceZonePoints={iceZonePoints}
-                emptyMessage={
-                  ready
-                    ? undefined
-                    : loadingRun
-                      ? 'Загрузка…'
-                      : 'Выберите день — данные подгрузятся сами'
+                volumeProfileActive={volumeProfileToolActive}
+                onVolumeProfileToggle={() =>
+                  replaySessionStore.patch({
+                    volumeProfileToolActive: !replaySessionStore.getSnapshot().volumeProfileToolActive,
+                  })
+                }
+                levelsActive={
+                  isRoundLevelsSettingActive(roundLevelsSetting) || roundLevelsDialogOpen
+                }
+                onLevelsClick={() => replaySessionStore.patch({ roundLevelsDialogOpen: true })}
+                trendlinesActive={autoTrendlinesEnabled || trendlinesDialogOpen}
+                onTrendlinesClick={() => replaySessionStore.patch({ trendlinesDialogOpen: true })}
+                atrActive={atrSetting.enabled || atrDialogOpen}
+                onAtrClick={() => replaySessionStore.patch({ atrDialogOpen: true })}
+                oiActive={openInterestActive}
+                onOiToggle={() =>
+                  replaySessionStore.patch({
+                    openInterestActive: !replaySessionStore.getSnapshot().openInterestActive,
+                  })
+                }
+                symbolToolsDisabled={!symbol}
+                oiDisabled={!oiSupported || !oiTokenPresent || !ready}
+                oiTitle={
+                  !oiSupported
+                    ? 'OI недоступен для этого тикера'
+                    : !oiTokenPresent
+                      ? 'Задайте AlgoPack API key в Настройках'
+                      : oiHistoryQuery.isFetching && openInterestActive
+                        ? 'OI…'
+                        : 'Δ ОИ (4 панели)'
                 }
               />
-              <ReplaySessionTwapBadges
-                symbol={symbol}
-                twapMode={twapMode}
-                algos={detections.algos}
-                visible={detectionVisibility.algo}
-              />
+            ) : null}
+            <div
+              className={`relative min-h-0 min-w-0 flex-1 overflow-hidden bg-card ${
+                chartMode === 'candles' ? 'rounded-r-[2px]' : 'rounded-[2px]'
+              }`}
+            >
+              <div
+                className="absolute right-1 top-0.5 z-20 flex items-center rounded bg-[rgba(16,16,20,0.88)] px-1 py-0.5"
+                role="group"
+                aria-label="Режим графика"
+              >
+                <Button
+                  type="button"
+                  variant="icon"
+                  size="sm"
+                  className="h-auto min-w-0 gap-0 rounded-none px-2 py-1.5 text-[11px] font-medium leading-none text-bds-gray-t2 hover:text-bds-static-white aria-pressed:text-bds-brand-700-normal aria-pressed:hover:text-bds-brand-700-normal"
+                  aria-pressed={chartMode === 'candles'}
+                  onClick={() => {
+                    saveReplayChartMode('candles');
+                    replaySessionStore.patch({ chartMode: 'candles' });
+                  }}
+                >
+                  Свечи
+                </Button>
+                <Button
+                  type="button"
+                  variant="icon"
+                  size="sm"
+                  className="h-auto min-w-0 gap-0 rounded-none px-2 py-1.5 text-[11px] font-medium leading-none text-bds-gray-t2 hover:text-bds-static-white aria-pressed:text-bds-brand-700-normal aria-pressed:hover:text-bds-brand-700-normal"
+                  aria-pressed={chartMode === 'cluster'}
+                  onClick={() => {
+                    saveReplayChartMode('cluster');
+                    replaySessionStore.patch({ chartMode: 'cluster' });
+                  }}
+                >
+                  Кластер
+                </Button>
+              </div>
+              {chartMode === 'candles' ? (
+                <>
+                  <div
+                    className="absolute left-1 top-0.5 z-10 flex items-center rounded bg-[rgba(16,16,20,0.88)] px-1.5 py-1"
+                    role="group"
+                    aria-label="Таймфрейм"
+                  >
+                    {REPLAY_CHART_TIMEFRAMES.map((item) => (
+                      <Button
+                        key={item.stepSec}
+                        type="button"
+                        variant="icon"
+                        size="sm"
+                        className="h-auto min-w-0 gap-0 rounded-none p-2 text-[11px] font-medium leading-none text-bds-gray-t2 hover:text-bds-static-white aria-pressed:text-bds-brand-700-normal aria-pressed:hover:text-bds-brand-700-normal"
+                        aria-pressed={candleStepSec === item.stepSec}
+                        onClick={() => replaySessionStore.patch({ candleStepSec: item.stepSec })}
+                      >
+                        {item.label}
+                      </Button>
+                    ))}
+                  </div>
+                  <ReplaySessionAtrBadge
+                    dataService={dataService}
+                    symbol={symbol}
+                    day={day}
+                    dayToMs={dayToMs}
+                    ready={ready}
+                  />
+                  <ReplaySessionAutoTrendlinesBridge
+                    chartApiRef={chartApiRef}
+                    symbol={symbol}
+                    day={day}
+                    dayFromMs={dayFromMs}
+                    dayToMs={dayToMs}
+                    candleStepSec={candleStepSec}
+                  />
+                  <ReplayTradesChart
+                    ref={chartApiRef}
+                    key={candleStepSec}
+                    className="absolute inset-0 rounded-none"
+                    candles={EMPTY_CANDLES}
+                    playheadMs={0}
+                    algos={EMPTY_ALGOS}
+                    largeTrades={EMPTY_LARGE_TRADES}
+                    densities={EMPTY_DENSITIES}
+                    volumeProfileToolActive={volumeProfileToolActive}
+                    drawingTool={drawingTool}
+                    onDrawingToolChange={(tool) => replaySessionStore.patch({ drawingTool: tool })}
+                    onAltLimitClick={ready ? onChartAltLimitClick : undefined}
+                    onCancelLimitOrder={ready ? onCancelVirtualOrder : undefined}
+                    onMoveLimitOrder={ready ? onMoveVirtualOrder : undefined}
+                    autoTrendlines={[]}
+                    roundLevels={roundLevelsSetting}
+                    roundLevelsTicker={symbol}
+                    drawingsSymbol={symbol}
+                    volumeProfileTrades={EMPTY_VP_TRADES}
+                    openInterest={openInterestActive ? openInterestSeries : null}
+                    priceTick={priceTick}
+                    iceZonePoints={iceZonePoints}
+                    emptyMessage={
+                      ready
+                        ? undefined
+                        : loadingRun
+                          ? 'Загрузка…'
+                          : 'Выберите день — данные подгрузятся сами'
+                    }
+                  />
+                  <ReplaySessionTwapBadges
+                    symbol={symbol}
+                    twapMode={twapMode}
+                    algos={detections.algos}
+                    visible={detectionVisibility.algo}
+                  />
+                </>
+              ) : (
+                <ReplayClusterChart
+                  ref={clusterChartApiRef}
+                  className="absolute inset-0 rounded-none"
+                  symbol={symbol}
+                  priceTick={priceTick}
+                  ready={ready}
+                  loading={loadingRun}
+                  resetKey={`${symbol}|${day}`}
+                  emptyMessage={
+                    ready
+                      ? undefined
+                      : loadingRun
+                        ? 'Загрузка…'
+                        : 'Выберите день — данные подгрузятся сами'
+                  }
+                />
+              )}
             </div>
           </div>
           <div className="flex shrink-0 flex-col gap-2 rounded-[2px] bg-card p-2 sm:p-3">
