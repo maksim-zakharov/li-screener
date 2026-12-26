@@ -12,6 +12,8 @@ UI-кит, токены и дизайн перенесены из [smartmoney-cl
 котировки WS + свечи REST для ног `FXPRO:*`. Связки MOEX↔FXPRO появляются только в оболочке Tauri
 (список Forex на `/#/arbitrages`).
 
+Внутренние Rust-крейты (`rust-*-connector`) подключаются локальным `path` к соседним репозиториям.
+
 `CTRADER_CLIENT_ID` / `CTRADER_CLIENT_SECRET` **вшиваются в бинарь при сборке** (`src-tauri/build.rs`):
 из env или из `.env` / `src-tauri/.env`. После смены кредов — пересобрать Tauri.
 Сессия: `app_data/ctrader-session.json` (или `CTRADER_SESSION_PATH`).  
