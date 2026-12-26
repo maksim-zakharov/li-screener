@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { perpDexQuoteSymbolFromRow, stripAsterPerpDexQuote } from './perpdex-normalize'
+import { formatPerpDexLegCaption, perpDexQuoteSymbolFromRow, stripAsterPerpDexQuote } from './perpdex-normalize'
 import { dedupePerpDexQuotesByVenueBase } from './perpdex-fetch-tickers'
 
 describe('perpDexQuoteSymbolFromRow', () => {
@@ -14,6 +14,22 @@ describe('perpDexQuoteSymbolFromRow', () => {
 describe('stripAsterPerpDexQuote', () => {
   it('не отрезает USD1 у самого актива USD1', () => {
     expect(stripAsterPerpDexQuote('USD1USDT')).toBe('USD1')
+  })
+})
+
+describe('formatPerpDexLegCaption', () => {
+  it('не повторяет тикер в ноге Aster', () => {
+    expect(formatPerpDexLegCaption('Aster', 'BTC', 'BTCUSDT')).toBe('Aster · USDT')
+    expect(formatPerpDexLegCaption('Aster', 'POLYMARKET', 'POLYMARKETUSD1')).toBe('Aster · USD1')
+  })
+
+  it('для Hyperliquid без quote оставляет только биржу', () => {
+    expect(formatPerpDexLegCaption('Hyperliquid', 'INIT', 'INIT')).toBe('Hyperliquid')
+  })
+
+  it('для HIP-3 снимает префикс dex и тикер', () => {
+    expect(formatPerpDexLegCaption('Hyperliquid', 'xyz:GOLD', 'xyz:GOLD')).toBe('Hyperliquid')
+    expect(formatPerpDexLegCaption('Aster', 'xyz:GOLD', 'GOLDUSDT')).toBe('Aster · USDT')
   })
 })
 

@@ -4,6 +4,7 @@ import { Card, CardHeader, CardTitle } from '@max89701/react-bybit-uikit/card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@max89701/react-bybit-uikit/tooltip'
 import { cn } from '@/lib/utils'
 import { formatFundingTime } from './perpdex-enrich'
+import { formatPerpDexLegCaption } from './perpdex-normalize'
 import type { EnrichedArbDisplay, PerpDexArbLeg, PerpDexArbPair } from './perpdex-types'
 
 interface PerpDexArbCardProps {
@@ -88,7 +89,7 @@ function ExchangePanel({
   const timeText = formatFundingTime(null, fundingTimeMs)
   const volumeText = formatVolume(leg.volume24hUsdt)
   const priceText = formatHeaderPrice(leg.last)
-  const marketText = `${leg.exchange} · ${leg.quoteSymbol ?? ticker}`
+  const marketText = formatPerpDexLegCaption(leg.exchange, ticker, leg.quoteSymbol)
 
   if (compact) {
     return (

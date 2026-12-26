@@ -105,6 +105,38 @@ export function perpDexQuoteSymbolFromRow(
 }
 
 /**
+ * Подпись ноги в карточке спреда: биржа и quote без повтора тикера.
+ * `Aster` + `BTCUSDT` при тикере `BTC` → `Aster · USDT`; `Hyperliquid` + `BTC` → `Hyperliquid`.
+ */
+export function formatPerpDexLegCaption(exchange: string, ticker: string, quoteSymbol?: string): string {
+  const market = (quoteSymbol ?? ticker).trim()
+  if (!market) {
+    return exchange
+  }
+  const tickerKey = ticker.trim()
+  const tickerBase = tickerKey.includes(':') ? tickerKey.slice(tickerKey.indexOf(':') + 1) : tickerKey
+  const marketUpper = market.toUpperCase()
+  const tickerUpper = tickerKey.toUpperCase()
+  const baseUpper = tickerBase.toUpperCase()
+
+  if (marketUpper === tickerUpper || marketUpper === baseUpper) {
+    return exchange
+  }
+
+  let suffix = ''
+  if (marketUpper.startsWith(tickerUpper) && market.length > tickerKey.length) {
+    suffix = market.slice(tickerKey.length)
+  } else if (baseUpper && marketUpper.startsWith(baseUpper) && market.length > tickerBase.length) {
+    suffix = market.slice(tickerBase.length)
+  }
+  suffix = suffix.replace(/^[-_./·\s]+/, '')
+  if (!suffix || suffix.toUpperCase() === tickerUpper || suffix.toUpperCase() === baseUpper) {
+    return exchange
+  }
+  return `${exchange} · ${suffix}`
+}
+
+/**
  * Полный инструмент ноги для графика (`HYPERLIQUID:BTC`, `ASTER:BTCUSDT`, `EDGEX:BTCUSDC`).
  */
 export function arbLegChartInstrument(leg: { exchange: string; quoteSymbol?: string }, baseTicker: string): string {

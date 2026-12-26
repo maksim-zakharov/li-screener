@@ -1,4 +1,4 @@
-import { PERPDEX_VENUES } from './perpdex-venues'
+import { listPerpDexVenues, PERPDEX_VENUES } from './perpdex-venues'
 import { SortType } from './perpdex-types'
 
 /** Ключ localStorage настроек PerpDex. */
@@ -35,7 +35,11 @@ const DEFAULT_SETTINGS: PerpDexArbsSettings = {
   minFunding: Number.NEGATIVE_INFINITY,
   maxFunding: Number.POSITIVE_INFINITY,
   volumeMin: Number.NEGATIVE_INFINITY,
-  enabledExchanges: PERPDEX_VENUES.map((venue) => venue.exchange),
+  enabledExchanges: [],
+}
+
+function defaultEnabledExchanges(): string[] {
+  return listPerpDexVenues().map((venue) => venue.exchange)
 }
 
 function parseFiniteOrInf(value: unknown, fallback: number): number {
@@ -52,12 +56,17 @@ function parseFiniteOrInf(value: unknown, fallback: number): number {
 const KNOWN_EXCHANGES = new Set(PERPDEX_VENUES.map((venue) => venue.exchange.toUpperCase()))
 
 function sanitizeEnabledExchanges(raw: unknown): string[] {
+  const available = defaultEnabledExchanges()
+  const availableSet = new Set(available.map((item) => item.toUpperCase()))
   if (!Array.isArray(raw)) {
-    return [...DEFAULT_SETTINGS.enabledExchanges]
+    return [...available]
   }
   const enabled = raw.filter((item): item is string => typeof item === 'string')
-  const known = enabled.filter((item) => KNOWN_EXCHANGES.has(item.trim().toUpperCase()))
-  return known.length > 0 ? known : [...DEFAULT_SETTINGS.enabledExchanges]
+  const known = enabled.filter((item) => {
+    const key = item.trim().toUpperCase()
+    return KNOWN_EXCHANGES.has(key) && availableSet.has(key)
+  })
+  return known.length > 0 ? known : [...available]
 }
 
 /**
@@ -67,7 +76,7 @@ export function readPerpDexArbsSettings(): PerpDexArbsSettings {
   try {
     const raw = localStorage.getItem(PERPDEX_ARBS_SETTINGS_KEY)
     if (!raw) {
-      return { ...DEFAULT_SETTINGS, enabledExchanges: [...DEFAULT_SETTINGS.enabledExchanges] }
+      return { ...DEFAULT_SETTINGS, enabledExchanges: defaultEnabledExchanges() }
     }
     const parsed = JSON.parse(raw) as Partial<PerpDexArbsSettings>
     return {
@@ -80,7 +89,7 @@ export function readPerpDexArbsSettings(): PerpDexArbsSettings {
       enabledExchanges: sanitizeEnabledExchanges(parsed.enabledExchanges),
     }
   } catch {
-    return { ...DEFAULT_SETTINGS, enabledExchanges: [...DEFAULT_SETTINGS.enabledExchanges] }
+    return { ...DEFAULT_SETTINGS, enabledExchanges: defaultEnabledExchanges() }
   }
 }
 

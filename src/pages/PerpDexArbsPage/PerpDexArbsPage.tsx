@@ -26,7 +26,7 @@ import {
   type PerpDexArbsSettings,
 } from './perpdex-storage'
 import type { PerpDexArbPair } from './perpdex-types'
-import { isPerpDexArbVenuesEnabled, isPerpDexExchangeEnabled, PERPDEX_VENUES } from './perpdex-venues'
+import { isPerpDexArbVenuesEnabled, isPerpDexExchangeEnabled, listPerpDexVenues } from './perpdex-venues'
 import { usePerpDexArbList } from './usePerpDexArbList'
 import { usePerpDexCompactLayout } from './usePerpDexCompactLayout'
 
@@ -229,7 +229,9 @@ export function PerpDexArbsPage() {
 
   const orderbookLegs = chartArb ? [chartArb.left, chartArb.right] : []
   const venueErrorText = venueErrors.map((row) => `${row.venue}: ${row.error}`).join(' · ')
-  const venuesLabel = PERPDEX_VENUES.map((venue) => venue.label).join(' · ')
+  const venuesLabel = listPerpDexVenues()
+    .map((venue) => venue.label)
+    .join(' · ')
   const chartFavorite = chartArb != null && isFavorite(perpDexArbStorageKey(chartArb))
   const emptyPairText = 'Выберите пару в списке'
 

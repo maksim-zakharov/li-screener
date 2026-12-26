@@ -7,7 +7,7 @@ import { PerpDexArbCard } from './PerpDexArbCard'
 import { perpDexArbStorageKey } from './perpdex-slug'
 import type { PerpDexArbsSettings } from './perpdex-storage'
 import { SortType, type EnrichedArbDisplay, type PerpDexArbPair } from './perpdex-types'
-import { PERPDEX_VENUES } from './perpdex-venues'
+import { listPerpDexVenues } from './perpdex-venues'
 
 interface PerpDexArbListPanelProps {
   /** Настройки фильтров списка */
@@ -160,7 +160,7 @@ export function PerpDexArbListPanel({
           </label>
         </div>
         <div className="flex flex-wrap gap-1">
-          {PERPDEX_VENUES.map((venue) => {
+          {listPerpDexVenues().map((venue) => {
             const on = settings.enabledExchanges.some((item) => item.toUpperCase() === venue.exchange.toUpperCase())
             return (
               <button

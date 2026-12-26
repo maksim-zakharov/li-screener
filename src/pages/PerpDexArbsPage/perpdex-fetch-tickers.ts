@@ -6,7 +6,7 @@ import {
 import { normalizeHyperliquidFuturesSymbol, normalizePerpDexBase, perpDexQuoteSymbolFromRow } from './perpdex-normalize'
 import type { PerpDexQuote } from './perpdex-match'
 import type { PerpDexTickerInfo } from './perpdex-types'
-import { isPerpDexExchangeEnabled, PERPDEX_VENUES, type PerpDexVenueId } from './perpdex-venues'
+import { isPerpDexExchangeEnabled, listPerpDexVenues, PERPDEX_VENUES, type PerpDexVenueId } from './perpdex-venues'
 
 /** Результат poll одной площадки. */
 export interface PerpDexVenueTickersResult {
@@ -169,10 +169,11 @@ export async function fetchPerpDexVenueTickers(
   onVenue?: (result: PerpDexVenueTickersResult) => void,
   enabledExchanges?: readonly string[],
 ): Promise<PerpDexVenueTickersResult[]> {
+  const available = listPerpDexVenues()
   const venues =
     enabledExchanges == null
-      ? PERPDEX_VENUES
-      : PERPDEX_VENUES.filter((venue) => isPerpDexExchangeEnabled(venue.exchange, enabledExchanges))
+      ? available
+      : available.filter((venue) => isPerpDexExchangeEnabled(venue.exchange, enabledExchanges))
   const results = await Promise.all(
     venues.map(async (venue) => {
       const result = await fetchOneVenue(venue)

@@ -6,7 +6,7 @@ import { matchPerpDexArbs, perpDexSpreadAbsPct, type PerpDexQuote } from './perp
 import { perpDexArbStorageKey, perpDexFundingMapKey } from './perpdex-slug'
 import type { PerpDexArbsSettings } from './perpdex-storage'
 import { SortType, type EnrichedArbDisplay, type FundingMapEntry, type PerpDexArbPair } from './perpdex-types'
-import { isPerpDexArbVenuesEnabled, isPerpDexExchangeEnabled, PERPDEX_VENUES } from './perpdex-venues'
+import { isPerpDexArbVenuesEnabled, isPerpDexExchangeEnabled, listPerpDexVenues, PERPDEX_VENUES } from './perpdex-venues'
 
 const SORT_EPS = 1e-9
 const LIST_LIMIT = 50
@@ -114,7 +114,9 @@ export function usePerpDexArbList(
     const enabled = enabledExchangesRef.current
     let changed = false
     for (const venue of PERPDEX_VENUES) {
-      if (!isPerpDexExchangeEnabled(venue.exchange, enabled) && quotesByVenueRef.current.delete(venue.id)) {
+      const runtimeOff = !listPerpDexVenues().some((item) => item.id === venue.id)
+      const disabled = runtimeOff || !isPerpDexExchangeEnabled(venue.exchange, enabled)
+      if (disabled && quotesByVenueRef.current.delete(venue.id)) {
         changed = true
       }
     }
