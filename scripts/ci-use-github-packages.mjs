@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 const PACKAGES = [
   { name: 'canvas-chart', version: '^0.1.4' },
   { name: 'cluster-chart', version: '^0.1.4' },
-  { name: 'react-bybit-uikit', version: '^0.1.0' },
+  { name: 'react-bybit-uikit', version: '^0.1.1' },
   { name: 'scalp-core', version: '^0.1.4' },
   { name: 'scalping-orderbook', version: '^0.1.4' },
   { name: 'twap-detect', version: '^0.1.4' },
