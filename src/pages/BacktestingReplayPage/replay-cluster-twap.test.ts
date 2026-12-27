@@ -83,6 +83,27 @@ describe('replay-cluster-twap', () => {
     expect(rewound[0]?.count).toBe(2);
   });
 
+  it('черновик без третьего удара не засчитывается на playhead', () => {
+    const session = createReplayClusterTwapSession();
+    const trades = series(T0, 1_000, 2, 250);
+    const draft = syncReplayClusterTwapPatterns(session, {
+      symbol: 'SI-03.27',
+      trades,
+      playheadMs: T0 + 1_000,
+      visible: true,
+    });
+    expect(draft).toHaveLength(1);
+    expect(draft[0]?.count).toBe(2);
+
+    const expired = syncReplayClusterTwapPatterns(session, {
+      symbol: 'SI-03.27',
+      trades,
+      playheadMs: T0 + 2_800,
+      visible: true,
+    });
+    expect(expired).toEqual([]);
+  });
+
   it('для тикера без tape-TWAP берёт клип детекций реплея', () => {
     const session = createReplayClusterTwapSession();
     const found = syncReplayClusterTwapPatterns(session, {
