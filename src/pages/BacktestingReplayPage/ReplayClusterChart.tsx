@@ -26,10 +26,13 @@ import {
   writeClusterChartMinVolumeFilterForSymbol,
 } from '../../ClusterChart/cluster-chart-min-volume-filter';
 import {
+  parseClusterChartTwapMaxIntervalSec,
   parseClusterChartTwapMinIntervalSec,
   parseClusterChartTwapMinVolumePerMin,
+  readClusterChartTwapMaxIntervalSecForSymbol,
   readClusterChartTwapMinIntervalSecForSymbol,
   readClusterChartTwapMinVolumePerMinForSymbol,
+  writeClusterChartTwapMaxIntervalSecForSymbol,
   writeClusterChartTwapMinIntervalSecForSymbol,
   writeClusterChartTwapMinVolumePerMinForSymbol,
 } from '../../ClusterChart/cluster-chart-twap-filter';
@@ -145,6 +148,9 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
     const [twapMinIntervalSecInput, setTwapMinIntervalSecInput] = useState(() =>
       readClusterChartTwapMinIntervalSecForSymbol(symbol),
     );
+    const [twapMaxIntervalSecInput, setTwapMaxIntervalSecInput] = useState(() =>
+      readClusterChartTwapMaxIntervalSecForSymbol(symbol),
+    );
     const [twapLanes, setTwapLanes] = useState(readClusterChartTwapLanes);
     const [twapPatterns, setTwapPatterns] = useState<MoexAlgoPattern[]>([]);
     const [playheadMs, setPlayheadMs] = useState(0);
@@ -187,6 +193,10 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
     const twapMinIntervalSec = useMemo(
       () => parseClusterChartTwapMinIntervalSec(twapMinIntervalSecInput),
       [twapMinIntervalSecInput],
+    );
+    const twapMaxIntervalSec = useMemo(
+      () => parseClusterChartTwapMaxIntervalSec(twapMaxIntervalSecInput),
+      [twapMaxIntervalSecInput],
     );
 
     const applyTwapPlayback = useCallback((next: ReplayClusterChartPlayback) => {
@@ -259,6 +269,7 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
       setMinVolumeFilterInput(readClusterChartMinVolumeFilterForSymbol(symbol));
       setTwapMinVolumePerMinInput(readClusterChartTwapMinVolumePerMinForSymbol(symbol));
       setTwapMinIntervalSecInput(readClusterChartTwapMinIntervalSecForSymbol(symbol));
+      setTwapMaxIntervalSecInput(readClusterChartTwapMaxIntervalSecForSymbol(symbol));
       resetView();
     }, [symbol, resetKey, resetView]);
 
@@ -296,6 +307,11 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
       writeClusterChartTwapMinIntervalSecForSymbol(symbolRef.current, value);
     }, []);
 
+    const onTwapMaxIntervalSecInputChange = useCallback((value: string) => {
+      setTwapMaxIntervalSecInput(value);
+      writeClusterChartTwapMaxIntervalSecForSymbol(symbolRef.current, value);
+    }, []);
+
     const canvasTick = tick > 0 ? tick : 1;
     const showLoading = Boolean(loading && columns.length === 0);
     const empty = !ready && !loading ? emptyMessage : undefined;
@@ -331,6 +347,9 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
             twapMinIntervalSecInput={twapMinIntervalSecInput}
             onTwapMinIntervalSecInputChange={onTwapMinIntervalSecInputChange}
             twapMinIntervalSec={twapMinIntervalSec}
+            twapMaxIntervalSecInput={twapMaxIntervalSecInput}
+            onTwapMaxIntervalSecInputChange={onTwapMaxIntervalSecInputChange}
+            twapMaxIntervalSec={twapMaxIntervalSec}
             nowMs={playheadMs > 0 ? playheadMs : undefined}
             twapLanes={twapLanes}
             onTwapLanesChange={setTwapLanes}

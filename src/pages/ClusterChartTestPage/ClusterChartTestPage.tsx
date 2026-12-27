@@ -106,10 +106,13 @@ import {
 } from '@/ClusterChart/cluster-chart-ice-min-volume-filter'
 import { mergeClusterChartTradeAndIceMarkers } from '@/ClusterChart/cluster-chart-market-ice'
 import {
+  parseClusterChartTwapMaxIntervalSec,
   parseClusterChartTwapMinIntervalSec,
   parseClusterChartTwapMinVolumePerMin,
+  readClusterChartTwapMaxIntervalSecForSymbol,
   readClusterChartTwapMinIntervalSecForSymbol,
   readClusterChartTwapMinVolumePerMinForSymbol,
+  writeClusterChartTwapMaxIntervalSecForSymbol,
   writeClusterChartTwapMinIntervalSecForSymbol,
   writeClusterChartTwapMinVolumePerMinForSymbol,
 } from '@/ClusterChart/cluster-chart-twap-filter'
@@ -368,6 +371,13 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
     () => parseClusterChartTwapMinIntervalSec(twapMinIntervalSecInput),
     [twapMinIntervalSecInput],
   )
+  const [twapMaxIntervalSecInput, setTwapMaxIntervalSecInput] = useState(() =>
+    readClusterChartTwapMaxIntervalSecForSymbol(symbol),
+  )
+  const twapMaxIntervalSec = useMemo(
+    () => parseClusterChartTwapMaxIntervalSec(twapMaxIntervalSecInput),
+    [twapMaxIntervalSecInput],
+  )
   const [tradeCount, setTradeCount] = useState(0)
   const [visibleColumnCount, setVisibleColumnCount] = useState(24)
   const [wsLive, setWsLive] = useState(false)
@@ -471,6 +481,14 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
     (value: string) => {
       setTwapMinIntervalSecInput(value)
       writeClusterChartTwapMinIntervalSecForSymbol(symbol, value)
+    },
+    [symbol],
+  )
+
+  const onTwapMaxIntervalSecInputChange = useCallback(
+    (value: string) => {
+      setTwapMaxIntervalSecInput(value)
+      writeClusterChartTwapMaxIntervalSecForSymbol(symbol, value)
     },
     [symbol],
   )
@@ -1248,6 +1266,7 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
     setMinVolumeFilterInput(readClusterChartMinVolumeFilterForSymbol(symbol))
     setTwapMinVolumePerMinInput(readClusterChartTwapMinVolumePerMinForSymbol(symbol))
     setTwapMinIntervalSecInput(readClusterChartTwapMinIntervalSecForSymbol(symbol))
+    setTwapMaxIntervalSecInput(readClusterChartTwapMaxIntervalSecForSymbol(symbol))
     setIceMinVolumeFilterInput(readClusterChartIceMinVolumeFilterForSymbol(symbol))
     setMarketIceMinVolumeFilterInput(readClusterChartMarketIceMinVolumeFilterForSymbol(symbol))
   }, [symbol])
@@ -1497,6 +1516,9 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
         twapMinIntervalSecInput={twapMinIntervalSecInput}
         onTwapMinIntervalSecInputChange={onTwapMinIntervalSecInputChange}
         twapMinIntervalSec={twapMinIntervalSec}
+        twapMaxIntervalSecInput={twapMaxIntervalSecInput}
+        onTwapMaxIntervalSecInputChange={onTwapMaxIntervalSecInputChange}
+        twapMaxIntervalSec={twapMaxIntervalSec}
         twapLanes={twapLanes}
         onTwapLanesChange={(n) => {
           const next = clampClusterChartTwapLanes(n)
