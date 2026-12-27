@@ -1589,6 +1589,8 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
         largeTradesAvailable={Boolean(symbol && chartTickerSupportsTwap(symbol))}
         largeTradesEnabled={twapSetting?.showLargeTrades === true}
         onLargeTradesEnabledChange={onLargeTradesToggle}
+        loading={loading && columns.length === 0}
+        loadingMore={loading && columns.length > 0}
       />
     </div>
   )

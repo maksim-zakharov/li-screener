@@ -154,6 +154,7 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
     const [twapLanes, setTwapLanes] = useState(readClusterChartTwapLanes);
     const [twapPatterns, setTwapPatterns] = useState<MoexAlgoPattern[]>([]);
     const [playheadMs, setPlayheadMs] = useState(0);
+    const [playing, setPlaying] = useState(false);
     const twapMode = useReplaySessionStore((s) => s.twapMode);
     const realtimeAlgos = useReplaySessionStore((s) => s.realtimeAlgos);
 
@@ -217,6 +218,7 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
       (next: ReplayClusterChartPlayback) => {
         lastPlaybackRef.current = next;
         setPlayheadMs(next.playheadMs);
+        setPlaying(Boolean(next.playing));
         applyTwapPlayback(next);
         const resolvedTick = resolveReplayClusterTick(priceTickRef.current, next.trades);
         const changed = syncReplayClusterPlaybackCursor(cursorRef.current, {
@@ -248,6 +250,7 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
       twapSigRef.current = '0';
       lastPlaybackRef.current = { playheadMs: 0, trades: [] };
       setPlayheadMs(0);
+      setPlaying(false);
       setColumns([]);
       setTwapPatterns([]);
       setCenterPrice(null);
@@ -340,6 +343,7 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
             tapeW={0}
             positionsEnabled={false}
             symbol={symbol}
+            showOiPanel={false}
             twapPatterns={twapPatterns}
             twapMinVolumePerMinInput={twapMinVolumePerMinInput}
             onTwapMinVolumePerMinInputChange={onTwapMinVolumePerMinInputChange}
@@ -351,6 +355,7 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
             onTwapMaxIntervalSecInputChange={onTwapMaxIntervalSecInputChange}
             twapMaxIntervalSec={twapMaxIntervalSec}
             nowMs={playheadMs > 0 ? playheadMs : undefined}
+            twapNotifyLive={playing}
             twapLanes={twapLanes}
             onTwapLanesChange={setTwapLanes}
             onCenterPriceChange={setCenterPrice}
