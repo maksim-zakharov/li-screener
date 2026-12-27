@@ -59,11 +59,23 @@ describe('cluster-tape-twap-detect', () => {
     expect(detectClusterTapeTwapPatterns(trades, 1_002_000)).toEqual([]);
   });
 
-  it('не стартует робота, если два интервала разошлись сильнее допуска Lua', () => {
+  it('стартует робота, если два интервала разошлись на 50 мс', () => {
     const trades = [
       trade(1_000_000, 250, 'buy'),
       trade(1_001_000, 250, 'buy'),
       trade(1_002_050, 250, 'buy'),
+    ];
+    const patterns = detectClusterTapeTwapPatterns(trades, 1_003_000);
+    expect(patterns).toHaveLength(1);
+    expect(patterns[0]!.startTime).toBe(1_000_000);
+    expect(patterns[0]!.count).toBe(3);
+  });
+
+  it('не стартует робота, если два интервала разошлись сильнее 100 мс', () => {
+    const trades = [
+      trade(1_000_000, 250, 'buy'),
+      trade(1_001_000, 250, 'buy'),
+      trade(1_002_150, 250, 'buy'),
     ];
     expect(detectClusterTapeTwapPatterns(trades, 1_003_000)).toEqual([]);
   });
@@ -99,7 +111,7 @@ describe('cluster-tape-twap-detect', () => {
     const jittered = [
       trade(1_000_000, 250, 'buy'),
       trade(1_001_000, 250, 'buy'),
-      trade(1_002_080, 250, 'buy'),
+      trade(1_002_150, 250, 'buy'),
     ];
     expect(detectClusterChartTwapPatterns(jittered)).toEqual([]);
     expect(detectClusterChartTwapPatternsLegacy(jittered).length).toBeGreaterThan(0);

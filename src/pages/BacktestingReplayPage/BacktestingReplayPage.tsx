@@ -3173,6 +3173,8 @@ export const BacktestingReplayPage: React.FC = () => {
                   ready={ready}
                   loading={loadingRun}
                   resetKey={`${symbol}|${day}`}
+                  twapVisible={detectionVisibility.algo}
+                  fallbackTwapPatterns={detections.algos}
                   emptyMessage={
                     ready
                       ? undefined

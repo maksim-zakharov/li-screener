@@ -97,8 +97,11 @@ import {
   writeClusterChartMinVolumeFilterForSymbol,
 } from './cluster-chart-min-volume-filter';
 import {
+  parseClusterChartTwapMinIntervalSec,
   parseClusterChartTwapMinVolumePerMin,
+  readClusterChartTwapMinIntervalSecForSymbol,
   readClusterChartTwapMinVolumePerMinForSymbol,
+  writeClusterChartTwapMinIntervalSecForSymbol,
   writeClusterChartTwapMinVolumePerMinForSymbol,
 } from './cluster-chart-twap-filter';
 import { usesMoexTapeIceDetection } from '@/ClusterChart/deps/ScalpingMoex/detection/moex-tape-ice-detection'
@@ -342,6 +345,13 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     () => parseClusterChartTwapMinVolumePerMin(twapMinVolumePerMinInput),
     [twapMinVolumePerMinInput],
   );
+  const [twapMinIntervalSecInput, setTwapMinIntervalSecInput] = useState(() =>
+    readClusterChartTwapMinIntervalSecForSymbol(symbol),
+  );
+  const twapMinIntervalSec = useMemo(
+    () => parseClusterChartTwapMinIntervalSec(twapMinIntervalSecInput),
+    [twapMinIntervalSecInput],
+  );
   const [twapLanes, setTwapLanes] = useState(readClusterChartTwapLanes);
   const [volumePanelH, setVolumePanelH] = useState(readClusterChartVolumeH);
   const [volumeColorMode, setVolumeColorMode] = useState(readClusterChartVolumeColorMode);
@@ -389,6 +399,7 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     setIceMinVolumeFilterInput(readClusterChartIceMinVolumeFilterForSymbol(symbol));
     setMarketIceMinVolumeFilterInput(readClusterChartMarketIceMinVolumeFilterForSymbol(symbol));
     setTwapMinVolumePerMinInput(readClusterChartTwapMinVolumePerMinForSymbol(symbol));
+    setTwapMinIntervalSecInput(readClusterChartTwapMinIntervalSecForSymbol(symbol));
     if (initialBucketMs != null) {
       setBucketMs(normalizeClusterChartBucketMs(initialBucketMs));
       return;
@@ -424,6 +435,14 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     (value: string) => {
       setTwapMinVolumePerMinInput(value);
       writeClusterChartTwapMinVolumePerMinForSymbol(symbol, value);
+    },
+    [symbol],
+  );
+
+  const onTwapMinIntervalSecInputChange = useCallback(
+    (value: string) => {
+      setTwapMinIntervalSecInput(value);
+      writeClusterChartTwapMinIntervalSecForSymbol(symbol, value);
     },
     [symbol],
   );
@@ -1061,6 +1080,9 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
     twapMinVolumePerMinInput,
     onTwapMinVolumePerMinInputChange,
     twapMinVolumePerMin,
+    twapMinIntervalSecInput,
+    onTwapMinIntervalSecInputChange,
+    twapMinIntervalSec,
     twapLanes,
     onTwapLanesChange: setTwapLanes,
     volumePanelH,

@@ -11,6 +11,8 @@ import { ClusterChartCanvas } from '../../ClusterChart/ClusterChartCanvas';
 import {
   CLUSTER_CHART_BUCKET_MS,
   CLUSTER_CHART_COL_WIDTH,
+  CLUSTER_CHART_TWAP_LANES_DEFAULT,
+  clampClusterChartTwapLanes,
   normalizeClusterChartBucketMs,
   type ClusterChartColumn,
 } from '../../ClusterChart/cluster-chart-build';
@@ -23,13 +25,33 @@ import {
   readClusterChartMinVolumeFilterForSymbol,
   writeClusterChartMinVolumeFilterForSymbol,
 } from '../../ClusterChart/cluster-chart-min-volume-filter';
+import {
+  parseClusterChartTwapMinIntervalSec,
+  parseClusterChartTwapMinVolumePerMin,
+  readClusterChartTwapMinIntervalSecForSymbol,
+  readClusterChartTwapMinVolumePerMinForSymbol,
+  writeClusterChartTwapMinIntervalSecForSymbol,
+  writeClusterChartTwapMinVolumePerMinForSymbol,
+} from '../../ClusterChart/cluster-chart-twap-filter';
 import type { ClusterChartTrade } from '../../ClusterChart/cluster-chart-types';
+import type { MoexAlgoPattern } from '../ScalpingMoex/detection/moex-algo-detection';
+import { useReplaySessionStore } from './use-replay-session-store';
 import {
   createReplayClusterPlaybackCursor,
   resolveReplayClusterTick,
   syncReplayClusterPlaybackCursor,
   type ReplayClusterPlaybackCursor,
 } from './replay-cluster-columns';
+import {
+  createReplayClusterTwapSession,
+  replayClusterTwapPatternsSig,
+  resetReplayClusterTwapSession,
+  syncReplayClusterTwapPatterns,
+  type ReplayClusterTwapSession,
+} from './replay-cluster-twap';
+
+/** Ключ localStorage дорожек TWAP — тот же, что у live-кластеров. */
+const CLUSTER_CHART_TWAP_LANES_KEY = 'cluster-chart-twap-lanes';
 
 /** Сделка плеера / кластера: общий минимум полей. */
 export type ReplayClusterChartTrade = ClusterChartTrade;
@@ -67,6 +89,24 @@ export interface ReplayClusterChartProps {
   resetKey?: string;
   /** className */
   className?: string;
+  /** Показывать TWAP на Gantt */
+  twapVisible?: boolean;
+  /** Детекции реплея для тикеров без tape-TWAP */
+  fallbackTwapPatterns?: readonly MoexAlgoPattern[];
+}
+
+/**
+ * Читает число дорожек TWAP (1–10).
+ */
+function readClusterChartTwapLanes(): number {
+  try {
+    const raw = localStorage.getItem(CLUSTER_CHART_TWAP_LANES_KEY);
+    if (raw == null) return CLUSTER_CHART_TWAP_LANES_DEFAULT;
+    const n = Number(raw);
+    return Number.isFinite(n) ? clampClusterChartTwapLanes(n) : CLUSTER_CHART_TWAP_LANES_DEFAULT;
+  } catch {
+    return CLUSTER_CHART_TWAP_LANES_DEFAULT;
+  }
 }
 
 /**
@@ -82,6 +122,8 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
       emptyMessage,
       resetKey,
       className,
+      twapVisible = true,
+      fallbackTwapPatterns = [],
     },
     ref,
   ) {
@@ -97,6 +139,16 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
     const [minVolumeFilterInput, setMinVolumeFilterInput] = useState(() =>
       readClusterChartMinVolumeFilterForSymbol(symbol),
     );
+    const [twapMinVolumePerMinInput, setTwapMinVolumePerMinInput] = useState(() =>
+      readClusterChartTwapMinVolumePerMinForSymbol(symbol),
+    );
+    const [twapMinIntervalSecInput, setTwapMinIntervalSecInput] = useState(() =>
+      readClusterChartTwapMinIntervalSecForSymbol(symbol),
+    );
+    const [twapLanes, setTwapLanes] = useState(readClusterChartTwapLanes);
+    const [twapPatterns, setTwapPatterns] = useState<MoexAlgoPattern[]>([]);
+    const twapMode = useReplaySessionStore((s) => s.twapMode);
+    const realtimeAlgos = useReplaySessionStore((s) => s.realtimeAlgos);
 
     const cursorRef = useRef<ReplayClusterPlaybackCursor>(
       createReplayClusterPlaybackCursor(
@@ -104,6 +156,8 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
         bucketMs,
       ),
     );
+    const twapSessionRef = useRef<ReplayClusterTwapSession>(createReplayClusterTwapSession());
+    const twapSigRef = useRef('0');
     const lastPlaybackRef = useRef<ReplayClusterChartPlayback>({
       playheadMs: 0,
       trades: [],
@@ -114,40 +168,75 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
     bucketMsRef.current = bucketMs;
     const symbolRef = useRef(symbol);
     symbolRef.current = symbol;
+    const twapVisibleRef = useRef(twapVisible);
+    twapVisibleRef.current = twapVisible;
+    const fallbackTwapPatternsRef = useRef(fallbackTwapPatterns);
+    fallbackTwapPatternsRef.current =
+      twapMode === 'realtime' ? realtimeAlgos : fallbackTwapPatterns;
 
     const minVolumeFilter = useMemo(() => {
       const n = Number(minVolumeFilterInput.replace(',', '.'));
       return Number.isFinite(n) && n > 0 ? n : 0;
     }, [minVolumeFilterInput]);
 
-    const applyPlayback = useCallback((next: ReplayClusterChartPlayback) => {
-      lastPlaybackRef.current = next;
-      const resolvedTick = resolveReplayClusterTick(priceTickRef.current, next.trades);
-      const changed = syncReplayClusterPlaybackCursor(cursorRef.current, {
+    const twapMinVolumePerMin = useMemo(
+      () => parseClusterChartTwapMinVolumePerMin(twapMinVolumePerMinInput),
+      [twapMinVolumePerMinInput],
+    );
+    const twapMinIntervalSec = useMemo(
+      () => parseClusterChartTwapMinIntervalSec(twapMinIntervalSecInput),
+      [twapMinIntervalSecInput],
+    );
+
+    const applyTwapPlayback = useCallback((next: ReplayClusterChartPlayback) => {
+      const patterns = syncReplayClusterTwapPatterns(twapSessionRef.current, {
+        symbol: symbolRef.current,
         trades: next.trades,
         playheadMs: next.playheadMs,
-        tick: resolvedTick,
-        bucketMs: bucketMsRef.current,
+        visible: twapVisibleRef.current,
+        fallbackPatterns: fallbackTwapPatternsRef.current,
       });
-      if (resolvedTick > 0) {
-        setTick((prev) => (prev === resolvedTick ? prev : resolvedTick));
-      }
-      if (!changed) return;
-      const nextColumns = cursorRef.current.columns;
-      setColumns(nextColumns);
-      const last = next.trades.length ? next.trades[next.trades.length - 1] : null;
-      if (last && last.price > 0) {
-        setCenterPrice((prev) => (prev != null && prev > 0 ? prev : last.price));
-      }
+      const sig = replayClusterTwapPatternsSig(patterns);
+      if (sig === twapSigRef.current) return;
+      twapSigRef.current = sig;
+      setTwapPatterns(patterns);
     }, []);
+
+    const applyPlayback = useCallback(
+      (next: ReplayClusterChartPlayback) => {
+        lastPlaybackRef.current = next;
+        applyTwapPlayback(next);
+        const resolvedTick = resolveReplayClusterTick(priceTickRef.current, next.trades);
+        const changed = syncReplayClusterPlaybackCursor(cursorRef.current, {
+          trades: next.trades,
+          playheadMs: next.playheadMs,
+          tick: resolvedTick,
+          bucketMs: bucketMsRef.current,
+        });
+        if (resolvedTick > 0) {
+          setTick((prev) => (prev === resolvedTick ? prev : resolvedTick));
+        }
+        if (!changed) return;
+        const nextColumns = cursorRef.current.columns;
+        setColumns(nextColumns);
+        const last = next.trades.length ? next.trades[next.trades.length - 1] : null;
+        if (last && last.price > 0) {
+          setCenterPrice((prev) => (prev != null && prev > 0 ? prev : last.price));
+        }
+      },
+      [applyTwapPlayback],
+    );
 
     const resetView = useCallback(() => {
       cursorRef.current = createReplayClusterPlaybackCursor(
         priceTickRef.current != null && priceTickRef.current > 0 ? priceTickRef.current : 0,
         bucketMsRef.current,
       );
+      resetReplayClusterTwapSession(twapSessionRef.current);
+      twapSigRef.current = '0';
       lastPlaybackRef.current = { playheadMs: 0, trades: [] };
       setColumns([]);
+      setTwapPatterns([]);
       setCenterPrice(null);
       setScrollFromEnd(0);
     }, []);
@@ -165,12 +254,22 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
       const nextBucket = readClusterChartBucketMsForSymbol(symbol, CLUSTER_CHART_BUCKET_MS);
       setBucketMs(nextBucket);
       setMinVolumeFilterInput(readClusterChartMinVolumeFilterForSymbol(symbol));
+      setTwapMinVolumePerMinInput(readClusterChartTwapMinVolumePerMinForSymbol(symbol));
+      setTwapMinIntervalSecInput(readClusterChartTwapMinIntervalSecForSymbol(symbol));
       resetView();
     }, [symbol, resetKey, resetView]);
 
     useEffect(() => {
       applyPlayback(lastPlaybackRef.current);
-    }, [bucketMs, priceTick, applyPlayback]);
+    }, [bucketMs, priceTick, applyPlayback, twapVisible, fallbackTwapPatterns, twapMode, realtimeAlgos]);
+
+    useEffect(() => {
+      try {
+        localStorage.setItem(CLUSTER_CHART_TWAP_LANES_KEY, String(twapLanes));
+      } catch {
+        // ignore
+      }
+    }, [twapLanes]);
 
     const onBucketMsChange = useCallback((next: number) => {
       const normalized = normalizeClusterChartBucketMs(next);
@@ -182,6 +281,16 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
     const onMinVolumeFilterInputChange = useCallback((value: string) => {
       setMinVolumeFilterInput(value);
       writeClusterChartMinVolumeFilterForSymbol(symbolRef.current, value);
+    }, []);
+
+    const onTwapMinVolumePerMinInputChange = useCallback((value: string) => {
+      setTwapMinVolumePerMinInput(value);
+      writeClusterChartTwapMinVolumePerMinForSymbol(symbolRef.current, value);
+    }, []);
+
+    const onTwapMinIntervalSecInputChange = useCallback((value: string) => {
+      setTwapMinIntervalSecInput(value);
+      writeClusterChartTwapMinIntervalSecForSymbol(symbolRef.current, value);
     }, []);
 
     const canvasTick = tick > 0 ? tick : 1;
@@ -212,6 +321,15 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
             tapeW={0}
             positionsEnabled={false}
             symbol={symbol}
+            twapPatterns={twapPatterns}
+            twapMinVolumePerMinInput={twapMinVolumePerMinInput}
+            onTwapMinVolumePerMinInputChange={onTwapMinVolumePerMinInputChange}
+            twapMinVolumePerMin={twapMinVolumePerMin}
+            twapMinIntervalSecInput={twapMinIntervalSecInput}
+            onTwapMinIntervalSecInputChange={onTwapMinIntervalSecInputChange}
+            twapMinIntervalSec={twapMinIntervalSec}
+            twapLanes={twapLanes}
+            onTwapLanesChange={setTwapLanes}
             onCenterPriceChange={setCenterPrice}
             onScrollFromEndChange={setScrollFromEnd}
             onColWidthChange={setColWidth}
