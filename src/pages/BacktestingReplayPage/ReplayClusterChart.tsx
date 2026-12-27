@@ -147,6 +147,7 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
     );
     const [twapLanes, setTwapLanes] = useState(readClusterChartTwapLanes);
     const [twapPatterns, setTwapPatterns] = useState<MoexAlgoPattern[]>([]);
+    const [playheadMs, setPlayheadMs] = useState(0);
     const twapMode = useReplaySessionStore((s) => s.twapMode);
     const realtimeAlgos = useReplaySessionStore((s) => s.realtimeAlgos);
 
@@ -205,6 +206,7 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
     const applyPlayback = useCallback(
       (next: ReplayClusterChartPlayback) => {
         lastPlaybackRef.current = next;
+        setPlayheadMs(next.playheadMs);
         applyTwapPlayback(next);
         const resolvedTick = resolveReplayClusterTick(priceTickRef.current, next.trades);
         const changed = syncReplayClusterPlaybackCursor(cursorRef.current, {
@@ -235,6 +237,7 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
       resetReplayClusterTwapSession(twapSessionRef.current);
       twapSigRef.current = '0';
       lastPlaybackRef.current = { playheadMs: 0, trades: [] };
+      setPlayheadMs(0);
       setColumns([]);
       setTwapPatterns([]);
       setCenterPrice(null);
@@ -328,6 +331,7 @@ export const ReplayClusterChart = forwardRef<ReplayClusterChartHandle, ReplayClu
             twapMinIntervalSecInput={twapMinIntervalSecInput}
             onTwapMinIntervalSecInputChange={onTwapMinIntervalSecInputChange}
             twapMinIntervalSec={twapMinIntervalSec}
+            nowMs={playheadMs > 0 ? playheadMs : undefined}
             twapLanes={twapLanes}
             onTwapLanesChange={setTwapLanes}
             onCenterPriceChange={setCenterPrice}

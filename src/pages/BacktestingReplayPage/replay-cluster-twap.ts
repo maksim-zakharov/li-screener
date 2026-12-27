@@ -2,7 +2,7 @@ import { chartTickerSupportsTwap } from '../../ClusterChart/deps/components/char
 import type { ClusterChartTrade } from '../../ClusterChart/cluster-chart-types';
 import type { MoexAlgoPattern } from '../ScalpingMoex/detection/moex-algo-detection';
 import {
-  CLUSTER_TAPE_ROBOT_CONFIRM,
+  CLUSTER_TAPE_ROBOT_DRAFT,
   ClusterTapeTwapDetector,
 } from '@max89701/twap-detect/tape';
 
@@ -124,7 +124,7 @@ export function syncReplayClusterTwapPatterns(
     session.detector.sync(session.tradesCopy);
     return session.detector
       .snapshot(playheadMs + 1)
-      .filter((pattern) => pattern.count >= CLUSTER_TAPE_ROBOT_CONFIRM);
+      .filter((pattern) => pattern.count >= CLUSTER_TAPE_ROBOT_DRAFT);
   }
   resetReplayClusterTwapSession(session);
   return clipReplayClusterTwapPatterns(fallbackPatterns, playheadMs);

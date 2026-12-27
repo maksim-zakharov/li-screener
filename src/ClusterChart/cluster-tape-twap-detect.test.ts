@@ -36,6 +36,16 @@ function series(
 }
 
 describe('cluster-tape-twap-detect', () => {
+  it('два принта дают черновик, третий подтверждает', () => {
+    const draft = detectClusterTapeTwapPatterns(series(1_000_000, 1_000, 2, 250), 1_001_500);
+    expect(draft).toHaveLength(1);
+    expect(draft[0]!.count).toBe(2);
+    expect(detectClusterTapeTwapPatterns(series(1_000_000, 1_000, 2, 250), 1_003_000)).toEqual([]);
+    const confirmed = detectClusterTapeTwapPatterns(series(1_000_000, 1_000, 3, 250), 1_003_000);
+    expect(confirmed).toHaveLength(1);
+    expect(confirmed[0]!.count).toBe(3);
+  });
+
   it('ловит робота с третьего принта и ровным шагом 1 с', () => {
     const trades = series(1_000_000, 1_000, 5, 250);
     const patterns = detectClusterTapeTwapPatterns(trades, 1_000_000 + 5_000);
@@ -47,11 +57,6 @@ describe('cluster-tape-twap-detect', () => {
     });
     expect(patterns[0]!.intervalMs).toBeGreaterThanOrEqual(990);
     expect(patterns[0]!.intervalMs).toBeLessThanOrEqual(1_010);
-  });
-
-  it('не считает роботом два принта', () => {
-    const trades = series(1_000_000, 1_000, 2, 250);
-    expect(detectClusterTapeTwapPatterns(trades, 1_003_000)).toEqual([]);
   });
 
   it('не стартует робота при шаге быстрее 0,5 с', () => {
@@ -77,7 +82,8 @@ describe('cluster-tape-twap-detect', () => {
       trade(1_001_000, 250, 'buy'),
       trade(1_002_150, 250, 'buy'),
     ];
-    expect(detectClusterTapeTwapPatterns(trades, 1_003_000)).toEqual([]);
+    const patterns = detectClusterTapeTwapPatterns(trades, 1_003_000);
+    expect(patterns.every((p) => p.count < 3)).toBe(true);
   });
 
   it('после захвата не сбивается чужим принтом того же лота', () => {
@@ -113,7 +119,7 @@ describe('cluster-tape-twap-detect', () => {
       trade(1_001_000, 250, 'buy'),
       trade(1_002_150, 250, 'buy'),
     ];
-    expect(detectClusterChartTwapPatterns(jittered)).toEqual([]);
+    expect(detectClusterChartTwapPatterns(jittered).every((p) => p.count < 3)).toBe(true);
     expect(detectClusterChartTwapPatternsLegacy(jittered).length).toBeGreaterThan(0);
   });
 

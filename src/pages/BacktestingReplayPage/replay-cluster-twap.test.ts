@@ -61,7 +61,8 @@ describe('replay-cluster-twap', () => {
       playheadMs: T0 + 1_000,
       visible: true,
     });
-    expect(early).toEqual([]);
+    expect(early).toHaveLength(1);
+    expect(early[0]?.count).toBe(2);
 
     const full = syncReplayClusterTwapPatterns(session, {
       symbol: 'SI-03.27',
@@ -78,7 +79,8 @@ describe('replay-cluster-twap', () => {
       playheadMs: T0 + 1_000,
       visible: true,
     });
-    expect(rewound).toEqual([]);
+    expect(rewound).toHaveLength(1);
+    expect(rewound[0]?.count).toBe(2);
   });
 
   it('для тикера без tape-TWAP берёт клип детекций реплея', () => {
