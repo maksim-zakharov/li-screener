@@ -1,5 +1,5 @@
 // @ts-nocheck
-import { getReplayApiBaseUrl } from '../../config/replay-backend-origin';
+import { ensureReplayApiBaseUrl, getReplayApiBaseUrl } from '../../config/replay-backend-origin';
 
 export { ensureReplayApiBaseUrl } from '../../config/replay-backend-origin';
 
@@ -92,15 +92,24 @@ export interface ReplayEventsResponse {
 }
 
 /**
- * Absolute origin для fetch в Worker (там нет window.location).
+ * Синхронный origin: явный base или уже поднятый локальный API.
+ * Нельзя брать `tauri.localhost` — WebView отдаёт index.html вместо JSON.
  */
 export function resolveReplayApiOrigin(apiBaseUrl?: string): string {
   const explicit = (apiBaseUrl ?? getReplayApiBaseUrl()).trim().replace(/\/$/, '');
   if (explicit) return explicit;
-  if (typeof self !== 'undefined' && 'location' in self && self.location?.origin) {
-    return self.location.origin;
-  }
-  return 'http://localhost';
+  return '';
+}
+
+/**
+ * Origin локального replay API: ждёт Tauri `get_replay_api_base`, если кэш ещё пуст.
+ */
+export async function resolveReplayApiOriginAsync(apiBaseUrl?: string): Promise<string> {
+  const explicit = (apiBaseUrl ?? '').trim().replace(/\/$/, '');
+  if (explicit) return explicit;
+  const cached = getReplayApiBaseUrl().trim().replace(/\/$/, '');
+  if (cached) return cached;
+  return (await ensureReplayApiBaseUrl()).replace(/\/$/, '');
 }
 
 async function replayFetch<T>(
@@ -109,7 +118,10 @@ async function replayFetch<T>(
   signal?: AbortSignal,
   apiBaseUrl?: string,
 ): Promise<T> {
-  const base = resolveReplayApiOrigin(apiBaseUrl);
+  const base = await resolveReplayApiOriginAsync(apiBaseUrl);
+  if (!base) {
+    throw new Error('Replay API ещё не запущен');
+  }
   const normalizedPath = path.replace(/^\//, '');
   const url = new URL(normalizedPath, `${base}/`);
   if (params) {
@@ -322,7 +334,7 @@ export async function postReplayDetectionsBackfill(params: {
   /** Abort */
   signal?: AbortSignal;
 }): Promise<ReplayDetectionsBackfillResult> {
-  const base = resolveReplayApiOrigin();
+  const base = await resolveReplayApiOriginAsync();
   const url = new URL('replay/detections/backfill', `${base}/`);
   url.searchParams.set('symbol', params.symbol);
   url.searchParams.set('day', params.day);

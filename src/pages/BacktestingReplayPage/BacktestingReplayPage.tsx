@@ -2360,6 +2360,18 @@ export const BacktestingReplayPage: React.FC = () => {
   const loadDay = useCallback(async (nextSymbol: string, nextDay: string, dayMeta?: ReplayDayAvailability | null) => {
     const gen = ++loadGenRef.current;
     windowAbortRef.current?.abort();
+    try {
+      await ensureReplayApiBaseUrl();
+    } catch (err: unknown) {
+      if (gen !== loadGenRef.current) return;
+      replaySessionStore.patch({
+        error: err instanceof Error ? err.message : String(err),
+        ready: false,
+        loadingRun: false,
+      });
+      return;
+    }
+    if (gen !== loadGenRef.current) return;
     seekOrderbookAbortRef.current?.abort();
     orderbookDayAbortRef.current?.abort();
     orderbookDayAbortRef.current = null;

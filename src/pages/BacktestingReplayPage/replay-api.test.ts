@@ -1,6 +1,8 @@
+import { describe, expect, it } from 'vitest';
 import {
   mergeReplayTimelineAsc,
   pickRandomReplayDayWithTradesAndOrderbook,
+  resolveReplayApiOrigin,
   resolveReplayEventsPageLimit,
   REPLAY_EVENTS_FIRST_PAGE_LIMIT,
   REPLAY_EVENTS_PAGE_LIMIT,
@@ -77,5 +79,12 @@ describe('pickRandomReplayDayWithTradesAndOrderbook', () => {
       random: () => 0,
     });
     expect(picked).toBe('2026-10-04');
+  });
+});
+
+describe('resolveReplayApiOrigin', () => {
+  it('не подставляет origin WebView, пока локальный API ещё не готов', () => {
+    expect(resolveReplayApiOrigin()).toBe('');
+    expect(resolveReplayApiOrigin('http://127.0.0.1:53000')).toBe('http://127.0.0.1:53000');
   });
 });
