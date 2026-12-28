@@ -147,6 +147,21 @@ export function loadCassandraTradeAccountNumber(): string {
   return localStorage.getItem(CASSANDRA_TRADE_ACCOUNT_KEY)?.trim() ?? ''
 }
 
+/** Запас до истечения accessToken, после которого делаем Refresh. */
+const CASSANDRA_ACCESS_REFRESH_SKEW_MS = 60_000
+
+/**
+ * Access ещё живой: не гоняем Refresh на каждый ensure/negotiate.
+ */
+export function isCassandraAccessFresh(now = Date.now()): boolean {
+  if (typeof window === 'undefined') return false
+  if (!loadCassandraAccessToken() || !loadCassandraEmail()) {
+    return false
+  }
+  const expireAt = Number(localStorage.getItem(CASSANDRA_EXPIRE_AT_KEY) ?? 0)
+  return Number.isFinite(expireAt) && expireAt - CASSANDRA_ACCESS_REFRESH_SKEW_MS > now
+}
+
 export function saveCassandraPassword(password: string): void {
   localStorage.setItem(CASSANDRA_PASSWORD_KEY, password)
 }
@@ -345,6 +360,9 @@ export async function ensureCassandraSession(): Promise<boolean> {
     }
     try {
       await ensureCassandraBases()
+      if (isCassandraAccessFresh()) {
+        return true
+      }
       if (hasTokens) {
         const restored = await reloginCassandraFromStoredCredentials()
         if (restored) {

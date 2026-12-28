@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Orderbook } from 'alor-api'
 import { getAlorRefreshToken } from '@/api/alor-client'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
@@ -7,10 +7,20 @@ import {
   subscribeAlorAlltrades,
   subscribeAlorOrderbook,
 } from '@/ClusterChart/cluster-chart-alor-data'
-import { fetchMoexSecurityMinstep } from '@/ClusterChart/cluster-chart-moex-meta'
+import { fetchMoexSecurityMinstep, getSecurity } from '@/ClusterChart/cluster-chart-moex-meta'
+import {
+  parseMoexPnlScaleFromSecurity,
+  type MoexPnlScale,
+} from '@/ClusterChart/cluster-chart-pnl-scale'
 import type { AlorMoexAlltrade } from '@/ClusterChart/alor-moex-types'
 import { cn } from '@/lib/utils'
 import { ScalpingOrderbookCanvas, type ScalpingOrderbookCanvasHandle } from '@/pages/Scalping/ScalpingOrderbookCanvas'
+import {
+  buildScalpCassandraPnlBand,
+  buildScalpCassandraPositionBar,
+  resolveScalpCassandraBookPosition,
+} from '@/pages/ScalpPage/scalp-cassandra-position'
+import { useCassandraPositions } from '@/trade/cassandra-trade/useCassandraPositionsSync'
 import { ScalpingOrderbookSettingsControls } from '@/pages/Scalping/ScalpingOrderbookSettingsControls'
 import { mergeScalpingOrderbookTradeClusters } from '@/pages/Scalping/scalping-orderbook-draw'
 import {
@@ -65,6 +75,14 @@ export function ScalpOrderbookPanel({
   )
   const tokenMissing = !getAlorRefreshToken()
   const aggregateMs = settings.ticksAggregateMs
+  const cassandraPositions = useCassandraPositions(true)
+  const cassandraBookPosition = useMemo(() => {
+    if (tradeBroker !== 'cassandra') {
+      return null
+    }
+    return resolveScalpCassandraBookPosition(cassandraPositions, symbol)
+  }, [tradeBroker, cassandraPositions, symbol])
+  const [pnlScale, setPnlScale] = useState<MoexPnlScale | null>(null)
 
   const paint = useCallback(() => {
     canvasRef.current?.applySnapshot({
@@ -74,6 +92,20 @@ export function ScalpOrderbookPanel({
       playheadMs: Date.now(),
     })
   }, [])
+
+  const resolvePositionBar = useCallback(
+    (book: ScalpingOrderbookBook | null) => {
+      return buildScalpCassandraPositionBar(cassandraBookPosition, book, pnlScale)
+    },
+    [cassandraBookPosition, pnlScale],
+  )
+
+  const resolvePositionPnlBand = useCallback(
+    (book: ScalpingOrderbookBook | null) => {
+      return buildScalpCassandraPnlBand(cassandraBookPosition, book)
+    },
+    [cassandraBookPosition],
+  )
 
   const onSettingsChange = useCallback((next: ScalpingOrderbookTickerSettings) => {
     setSettings(next)
@@ -89,6 +121,26 @@ export function ScalpOrderbookPanel({
   useEffect(() => {
     setSettings(getScalpingOrderbookTickerSettings(loadScalpingOrderbookSettingsMap(), symbol))
   }, [symbol])
+
+  useEffect(() => {
+    if (tradeBroker !== 'cassandra') {
+      setPnlScale(null)
+      return
+    }
+    let cancelled = false
+    void getSecurity(symbol).then((row) => {
+      if (!cancelled) {
+        setPnlScale(parseMoexPnlScaleFromSecurity(row))
+      }
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [symbol, tradeBroker])
+
+  useEffect(() => {
+    canvasRef.current?.applySnapshot({})
+  }, [cassandraBookPosition, pnlScale])
 
   useEffect(() => {
     let cancelled = false
@@ -211,6 +263,8 @@ export function ScalpOrderbookPanel({
             onBookCompressionChange={onBookCompressionChange}
             bookCumulativeVolumes={settings.bookCumulativeVolumes === true}
             priceTick={priceTick}
+            resolvePositionBar={tradeBroker === 'cassandra' ? resolvePositionBar : undefined}
+            resolvePositionPnlBand={tradeBroker === 'cassandra' ? resolvePositionPnlBand : undefined}
             className="absolute inset-0"
           >
             <ScalpingOrderbookSettingsControls

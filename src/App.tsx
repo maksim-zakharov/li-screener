@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { HashRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ensureCassandraSession } from '@/api/cassandra.api'
+import { useCassandraPositionsSync } from '@/trade/cassandra-trade/useCassandraPositionsSync'
 import { ensureMetatraderSession } from '@/api/metatrader.api'
 import { ensureVantageSession } from '@/api/vantage.api'
 import { YandexMetrikaAlorUser } from '@/analytics/YandexMetrikaAlorUser'
@@ -78,6 +79,7 @@ function TauriWindowRouteSync() {
 
 /** Корневой роутер приложения (HashRouter для GitHub Pages). */
 function App() {
+  useCassandraPositionsSync()
   /** После рестарта Tauri — тихий логин MT5 / Vantage / Cassandra. */
   useEffect(() => {
     if (!isTauriShell()) {

@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import {
   CASSANDRA_TOKEN_REFRESHED_EVENT,
   ensureCassandraSession,
@@ -12,6 +12,24 @@ import {
   subscribeCassandraFinRezHub,
 } from './cassandra-finrez.signalr'
 import type { CassandraHubFinRez } from './cassandra-finrez.types'
+import { cassandraOrdersStore } from './cassandra-orders.store'
+import {
+  cassandraOrderPrice,
+  cassandraOrderSideLabel,
+  filterCassandraGroupOrdersByAccount,
+  filterCassandraOrdersByAccount,
+  resetCassandraOrderHub,
+  subscribeCassandraOrderHub,
+} from './cassandra-orders.signalr'
+import type { CassandraHubGroupOrder, CassandraHubOrder } from './cassandra-orders.types'
+import { cassandraPositionsStore } from './cassandra-positions.store'
+import {
+  cassandraSignedVolume,
+  normalizeCassandraAccountNumber,
+  resetCassandraPositionsHub,
+  subscribeCassandraPositionsHub,
+} from './cassandra-positions.signalr'
+import type { CassandraHubPosition } from './cassandra-positions.types'
 
 /** Событие смены логина/логаута Cassandra */
 export const CASSANDRA_SETTINGS_EVENT = 'cassandra-settings-changed'
@@ -34,9 +52,47 @@ export function hasCassandraSession(): boolean {
 }
 
 /**
+ * Фильтр позиций по выбранному торговому счёту (если задан).
+ */
+export function filterCassandraPositionsByAccount(
+  positions: readonly CassandraHubPosition[],
+  tradeAccountNumber?: string | null,
+): CassandraHubPosition[] {
+  const wanted = normalizeCassandraAccountNumber(tradeAccountNumber)
+  if (!wanted) {
+    return positions as CassandraHubPosition[]
+  }
+  return positions.filter((p) => normalizeCassandraAccountNumber(p.ac) === wanted)
+}
+
+/**
  * Держит FinRez hub при активной сессии (для страницы Балансы).
  */
 export function useCassandraFinRezSync(): void {
+  useCassandraLiveHubs({ finRez: true, positions: false, orders: false })
+}
+
+/**
+ * Держит SignalR Cassandra hubs при активной сессии.
+ * Смена tradeAccount не рвёт WS — фильтр на клиенте.
+ */
+export function useCassandraPositionsSync(): void {
+  useCassandraLiveHubs({ finRez: true, positions: true, orders: true })
+}
+
+interface CassandraLiveHubsFlags {
+  /** FinRez / балансы */
+  finRez: boolean
+  /** Хаб позиций */
+  positions: boolean
+  /** Хаб заявок */
+  orders: boolean
+}
+
+/**
+ * Общая подписка на живые хабы Cassandra после восстановления сессии.
+ */
+function useCassandraLiveHubs(flags: CassandraLiveHubsFlags): void {
   const [sessionAlive, setSessionAlive] = useState(() => hasCassandraSession())
   const [hubEpoch, setHubEpoch] = useState(0)
 
@@ -55,31 +111,103 @@ export function useCassandraFinRezSync(): void {
 
   useEffect(() => {
     if (!sessionAlive) {
-      resetCassandraFinRezHub()
+      if (flags.finRez) {
+        resetCassandraFinRezHub()
+      }
+      if (flags.positions) {
+        resetCassandraPositionsHub()
+      }
+      if (flags.orders) {
+        resetCassandraOrderHub()
+      }
       return
     }
     let cancelled = false
-    let unsub: (() => void) | undefined
+    const unsubs: Array<() => void> = []
     void ensureCassandraSession()
-      .then((ok) => {
-        if (cancelled || !ok) {
+      .catch((error) => {
+        console.warn('[cassandra] live hubs session', error)
+        return false
+      })
+      .then(() => {
+        if (cancelled || !hasCassandraSession()) {
           return
         }
-        unsub = subscribeCassandraFinRezHub()
-      })
-      .catch((error) => {
-        console.warn('[cassandra] finrez sync session', error)
+        if (flags.positions) {
+          unsubs.push(subscribeCassandraPositionsHub())
+        }
+        if (flags.orders) {
+          unsubs.push(subscribeCassandraOrderHub())
+        }
+        if (flags.finRez) {
+          unsubs.push(subscribeCassandraFinRezHub())
+        }
       })
     return () => {
       cancelled = true
-      unsub?.()
+      for (const unsub of unsubs) {
+        unsub()
+      }
     }
-  }, [sessionAlive, hubEpoch])
+  }, [sessionAlive, hubEpoch, flags.finRez, flags.positions, flags.orders])
 }
 
-/** Alias: полный sync пока = finrez (остальные хабы — по мере надобности). */
-export function useCassandraPositionsSync(): void {
-  useCassandraFinRezSync()
+/**
+ * Live-позиции Cassandra для UI.
+ */
+export function useCassandraPositions(
+  filterBySelectedAccount = true,
+): readonly CassandraHubPosition[] {
+  const positions = useSyncExternalStore(
+    cassandraPositionsStore.subscribe,
+    cassandraPositionsStore.getPositions,
+    () => [] as readonly CassandraHubPosition[],
+  )
+  const tradeAccount = filterBySelectedAccount ? loadCassandraTradeAccountNumber() : null
+  return useMemo(() => {
+    if (!filterBySelectedAccount) {
+      return positions
+    }
+    return filterCassandraPositionsByAccount(positions, tradeAccount)
+  }, [positions, filterBySelectedAccount, tradeAccount])
+}
+
+/**
+ * Live-заявки Cassandra для UI.
+ */
+export function useCassandraOrders(filterBySelectedAccount = true): readonly CassandraHubOrder[] {
+  const orders = useSyncExternalStore(
+    cassandraOrdersStore.subscribe,
+    cassandraOrdersStore.getOrders,
+    () => [] as readonly CassandraHubOrder[],
+  )
+  const tradeAccount = filterBySelectedAccount ? loadCassandraTradeAccountNumber() : null
+  return useMemo(() => {
+    if (!filterBySelectedAccount) {
+      return orders
+    }
+    return filterCassandraOrdersByAccount(orders, tradeAccount)
+  }, [orders, filterBySelectedAccount, tradeAccount])
+}
+
+/**
+ * Live GroupOrders Cassandra (агрегаты по цене) для стакана.
+ */
+export function useCassandraGroupOrders(
+  filterBySelectedAccount = true,
+): readonly CassandraHubGroupOrder[] {
+  const groups = useSyncExternalStore(
+    cassandraOrdersStore.subscribe,
+    cassandraOrdersStore.getGroupOrders,
+    () => [] as readonly CassandraHubGroupOrder[],
+  )
+  const tradeAccount = filterBySelectedAccount ? loadCassandraTradeAccountNumber() : null
+  return useMemo(() => {
+    if (!filterBySelectedAccount) {
+      return groups
+    }
+    return filterCassandraGroupOrdersByAccount(groups, tradeAccount)
+  }, [groups, filterBySelectedAccount, tradeAccount])
 }
 
 /**
@@ -112,15 +240,4 @@ export function useCassandraFinRezConnected(): boolean {
   )
 }
 
-/** Заглушки для стакана (пока без positions/orders hubs). */
-export function useCassandraPositions(_enabled = true): readonly unknown[] {
-  return []
-}
-
-export function useCassandraOrders(_enabled = true): readonly unknown[] {
-  return []
-}
-
-export function useCassandraGroupOrders(_enabled = true): readonly unknown[] {
-  return []
-}
+export { cassandraOrderPrice, cassandraOrderSideLabel, cassandraSignedVolume, normalizeCassandraAccountNumber }
