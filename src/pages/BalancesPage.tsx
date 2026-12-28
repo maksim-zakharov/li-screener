@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import {
-  ensureCassandraBases,
+  ensureCassandraSession,
   fetchCassandraAccount,
   hasCassandraSession,
   type CassandraAccountData,
@@ -123,7 +123,12 @@ function BalancesPageInner() {
     }
     setCassandraError(null)
     try {
-      await ensureCassandraBases()
+      const restored = await ensureCassandraSession()
+      if (!restored) {
+        setCassandraAccount(null)
+        setCassandraError('Не удалось восстановить сессию Cassandra')
+        return
+      }
       const account = await fetchCassandraAccount()
       setCassandraAccount(account)
     } catch (error) {
@@ -309,11 +314,13 @@ function BalancesPageInner() {
           </Card>
         ))}
 
-        {cassandraError && !hasCassandraSession() ? (
+        {cassandraError ? (
           <Card>
             <CardHeader className="pb-2">
               <CardTitle className="text-base">Cassandra</CardTitle>
-              <CardDescription>нет сессии</CardDescription>
+              <CardDescription>
+                {hasCassandraSession() ? 'сессия есть' : 'нет сессии'}
+              </CardDescription>
             </CardHeader>
             <CardContent>
               <p className="text-sm text-muted-foreground">{cassandraError}</p>

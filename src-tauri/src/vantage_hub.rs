@@ -278,28 +278,27 @@ pub async fn start_vantage_hub() -> Result<String, String> {
     Ok(base)
 }
 
-async fn health(State(hub): State<VantageHub>) -> Json<AuthStatus> {
+fn current_auth_status(hub: &VantageHub) -> AuthStatus {
     let (client, broker, email) = {
         let st = hub.inner.lock();
         (st.client.clone(), st.broker.clone(), st.email.clone())
     };
     if let Some(client) = client {
-        let symbols = client.symbol_list().await.ok().map(|s| s.len());
         let (account_id, crm_user_id, user_token, trade_token) = session_fields(&client);
-        Json(AuthStatus {
+        AuthStatus {
             ready: true,
             logged_in: true,
             broker,
             email,
-            symbols,
+            symbols: None,
             account_id,
             crm_user_id,
             user_token,
             trade_token,
             error: None,
-        })
+        }
     } else {
-        Json(AuthStatus {
+        AuthStatus {
             ready: true,
             logged_in: false,
             broker,
@@ -310,8 +309,12 @@ async fn health(State(hub): State<VantageHub>) -> Json<AuthStatus> {
             user_token: None,
             trade_token: None,
             error: None,
-        })
+        }
     }
+}
+
+async fn health(State(hub): State<VantageHub>) -> Json<AuthStatus> {
+    Json(current_auth_status(&hub))
 }
 
 async fn login(State(hub): State<VantageHub>, Json(body): Json<LoginBody>) -> impl IntoResponse {
@@ -349,6 +352,9 @@ async fn login(State(hub): State<VantageHub>, Json(body): Json<LoginBody>) -> im
     {
         cfg = cfg.with_session(account_id.trim(), crm_user_id.trim(), trade_token.trim());
     }
+    if !crm_user_id.trim().is_empty() {
+        cfg = cfg.with_crm_user_id(crm_user_id.trim());
+    }
     if let Some(user_token) = body
         .user_token
         .as_deref()
@@ -368,9 +374,17 @@ async fn login(State(hub): State<VantageHub>, Json(body): Json<LoginBody>) -> im
             .into_response();
     }
 
+    // Уже есть живой клиент — не рвём сессию повторным /login после reload страницы.
     {
-        let mut st = hub.inner.lock();
-        st.client = None;
+        let already = {
+            let st = hub.inner.lock();
+            st.client.clone()
+        };
+        if let Some(client) = already {
+            if client.account_detail().await.is_ok() {
+                return Json(current_auth_status(&hub)).into_response();
+            }
+        }
     }
 
     let client = match VantageClient::new(cfg) {

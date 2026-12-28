@@ -25,6 +25,10 @@ import type {
   ScalpingOrderbookTradeCluster,
 } from '@/pages/Scalping/scalping-orderbook-types'
 import { ScalpWidgetHeader } from '@/pages/ScalpPage/ScalpWidgetHeader'
+import {
+  scalpTradeBrokerHeaderLabel,
+  type ScalpTradeBroker,
+} from '@/pages/ScalpPage/scalp-trade-broker'
 
 const TRADE_SEED_LOOKBACK_MS = 15 * 60_000
 const MAX_TRADES = 4000
@@ -34,6 +38,8 @@ interface ScalpOrderbookPanelProps {
   widgetId: string
   /** Тикер */
   symbol: string
+  /** Брокер торговли */
+  tradeBroker: ScalpTradeBroker
   /** Закрыть виджет */
   onRemove: () => void
 }
@@ -41,7 +47,12 @@ interface ScalpOrderbookPanelProps {
 /**
  * Live скальперский стакан MOEX: Alor WS + canvas-виджет.
  */
-export function ScalpOrderbookPanel({ widgetId, symbol, onRemove }: ScalpOrderbookPanelProps) {
+export function ScalpOrderbookPanel({
+  widgetId,
+  symbol,
+  tradeBroker,
+  onRemove,
+}: ScalpOrderbookPanelProps) {
   const canvasRef = useRef<ScalpingOrderbookCanvasHandle | null>(null)
   const bookRef = useRef<ScalpingOrderbookBook | null>(null)
   const tradesRef = useRef<ScalpingOrderbookTrade[]>([])
@@ -168,6 +179,7 @@ export function ScalpOrderbookPanel({ widgetId, symbol, onRemove }: ScalpOrderbo
     >
       <ScalpWidgetHeader
         symbol={symbol}
+        brokerLabel={scalpTradeBrokerHeaderLabel(tradeBroker)}
         closeLabel={`Закрыть стакан ${symbol}`}
         onRemove={onRemove}
       />

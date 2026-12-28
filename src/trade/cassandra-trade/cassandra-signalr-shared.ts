@@ -1,7 +1,10 @@
 import {
   CASSANDRA_FRONTEND_HEADER,
+  CASSANDRA_REFRESH_HEADER,
+  absorbCassandraTokensFromResponse,
   getCassandraApiBaseSync,
   loadCassandraAccessToken,
+  loadCassandraRefreshToken,
   reloginCassandraFromStoredCredentials,
 } from '@/api/cassandra.api'
 import type { CassandraNegotiateResponse, CassandraSignalrInvocation } from './cassandra-positions.types'
@@ -64,18 +67,26 @@ export async function negotiateCassandraHub(
     query.set('email', email.trim())
   }
   const url = `${cassandraApiBaseUrl()}/hubs/${hubPath}/negotiate?${query.toString()}`
-  const buildNegotiateHeaders = (token: string): HeadersInit => ({
-    Accept: 'application/json',
-    Authorization: `Bearer ${token}`,
-    'Content-Type': 'application/json',
-    'x-frontend': CASSANDRA_FRONTEND_HEADER,
-  })
+  const buildNegotiateHeaders = (token: string): HeadersInit => {
+    const headers: Record<string, string> = {
+      Accept: 'application/json',
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+      'x-frontend': CASSANDRA_FRONTEND_HEADER,
+    }
+    const refresh = loadCassandraRefreshToken()
+    if (refresh) {
+      headers[CASSANDRA_REFRESH_HEADER] = refresh
+    }
+    return headers
+  }
   let tokenForNegotiate = accessToken
   let response = await fetch(url, {
     method: 'POST',
     headers: buildNegotiateHeaders(tokenForNegotiate),
   })
-  if (response.status === 401) {
+  absorbCassandraTokensFromResponse(response)
+  if (response.status === 401 || response.status === 502) {
     const ok = await reloginCassandraFromStoredCredentials()
     const nextToken = loadCassandraAccessToken()
     if (ok && nextToken) {
@@ -84,6 +95,7 @@ export async function negotiateCassandraHub(
         method: 'POST',
         headers: buildNegotiateHeaders(tokenForNegotiate),
       })
+      absorbCassandraTokensFromResponse(response)
     }
   }
   const data = (await response.json().catch(() => null)) as CassandraNegotiateResponse | null
@@ -288,10 +300,11 @@ export function createCassandraSignalrHub(options: CreateCassandraSignalrHubOpti
       return
     }
 
+    const liveAccessToken = loadCassandraAccessToken() ?? accessToken
     const url = buildCassandraHubWsUrl({
       hubPath: options.hubPath,
       connectionToken,
-      accessToken,
+      accessToken: liveAccessToken,
       email,
       omitEmail: options.omitEmailOnWs,
       extraQuery: options.wsExtraQuery,

@@ -3,6 +3,7 @@ import { AppWindowPlus, AudioLines, ChartCandlestick, List, ListPlus, X } from '
 import { cn } from '@/lib/utils'
 import { ScalpInstrumentSearchDialog } from '@/pages/ScalpPage/ScalpInstrumentSearchDialog'
 import type { ScalpInstrumentRow } from '@/pages/ScalpPage/scalp-instrument-catalog'
+import type { ScalpTradeBroker } from '@/pages/ScalpPage/scalp-trade-broker'
 import { ScalpWorkspaceCanvas } from '@/pages/ScalpPage/ScalpWorkspaceCanvas'
 import {
   createDefaultScalpChartFloatLayout,
@@ -48,7 +49,12 @@ export function ScalpPage() {
     setPendingAdd({ tabId: activeTab.id, kind })
   }
 
-  const addWidgetToTab = (tabId: string, kind: ScalpWidgetKind, symbol: string) => {
+  const addWidgetToTab = (
+    tabId: string,
+    kind: ScalpWidgetKind,
+    symbol: string,
+    tradeBroker: ScalpTradeBroker,
+  ) => {
     setWorkspace((prev) => ({
       ...prev,
       tabs: prev.tabs.map((tab) => {
@@ -63,6 +69,7 @@ export function ScalpPage() {
               id: createScalpWidgetId(),
               kind,
               symbol,
+              tradeBroker,
               chartLayout:
                 kind === 'chart'
                   ? createDefaultScalpChartFloatLayout(overlayCount, z)
@@ -76,7 +83,7 @@ export function ScalpPage() {
     }))
   }
 
-  const onInstrumentSelected = (row: ScalpInstrumentRow) => {
+  const onInstrumentSelected = (row: ScalpInstrumentRow, tradeBroker: ScalpTradeBroker) => {
     if (!pendingAdd) return
     const symbol = row.symbol.trim()
     if (!symbol) return
@@ -84,7 +91,7 @@ export function ScalpPage() {
     const tabId = pendingAdd.tabId
     const kind = pendingAdd.kind
     setPendingAdd(null)
-    addWidgetToTab(tabId, kind, symbol)
+    addWidgetToTab(tabId, kind, symbol, tradeBroker)
   }
 
   const removeWidget = (tabId: string, widgetId: string) => {

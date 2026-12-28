@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { getAlorRefreshToken, setAlorRefreshToken } from '@/api/alor-client'
 import {
   clearCassandraSession,
+  ensureCassandraSession,
   fetchCassandraAccount,
   hasCassandraSession,
   loadCassandraEmail,
@@ -172,7 +173,9 @@ export function SettingsDialog({ open, onOpenChange, onOpenDiagnostics }: Settin
           .then((ok) => {
             setVantageLoggedIn(ok)
             setVantageMessage(
-              ok ? `${emailHint || 'Vantage'} · сессия восстановлена` : 'Не удалось войти в Vantage',
+              ok
+                ? `${emailHint || 'Vantage'} · сессия восстановлена`
+                : 'Сессия не восстановлена — нажмите «Войти»',
             )
           })
           .catch((error) => {
@@ -181,7 +184,13 @@ export function SettingsDialog({ open, onOpenChange, onOpenDiagnostics }: Settin
           })
       }
       if (hasCassandraSession()) {
-        void fetchCassandraAccount()
+        void ensureCassandraSession()
+          .then((ok) => {
+            if (!ok) {
+              throw new Error('Не удалось восстановить сессию Cassandra')
+            }
+            return fetchCassandraAccount()
+          })
           .then((account) => {
             const numbers = [
               ...new Set(
@@ -191,6 +200,7 @@ export function SettingsDialog({ open, onOpenChange, onOpenDiagnostics }: Settin
               ),
             ]
             setCassandraAccounts(numbers)
+            setCassandraLoggedIn(true)
             setCassandraMessage(
               `${account.fullName || account.email} · capex ${account.capexAccountNumber}`,
             )

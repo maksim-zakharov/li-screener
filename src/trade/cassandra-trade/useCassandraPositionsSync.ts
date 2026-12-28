@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import {
   CASSANDRA_TOKEN_REFRESHED_EVENT,
-  ensureCassandraBases,
+  ensureCassandraSession,
   hasCassandraSession as hasSessionFromApi,
   loadCassandraTradeAccountNumber,
 } from '@/api/cassandra.api'
@@ -60,15 +60,15 @@ export function useCassandraFinRezSync(): void {
     }
     let cancelled = false
     let unsub: (() => void) | undefined
-    void ensureCassandraBases()
-      .then(() => {
-        if (cancelled) {
+    void ensureCassandraSession()
+      .then((ok) => {
+        if (cancelled || !ok) {
           return
         }
         unsub = subscribeCassandraFinRezHub()
       })
       .catch((error) => {
-        console.warn('[cassandra] finrez sync bases', error)
+        console.warn('[cassandra] finrez sync session', error)
       })
     return () => {
       cancelled = true

@@ -1,3 +1,8 @@
+import {
+  normalizeScalpTradeBroker,
+  type ScalpTradeBroker,
+} from '@/pages/ScalpPage/scalp-trade-broker'
+
 /** Тип виджета на вкладке скальпа. */
 export type ScalpWidgetKind = 'orderbook' | 'chart' | 'twap'
 
@@ -43,6 +48,8 @@ export interface ScalpWidget {
   kind: ScalpWidgetKind
   /** Тикер MOEX */
   symbol: string
+  /** Брокер торговли; маркетдата всегда Алор */
+  tradeBroker: ScalpTradeBroker
   /** Положение графика / TWAP; у стакана нет */
   chartLayout?: ScalpChartLayout
 }
@@ -175,11 +182,12 @@ function normalizeWidget(raw: unknown): ScalpWidget | null {
   const kind =
     record.kind === 'chart' || record.kind === 'orderbook' || record.kind === 'twap' ? record.kind : null
   if (!id || !symbol || !kind) return null
-  if (kind === 'orderbook') return { id, kind, symbol }
+  const tradeBroker = normalizeScalpTradeBroker(record.tradeBroker)
+  if (kind === 'orderbook') return { id, kind, symbol, tradeBroker }
   if (kind === 'twap') {
-    return { id, kind, symbol, chartLayout: normalizeChartLayout(record.chartLayout) }
+    return { id, kind, symbol, tradeBroker, chartLayout: normalizeChartLayout(record.chartLayout) }
   }
-  return { id, kind, symbol, chartLayout: normalizeChartLayout(record.chartLayout) }
+  return { id, kind, symbol, tradeBroker, chartLayout: normalizeChartLayout(record.chartLayout) }
 }
 
 /** Разбирает раскладку графика; битые значения дают плавающее окно. */

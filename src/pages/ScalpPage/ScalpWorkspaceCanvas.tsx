@@ -297,6 +297,7 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
                   <ScalpOrderbookPanel
                     widgetId={orderbook.id}
                     symbol={orderbook.symbol}
+                    tradeBroker={orderbook.tradeBroker}
                     onRemove={() => onRemoveWidget(orderbook.id)}
                   />
                   {right.map((chart) => (

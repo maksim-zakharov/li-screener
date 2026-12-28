@@ -154,7 +154,7 @@ export function loadVantageStoredSession(): VantageStoredSession | null {
     const crmUserId = String(parsed.crmUserId ?? '').trim()
     const userToken = String(parsed.userToken ?? '').trim()
     const tradeToken = String(parsed.tradeToken ?? '').trim()
-    if (!accountId || !crmUserId || !userToken || !tradeToken) {
+    if (!crmUserId || !userToken) {
       return null
     }
     return { accountId, crmUserId, userToken, tradeToken }
@@ -178,7 +178,7 @@ function persistSessionFromAuth(data: VantageAuthStatus): void {
   const crmUserId = data.crmUserId?.trim() ?? ''
   const userToken = data.userToken?.trim() ?? ''
   const tradeToken = data.tradeToken?.trim() ?? ''
-  if (accountId && crmUserId && userToken && tradeToken) {
+  if (crmUserId && userToken) {
     saveVantageStoredSession({ accountId, crmUserId, userToken, tradeToken })
   }
 }
@@ -203,8 +203,10 @@ function setLoggedInFlag(on: boolean): void {
 export async function fetchVantageHealth(): Promise<VantageAuthStatus> {
   const base = await resolveVantageApiBase()
   const resp = await fetch(`${base}/health`)
-  const data = (await resp.json()) as VantageAuthStatus
-  return data
+  if (!resp.ok) {
+    throw new Error(`Vantage health HTTP ${resp.status}`)
+  }
+  return (await resp.json()) as VantageAuthStatus
 }
 
 /** xtoken + crmUserId после webview-логина portal. */
@@ -234,15 +236,14 @@ async function restoreVantageSessionFromStore(
       portalBase: endpoint.portalBase,
       serverId: endpoint.serverId,
       email: email?.trim() || undefined,
-      accountId: stored.accountId,
+      accountId: stored.accountId || undefined,
       crmUserId: stored.crmUserId,
       userToken: stored.userToken,
-      tradeToken: stored.tradeToken,
+      tradeToken: stored.tradeToken || undefined,
     }),
   })
   const data = (await resp.json()) as VantageAuthStatus & { message?: string }
   if (!resp.ok || !data.loggedIn) {
-    clearVantageStoredSession()
     return null
   }
   persistSessionFromAuth(data)
@@ -309,7 +310,7 @@ export async function logoutVantage(): Promise<VantageAuthStatus> {
 let ensureVantageSessionInflight: Promise<boolean> | null = null
 
 /**
- * Поднять Vantage hub: health → restore из localStorage → portal login.
+ * Поднять Vantage hub: health → restore из localStorage. Portal только по кнопке «Войти».
  * Не зависит от фильтров арбитражей; вызывается на старте приложения и со страницы балансов.
  */
 export async function ensureVantageSession(): Promise<boolean> {
@@ -341,14 +342,19 @@ export async function ensureVantageSession(): Promise<boolean> {
         }
       }
 
-      const health = await fetchVantageHealth()
-      if (health.loggedIn) {
+      let health: VantageAuthStatus | null = null
+      try {
+        health = await fetchVantageHealth()
+      } catch {
+        health = null
+      }
+      if (health?.loggedIn) {
         persistSessionFromAuth(health)
         setLoggedInFlag(true)
         return true
       }
 
-      // После рестарта Tauri — поднять hub из localStorage (без browser).
+      // После рестарта Tauri / reload — поднять hub из localStorage, без portal.
       const restored = await restoreVantageSessionFromStore(
         loadVantageBroker(),
         loadVantageEmail(),
@@ -358,11 +364,6 @@ export async function ensureVantageSession(): Promise<boolean> {
         return true
       }
 
-      // Нет валидной сессии — только если есть пароль, открываем portal.
-      if (hasCreds) {
-        await loginVantage(loadVantageBroker(), loadVantageEmail(), loadVantagePassword())
-        return true
-      }
       setLoggedInFlag(false)
       return false
     } catch {

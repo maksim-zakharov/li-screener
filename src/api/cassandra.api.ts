@@ -23,11 +23,16 @@ export const CASSANDRA_TRADE_ACCOUNT_KEY = 'cassandraTradeAccountNumber'
 export const CASSANDRA_TOKEN_REFRESHED_EVENT = 'cassandra-token-refreshed'
 /** x-frontend */
 export const CASSANDRA_FRONTEND_HEADER = 'Terminal v.1.0.1'
+/** Refresh для локального hub после рестарта Tauri */
+export const CASSANDRA_REFRESH_HEADER = 'x-cassandra-refresh-token'
+/** Access, если hub сам обновил сессию */
+export const CASSANDRA_ACCESS_OUT_HEADER = 'x-cassandra-access-token'
 
 let cachedApiBase: string | null = null
 let cachedAuthBase: string | null = null
 
 let reauthPromise: Promise<boolean> | null = null
+let ensureSessionPromise: Promise<boolean> | null = null
 
 /** Ответ Login */
 export interface CassandraLoginResponse {
@@ -45,14 +50,35 @@ export interface CassandraAccountData {
 }
 
 /**
+ * Ждёт, пока Tauri поднимет локальный hub.
+ */
+async function waitForCassandraHub(): Promise<void> {
+  if (!isTauriShell()) {
+    return
+  }
+  for (let attempt = 0; attempt < 40; attempt++) {
+    try {
+      const api = (await invoke<string>('get_cassandra_api_base')).replace(/\/$/, '')
+      const auth = (await invoke<string>('get_cassandra_auth_base')).replace(/\/$/, '')
+      cachedApiBase = api
+      cachedAuthBase = auth
+      return
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 250))
+    }
+  }
+  throw new Error('Cassandra hub ещё не запущен')
+}
+
+/**
  * Резолвит API base (Tauri hub / DEV proxy / prod).
  */
 export async function resolveCassandraApiBase(): Promise<string> {
   if (isTauriShell()) {
     if (!cachedApiBase) {
-      cachedApiBase = (await invoke<string>('get_cassandra_api_base')).replace(/\/$/, '')
+      await waitForCassandraHub()
     }
-    return cachedApiBase
+    return cachedApiBase ?? 'http://127.0.0.1:0/cassandra-api'
   }
   if (import.meta.env.DEV) {
     return '/cassandra-api'
@@ -66,9 +92,9 @@ export async function resolveCassandraApiBase(): Promise<string> {
 export async function resolveCassandraAuthBase(): Promise<string> {
   if (isTauriShell()) {
     if (!cachedAuthBase) {
-      cachedAuthBase = (await invoke<string>('get_cassandra_auth_base')).replace(/\/$/, '')
+      await waitForCassandraHub()
     }
-    return cachedAuthBase
+    return cachedAuthBase ?? 'http://127.0.0.1:0/cassandra-auth-api'
   }
   if (import.meta.env.DEV) {
     return '/cassandra-auth-api'
@@ -178,6 +204,40 @@ function notifyTokenRefreshed(): void {
 }
 
 /**
+ * Подхватывает токены, если hub сам сделал refresh.
+ */
+export function absorbCassandraTokensFromResponse(response: Response): void {
+  const access = response.headers.get(CASSANDRA_ACCESS_OUT_HEADER)?.trim() ?? ''
+  const refresh = response.headers.get(CASSANDRA_REFRESH_HEADER)?.trim() ?? ''
+  if (!access || !refresh) {
+    return
+  }
+  if (access === loadCassandraAccessToken() && refresh === loadCassandraRefreshToken()) {
+    return
+  }
+  saveCassandraSession({ accessToken: access, refreshToken: refresh })
+  notifyTokenRefreshed()
+}
+
+/**
+ * Заголовки API: Bearer + refresh для пустой сессии hub.
+ */
+function cassandraAuthHeaders(init?: HeadersInit): Headers {
+  const headers = new Headers(init)
+  headers.set('Accept', 'application/json, text/plain, */*')
+  headers.set('x-frontend', CASSANDRA_FRONTEND_HEADER)
+  const token = loadCassandraAccessToken()
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`)
+  }
+  const refresh = loadCassandraRefreshToken()
+  if (refresh) {
+    headers.set(CASSANDRA_REFRESH_HEADER, refresh)
+  }
+  return headers
+}
+
+/**
  * Login → токены в localStorage + пароль.
  */
 export async function loginCassandra(email: string, password: string): Promise<CassandraLoginResponse> {
@@ -271,26 +331,56 @@ export async function reloginCassandraFromStoredCredentials(): Promise<boolean> 
 }
 
 /**
- * Authenticated fetch к API с 401-retry.
+ * После рестарта Tauri: дождаться hub и восстановить сессию (refresh → login).
+ */
+export async function ensureCassandraSession(): Promise<boolean> {
+  if (ensureSessionPromise) {
+    return ensureSessionPromise
+  }
+  ensureSessionPromise = (async () => {
+    const hasTokens = Boolean(loadCassandraAccessToken() && loadCassandraRefreshToken())
+    const hasCreds = Boolean(loadCassandraEmail() && loadCassandraPassword())
+    if (!hasTokens && !hasCreds) {
+      return false
+    }
+    try {
+      await ensureCassandraBases()
+      if (hasTokens) {
+        const restored = await reloginCassandraFromStoredCredentials()
+        if (restored) {
+          return true
+        }
+      }
+      if (hasCreds) {
+        await loginCassandra(loadCassandraEmail(), loadCassandraPassword())
+        return true
+      }
+      return hasCassandraSession()
+    } catch {
+      return false
+    }
+  })().finally(() => {
+    ensureSessionPromise = null
+  })
+  return ensureSessionPromise
+}
+
+/**
+ * Authenticated fetch к API с retry после 401/502.
  */
 export async function cassandraApiFetch(path: string, init: RequestInit = {}): Promise<Response> {
   await ensureCassandraBases()
   const apiBase = await resolveCassandraApiBase()
   const url = path.startsWith('http') ? path : `${apiBase}${path.startsWith('/') ? path : `/${path}`}`
-  const headers = new Headers(init.headers)
-  headers.set('Accept', 'application/json, text/plain, */*')
-  headers.set('x-frontend', CASSANDRA_FRONTEND_HEADER)
-  const token = loadCassandraAccessToken()
-  if (token) {
-    headers.set('Authorization', `Bearer ${token}`)
-  }
+  const headers = cassandraAuthHeaders(init.headers)
   let response = await fetch(url, { ...init, headers })
-  if (response.status === 401) {
+  absorbCassandraTokensFromResponse(response)
+  if (response.status === 401 || response.status === 502) {
     const ok = await reloginCassandraFromStoredCredentials()
-    const next = loadCassandraAccessToken()
-    if (ok && next) {
-      headers.set('Authorization', `Bearer ${next}`)
-      response = await fetch(url, { ...init, headers })
+    if (ok) {
+      const retryHeaders = cassandraAuthHeaders(init.headers)
+      response = await fetch(url, { ...init, headers: retryHeaders })
+      absorbCassandraTokensFromResponse(response)
     }
   }
   return response

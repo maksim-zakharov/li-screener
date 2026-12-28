@@ -1,12 +1,10 @@
-import { CASSANDRA_ACCOUNT_KEY, type CassandraAccountData } from '@/api/cassandra.api'
-import { cassandraFinRezBoardLabel } from '@/trade/cassandra-trade/cassandra-finrez.signalr'
 import { fetchAlorDirect } from '@/api/shared-ws/alor-md-shared-bridge'
 import { buildAlorMdPublicBaseUrl } from '@/api/utils/moex-securities-cancellation'
 
 /** Рынок подключения в модалке выбора инструмента. */
 export type ScalpMarketKind = 'forts' | 'fond' | 'curr'
 
-/** Категория слева под выбранным подключением. */
+/** Категория слева под выбранным рынком. */
 export type ScalpCategoryId = 'all' | 'FUT' | 'IDX' | 'TQBR' | 'CETS'
 
 /** Строка каталога для таблицы «Выбор инструмента». */
@@ -27,19 +25,20 @@ export interface ScalpInstrumentRow {
   category: Exclude<ScalpCategoryId, 'all'>
 }
 
-/** Подключение в левой колонке модалки. */
-export interface ScalpConnection {
-  /** Стабильный id */
-  id: string
-  /** Подпись площадки */
-  title: string
-  /** Короткий рынок: Вал. / Фьюч. / Акц. */
-  marketLabel: string
-  /** Номер счёта, если есть */
-  account: string
+/** Рынок в левой колонке модалки. */
+export interface ScalpMarketOption {
   /** Рынок каталога */
   market: ScalpMarketKind
+  /** Подпись */
+  label: string
 }
+
+/** Рынки каталога Алор. */
+export const SCALP_MARKETS: readonly ScalpMarketOption[] = [
+  { market: 'forts', label: 'Фьючерсы' },
+  { market: 'fond', label: 'Акции' },
+  { market: 'curr', label: 'Валюта' },
+]
 
 /** Сырая строка Alor MD Securities. */
 export interface AlorSecurityCatalogRow {
@@ -227,62 +226,6 @@ export function filterScalpInstruments(params: {
 }
 
 /**
- * Подключения: Lite Invest из кэша Cassandra, иначе площадки MOEX.
- */
-export function listScalpConnections(): ScalpConnection[] {
-  const cassandra = readCachedCassandraAccount()
-  const out: ScalpConnection[] = []
-
-  if (cassandra) {
-    const seen = new Set<string>()
-    for (const pair of cassandra.tradeAccountAndBoardPairs ?? []) {
-      const account = String(pair.tradeAccountNumber ?? '').trim()
-      const board = Number(pair.board)
-      if (!account) continue
-      const market = boardToMarket(board)
-      const id = `li:${account}:${board}`
-      if (seen.has(id)) continue
-      seen.add(id)
-      out.push({
-        id,
-        title: 'Lite Invest',
-        marketLabel: scalpMarketShortLabel(market, board),
-        account,
-        market,
-      })
-    }
-  }
-
-  if (out.length === 0) {
-    out.push(
-      {
-        id: 'moex-curr',
-        title: 'MOEX',
-        marketLabel: 'Валюта',
-        account: '',
-        market: 'curr',
-      },
-      {
-        id: 'moex-forts',
-        title: 'MOEX',
-        marketLabel: 'Фьючерсы',
-        account: '',
-        market: 'forts',
-      },
-      {
-        id: 'moex-fond',
-        title: 'MOEX',
-        marketLabel: 'Акции',
-        account: '',
-        market: 'fond',
-      },
-    )
-  }
-
-  return out
-}
-
-/**
  * Загружает каталог рынка (кэш на сессию).
  */
 export function loadScalpInstrumentCatalog(market: ScalpMarketKind): Promise<ScalpInstrumentRow[]> {
@@ -305,33 +248,6 @@ export function loadScalpInstrumentCatalog(market: ScalpMarketKind): Promise<Sca
     })
   catalogCache.set(market, pending)
   return pending
-}
-
-function scalpMarketShortLabel(market: ScalpMarketKind, board: number): string {
-  if (market === 'curr') return 'Вал.'
-  if (market === 'forts') return 'Фьюч.'
-  if (board === 0) return 'Акц.'
-  return cassandraFinRezBoardLabel(board)
-}
-
-function boardToMarket(board: number): ScalpMarketKind {
-  if (board === 1) return 'forts'
-  if (board === 2) return 'curr'
-  return 'fond'
-}
-
-function readCachedCassandraAccount(): CassandraAccountData | null {
-  if (typeof localStorage === 'undefined') return null
-  try {
-    const raw = localStorage.getItem(CASSANDRA_ACCOUNT_KEY)
-    if (!raw) return null
-    const parsed = JSON.parse(raw) as CassandraAccountData
-    if (!parsed || typeof parsed !== 'object') return null
-    if (!Array.isArray(parsed.tradeAccountAndBoardPairs)) return null
-    return parsed
-  } catch {
-    return null
-  }
 }
 
 async function fetchScalpInstrumentCatalog(market: ScalpMarketKind): Promise<ScalpInstrumentRow[]> {

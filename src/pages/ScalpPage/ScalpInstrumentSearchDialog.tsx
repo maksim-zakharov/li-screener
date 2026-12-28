@@ -11,20 +11,27 @@ import { cn } from '@/lib/utils'
 import {
   filterScalpInstruments,
   formatScalpPriceStepValue,
-  listScalpConnections,
   loadScalpInstrumentCatalog,
+  SCALP_MARKETS,
   scalpCategoriesForMarket,
   scalpCategoryLabel,
   type ScalpCategoryId,
-  type ScalpConnection,
   type ScalpInstrumentRow,
   type ScalpMarketKind,
 } from '@/pages/ScalpPage/scalp-instrument-catalog'
+import {
+  listScalpTradeBrokers,
+  loadScalpTradeBrokerPreference,
+  saveScalpTradeBrokerPreference,
+  type ScalpTradeBroker,
+  type ScalpTradeBrokerOption,
+} from '@/pages/ScalpPage/scalp-trade-broker'
 import {
   loadScalpFavorites,
   loadScalpRecent,
   saveScalpFavorites,
 } from '@/pages/ScalpPage/scalp-workspace-storage'
+import { CASSANDRA_SETTINGS_EVENT } from '@/trade/cassandra-trade/useCassandraPositionsSync'
 
 const ROW_HEIGHT_PX = 28
 const GRID_TEMPLATE =
@@ -37,8 +44,8 @@ interface ScalpInstrumentSearchDialogProps {
   open: boolean
   /** Смена open */
   onOpenChange: (open: boolean) => void
-  /** Выбран инструмент */
-  onSelect: (row: ScalpInstrumentRow) => void
+  /** Выбран инструмент и брокер торговли */
+  onSelect: (row: ScalpInstrumentRow, tradeBroker: ScalpTradeBroker) => void
 }
 
 interface InstrumentVirtualRowProps {
@@ -58,8 +65,9 @@ export function ScalpInstrumentSearchDialog({
   onOpenChange,
   onSelect,
 }: ScalpInstrumentSearchDialogProps) {
-  const connections = listScalpConnections()
-  const [connectionId, setConnectionId] = useState(() => pickDefaultConnectionId(connections))
+  const [brokers, setBrokers] = useState<ScalpTradeBrokerOption[]>(() => listScalpTradeBrokers())
+  const [tradeBroker, setTradeBroker] = useState<ScalpTradeBroker>(() => loadScalpTradeBrokerPreference())
+  const [market, setMarket] = useState<ScalpMarketKind>('forts')
   const [query, setQuery] = useState('')
   const [listTab, setListTab] = useState<ListTab>('all')
   const [category, setCategory] = useState<ScalpCategoryId>('all')
@@ -71,8 +79,6 @@ export function ScalpInstrumentSearchDialog({
   const [highlight, setHighlight] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
 
-  const connection = connections.find((item) => item.id === connectionId) ?? connections[0]
-  const market: ScalpMarketKind = connection?.market ?? 'forts'
   const categories = scalpCategoriesForMarket(market)
   const favoriteSet = useMemo(
     () => new Set(favorites.map((symbol) => symbol.toUpperCase())),
@@ -99,16 +105,30 @@ export function ScalpInstrumentSearchDialog({
     setHighlight(0)
     setFavorites(loadScalpFavorites())
     setRecent(loadScalpRecent())
-    const nextConnections = listScalpConnections()
-    const nextConnectionId = nextConnections.some((item) => item.id === connectionId)
-      ? connectionId
-      : pickDefaultConnectionId(nextConnections)
-    setConnectionId(nextConnectionId)
-    const nextMarket =
-      nextConnections.find((item) => item.id === nextConnectionId)?.market ?? 'forts'
-    setCategory(nextMarket === 'forts' ? 'FUT' : 'all')
+    const nextBrokers = listScalpTradeBrokers()
+    setBrokers(nextBrokers)
+    setTradeBroker(loadScalpTradeBrokerPreference(nextBrokers))
+    setMarket('forts')
+    setCategory('FUT')
     const timer = window.setTimeout(() => inputRef.current?.focus(), 30)
     return () => window.clearTimeout(timer)
+  }, [open])
+
+  useEffect(() => {
+    if (!open) return
+    const refreshBrokers = () => {
+      const nextBrokers = listScalpTradeBrokers()
+      setBrokers(nextBrokers)
+      setTradeBroker((prev) =>
+        nextBrokers.some((item) => item.id === prev) ? prev : loadScalpTradeBrokerPreference(nextBrokers),
+      )
+    }
+    window.addEventListener(CASSANDRA_SETTINGS_EVENT, refreshBrokers)
+    window.addEventListener('storage', refreshBrokers)
+    return () => {
+      window.removeEventListener(CASSANDRA_SETTINGS_EVENT, refreshBrokers)
+      window.removeEventListener('storage', refreshBrokers)
+    }
   }, [open])
 
   useEffect(() => {
@@ -145,14 +165,19 @@ export function ScalpInstrumentSearchDialog({
 
   useEffect(() => {
     setHighlight(0)
-  }, [query, listTab, category, connectionId])
+  }, [query, listTab, category, market, tradeBroker])
+
+  const selectBroker = useCallback((broker: ScalpTradeBroker) => {
+    setTradeBroker(broker)
+    saveScalpTradeBrokerPreference(broker)
+  }, [])
 
   const selectRow = useCallback(
     (row: ScalpInstrumentRow) => {
-      onSelect(row)
+      onSelect(row, tradeBroker)
       onOpenChange(false)
     },
-    [onOpenChange, onSelect],
+    [onOpenChange, onSelect, tradeBroker],
   )
 
   const toggleFavorite = useCallback((symbol: string) => {
@@ -206,15 +231,36 @@ export function ScalpInstrumentSearchDialog({
           </div>
 
           <div className="flex min-h-0 flex-1">
-            <aside className="flex w-[220px] shrink-0 flex-col border-r border-border">
+            <aside className="flex w-[248px] shrink-0 flex-col border-r border-border">
               <div className="min-h-0 flex-1 overflow-y-auto p-2">
-                {connections.map((item) => (
-                  <ConnectionButton
+                <p className="mb-1 px-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                  Брокер
+                </p>
+                {brokers.map((item) => (
+                  <BrokerButton
                     key={item.id}
-                    connection={item}
-                    active={item.id === connection?.id}
-                    onClick={() => setConnectionId(item.id)}
+                    broker={item}
+                    active={item.id === tradeBroker}
+                    onClick={() => selectBroker(item.id)}
                   />
+                ))}
+                <p className="mt-2 mb-1 px-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                  Рынок
+                </p>
+                {SCALP_MARKETS.map((item) => (
+                  <button
+                    key={item.market}
+                    type="button"
+                    className={cn(
+                      'mb-1 flex h-8 w-full items-center rounded px-2 text-left text-sm',
+                      market === item.market
+                        ? 'bg-accent text-foreground'
+                        : 'text-muted-foreground hover:bg-accent/60 hover:text-foreground',
+                    )}
+                    onClick={() => setMarket(item.market)}
+                  >
+                    {item.label}
+                  </button>
                 ))}
               </div>
               <div className="border-t border-border p-2">
@@ -304,18 +350,19 @@ export function ScalpInstrumentSearchDialog({
   )
 }
 
-function ConnectionButton({
-  connection,
+function BrokerButton({
+  broker,
   active,
   onClick,
 }: {
-  connection: ScalpConnection
+  broker: ScalpTradeBrokerOption
   active: boolean
   onClick: () => void
 }) {
   return (
     <button
       type="button"
+      title={broker.hint}
       className={cn(
         'mb-1 flex w-full items-center gap-2 rounded border px-2 py-1.5 text-left',
         active
@@ -324,17 +371,13 @@ function ConnectionButton({
       )}
       onClick={onClick}
     >
-      <span className="inline-flex size-6 shrink-0 items-center justify-center rounded bg-orange-500/90 text-[10px] font-bold text-white">
-        LI
+      <span className="inline-flex size-6 shrink-0 items-center justify-center rounded bg-orange-500/90 text-[9px] font-bold text-white">
+        {broker.badge}
       </span>
-      <span className="min-w-0 flex-1 truncate text-xs">
-        {connection.title}: {connection.marketLabel}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs">{broker.title}</span>
+        <span className="block truncate text-[10px] text-muted-foreground">{broker.hint}</span>
       </span>
-      {connection.account ? (
-        <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
-          {connection.account}
-        </span>
-      ) : null}
     </button>
   )
 }
@@ -420,7 +463,3 @@ function InstrumentVirtualRow({
   )
 }
 
-function pickDefaultConnectionId(connections: readonly ScalpConnection[]): string {
-  const forts = connections.find((item) => item.market === 'forts')
-  return forts?.id ?? connections[0]?.id ?? ''
-}

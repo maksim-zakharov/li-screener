@@ -15,6 +15,8 @@ export interface ScalpWidgetHeaderAction {
 interface ScalpWidgetHeaderProps {
   /** Тикер */
   symbol: string
+  /** Брокер торговли в шапке стакана */
+  brokerLabel?: string
   /** Подпись кнопки закрытия */
   closeLabel: string
   /** Закрыть виджет */
@@ -32,6 +34,7 @@ interface ScalpWidgetHeaderProps {
  */
 export function ScalpWidgetHeader({
   symbol,
+  brokerLabel,
   closeLabel,
   onRemove,
   className,
@@ -44,6 +47,9 @@ export function ScalpWidgetHeader({
       onPointerDown={onPointerDown}
     >
       <span className="min-w-0 flex-1 truncate text-[11px] font-semibold leading-none tabular-nums">{symbol}</span>
+      {brokerLabel ? (
+        <span className="shrink-0 truncate text-[10px] leading-none text-muted-foreground">{brokerLabel}</span>
+      ) : null}
       {extraAction ? (
         <button
           type="button"

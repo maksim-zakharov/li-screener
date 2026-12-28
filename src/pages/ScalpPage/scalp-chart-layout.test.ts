@@ -52,17 +52,19 @@ describe('createDefaultScalpChartFloatLayout', () => {
 
 describe('listDockedScalpCharts', () => {
   const widgets: ScalpWidget[] = [
-    { id: 'ob-1', kind: 'orderbook', symbol: 'SI-3.27' },
+    { id: 'ob-1', kind: 'orderbook', symbol: 'SI-3.27', tradeBroker: 'alor' },
     {
       id: 'ch-1',
       kind: 'chart',
       symbol: 'SI-3.27',
+      tradeBroker: 'alor',
       chartLayout: { mode: 'dock', orderbookId: 'ob-1', side: 'left', size: 420 },
     },
     {
       id: 'ch-2',
       kind: 'chart',
       symbol: 'SI-3.27',
+      tradeBroker: 'alor',
       chartLayout: { mode: 'float', x: 10, y: 10, w: 400, h: 240, z: 3 },
     },
   ]
@@ -84,6 +86,7 @@ describe('listDockedScalpCharts', () => {
         id: 'tw-1',
         kind: 'twap',
         symbol: 'SI-3.27',
+        tradeBroker: 'alor',
         chartLayout: { mode: 'dock', orderbookId: 'ob-1', side: 'left', size: 280 },
       },
     ]
@@ -98,6 +101,7 @@ describe('undockChartsForMissingOrderbooks', () => {
         id: 'ch-1',
         kind: 'chart',
         symbol: 'ED-3.27',
+        tradeBroker: 'alor',
         chartLayout: { mode: 'dock', orderbookId: 'ob-gone', side: 'bottom', size: 260 },
       },
     ])
@@ -110,6 +114,7 @@ describe('undockChartsForMissingOrderbooks', () => {
         id: 'tw-1',
         kind: 'twap',
         symbol: 'SI-3.27',
+        tradeBroker: 'alor',
         chartLayout: { mode: 'dock', orderbookId: 'ob-gone', side: 'right', size: 280 },
       },
     ])
@@ -125,6 +130,7 @@ describe('nextScalpChartZ', () => {
           id: 'ch-1',
           kind: 'chart',
           symbol: 'SI-3.27',
+          tradeBroker: 'alor',
           chartLayout: { mode: 'float', x: 0, y: 0, w: 100, h: 100, z: 4 },
         },
       ]),

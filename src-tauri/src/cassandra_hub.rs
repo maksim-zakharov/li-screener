@@ -7,7 +7,7 @@ use std::sync::Arc;
 use axum::body::Body;
 use axum::extract::ws::{Message as AxumMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRequest, Request, State};
-use axum::http::{header, Method, StatusCode, Uri};
+use axum::http::{header, HeaderName, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::routing::any;
 use axum::{Json, Router};
@@ -20,6 +20,13 @@ use tokio::net::TcpListener;
 use tokio_tungstenite::{connect_async, tungstenite::Message as TsMessage};
 use tower_http::cors::{Any, CorsLayer};
 use tracing::warn;
+
+/// Refresh с фронта: после рестарта процесса сессия хаба пустая.
+const REFRESH_HEADER: &str = "x-cassandra-refresh-token";
+/// Access после внутреннего reauth хаба — фронт синхронизирует localStorage.
+const ACCESS_OUT_HEADER: &str = "x-cassandra-access-token";
+/// Refresh после внутреннего reauth хаба.
+const REFRESH_OUT_HEADER: &str = "x-cassandra-refresh-token";
 
 static API_PORT: AtomicU16 = AtomicU16::new(0);
 
@@ -75,7 +82,11 @@ pub async fn start_cassandra_hub() -> Result<String, String> {
         CorsLayer::new()
             .allow_origin(Any)
             .allow_methods(Any)
-            .allow_headers(Any),
+            .allow_headers(Any)
+            .expose_headers([
+                HeaderName::from_static(ACCESS_OUT_HEADER),
+                HeaderName::from_static(REFRESH_OUT_HEADER),
+            ]),
     );
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
@@ -190,6 +201,7 @@ async fn api_entry(State(hub): State<CassandraHub>, req: Request) -> Response {
     let method = req.method().clone();
     let uri = req.uri().clone();
     let bearer = extract_bearer_token(req.headers());
+    let refresh_from_req = extract_refresh_token(req.headers());
     let path = uri.path().to_string();
     let query = uri.query().map(str::to_string);
     let email_from_query = query_param(query.as_deref(), "email");
@@ -227,18 +239,8 @@ async fn api_entry(State(hub): State<CassandraHub>, req: Request) -> Response {
         }
     };
 
-    // Bearer с фронта → сессия хаба (localStorage переживает рестарт процесса).
-    if let Some(bearer) = bearer {
-        let current = hub.client.session().access_token.unwrap_or_default();
-        if current != bearer {
-            let refresh = hub.client.session().refresh_token.unwrap_or_default();
-            hub.client.set_tokens(SessionTokens {
-                access_token: bearer,
-                refresh_token: refresh,
-                expire_minute: Some(30),
-            });
-        }
-    }
+    // Bearer/refresh с фронта → сессия хаба (localStorage переживает рестарт процесса).
+    apply_frontend_session(&hub, bearer, refresh_from_req);
     if let Some(email) = email_from_query {
         hub.client.set_email(email);
     }
@@ -259,16 +261,19 @@ async fn api_entry(State(hub): State<CassandraHub>, req: Request) -> Response {
             } else {
                 "application/json"
             };
-            Response::builder()
-                .status(code)
-                .header(header::CONTENT_TYPE, content_type)
-                .header("x-frontend", FRONTEND_HEADER)
-                .body(Body::from(text))
-                .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response())
+            with_session_headers(
+                &hub,
+                Response::builder()
+                    .status(code)
+                    .header(header::CONTENT_TYPE, content_type)
+                    .header("x-frontend", FRONTEND_HEADER)
+                    .body(Body::from(text))
+                    .unwrap_or_else(|_| StatusCode::BAD_GATEWAY.into_response()),
+            )
         }
         Err(e) => {
             let msg = e.to_string();
-            let status = if msg.contains("not authenticated") || msg.contains("401") {
+            let status = if is_auth_hub_error(&msg) {
                 StatusCode::UNAUTHORIZED
             } else {
                 StatusCode::BAD_GATEWAY
@@ -276,6 +281,73 @@ async fn api_entry(State(hub): State<CassandraHub>, req: Request) -> Response {
             (status, msg).into_response()
         }
     }
+}
+
+/// После рестарта поднимает сессию хаба из токенов фронта. Уже живую сессию не затирает.
+fn apply_frontend_session(
+    hub: &CassandraHub,
+    bearer: Option<String>,
+    refresh_from_req: Option<String>,
+) {
+    let snap = hub.client.session();
+    let hub_access = snap
+        .access_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string);
+    let hub_refresh = snap
+        .refresh_token
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_string);
+    let next_access = hub_access.clone().or(bearer);
+    let next_refresh = hub_refresh.clone().or(refresh_from_req);
+    let Some(access) = next_access else {
+        return;
+    };
+    if hub_access.as_deref() == Some(access.as_str())
+        && hub_refresh.as_deref() == next_refresh.as_deref()
+    {
+        return;
+    }
+    hub.client.set_tokens(SessionTokens {
+        access_token: access,
+        refresh_token: next_refresh.unwrap_or_default(),
+        expire_minute: Some(30),
+    });
+}
+
+/// Отдаёт актуальные токены фронту, если хаб сделал refresh сам.
+fn with_session_headers(hub: &CassandraHub, mut response: Response) -> Response {
+    let snap = hub.client.session();
+    if let Some(access) = snap.access_token.filter(|t| !t.is_empty()) {
+        if let Ok(value) = access.parse() {
+            response
+                .headers_mut()
+                .insert(HeaderName::from_static(ACCESS_OUT_HEADER), value);
+        }
+    }
+    if let Some(refresh) = snap.refresh_token.filter(|t| !t.is_empty()) {
+        if let Ok(value) = refresh.parse() {
+            response
+                .headers_mut()
+                .insert(HeaderName::from_static(REFRESH_OUT_HEADER), value);
+        }
+    }
+    response
+}
+
+/// Ошибки сессии/reauth — 401, чтобы фронт сделал refresh/login, а не показал 502.
+fn is_auth_hub_error(msg: &str) -> bool {
+    let lower = msg.to_ascii_lowercase();
+    lower.contains("not authenticated")
+        || lower.contains("401")
+        || lower.contains("auth:")
+        || lower.contains("reauth")
+        || lower.contains("unauthorized")
+        || lower.contains("нет сессии")
 }
 
 fn is_websocket_upgrade(headers: &axum::http::HeaderMap) -> bool {
@@ -296,6 +368,15 @@ fn extract_bearer_token(headers: &axum::http::HeaderMap) -> Option<String> {
         None
     } else {
         Some(token.to_string())
+    }
+}
+
+fn extract_refresh_token(headers: &axum::http::HeaderMap) -> Option<String> {
+    let value = headers.get(REFRESH_HEADER)?.to_str().ok()?.trim();
+    if value.is_empty() {
+        None
+    } else {
+        Some(value.to_string())
     }
 }
 
@@ -333,11 +414,18 @@ async fn ws_entry(hub: CassandraHub, req: Request) -> Response {
 }
 
 fn build_upstream_ws_url(hub: &CassandraHub, uri: &Uri) -> Result<String, String> {
+    let query_token = uri
+        .query()
+        .and_then(|q| query_param(Some(q), "access_token"));
+    if let Some(token) = query_token.clone() {
+        apply_frontend_session(hub, Some(token), None);
+    }
     let access = hub
         .client
         .session()
         .access_token
         .filter(|t| !t.is_empty())
+        .or(query_token)
         .ok_or_else(|| "Cassandra: нет сессии".to_string())?;
 
     let path = uri
@@ -425,5 +513,48 @@ async fn bridge_sockets(client_ws: WebSocket, upstream_url: &str) -> Result<(), 
     tokio::select! {
         r = client_to_up => r,
         r = up_to_client => r,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reauth_без_refresh_считается_ошибкой_сессии() {
+        assert!(is_auth_hub_error(
+            "auth: reauth: нет refresh и нет email/password для login"
+        ));
+        assert!(is_auth_hub_error("not authenticated"));
+        assert!(is_auth_hub_error("http status 401: unauthorized"));
+        assert!(!is_auth_hub_error("http: connection refused"));
+        assert!(!is_auth_hub_error("decode: expected value"));
+    }
+
+    #[test]
+    fn apply_frontend_session_не_затирает_живую_сессию() {
+        let hub = CassandraHub::new().expect("client");
+        apply_frontend_session(
+            &hub,
+            Some("access-live".into()),
+            Some("refresh-live".into()),
+        );
+        assert_eq!(
+            hub.client.session().access_token.as_deref(),
+            Some("access-live")
+        );
+        apply_frontend_session(
+            &hub,
+            Some("access-stale".into()),
+            Some("refresh-stale".into()),
+        );
+        assert_eq!(
+            hub.client.session().access_token.as_deref(),
+            Some("access-live")
+        );
+        assert_eq!(
+            hub.client.session().refresh_token.as_deref(),
+            Some("refresh-live")
+        );
     }
 }
