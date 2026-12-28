@@ -367,10 +367,9 @@ export async function fetchBybitCandles(opts: {
 let cachedInstruments: BybitSymbolSearchItem[] | null = null
 
 /**
- * Symbol Search linear USDT (instruments-info, пагинация cursor).
+ * Полный список linear USDT Bybit из кэша instruments-info.
  */
-export async function searchBybitSymbols(query: string): Promise<BybitSymbolSearchItem[]> {
-  const needle = query.trim().toUpperCase().replace(/^BYBIT:/, '')
+export async function listBybitSymbols(): Promise<BybitSymbolSearchItem[]> {
   if (!cachedInstruments) {
     const items: BybitSymbolSearchItem[] = []
     let cursor = ''
@@ -431,10 +430,19 @@ export async function searchBybitSymbols(query: string): Promise<BybitSymbolSear
       cachedInstruments = items
     }
   }
-  if (!needle) {
-    return cachedInstruments.slice(0, 100)
-  }
   return cachedInstruments
+}
+
+/**
+ * Symbol Search linear USDT (instruments-info, пагинация cursor).
+ */
+export async function searchBybitSymbols(query: string): Promise<BybitSymbolSearchItem[]> {
+  const needle = query.trim().toUpperCase().replace(/^BYBIT:/, '')
+  const all = await listBybitSymbols()
+  if (!needle) {
+    return all.slice(0, 100)
+  }
+  return all
     .filter(
       (item) =>
         item.symbol.includes(needle) || item.description.toUpperCase().includes(needle),

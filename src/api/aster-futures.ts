@@ -326,10 +326,9 @@ export async function fetchAsterCandles(opts: {
 let cachedExchangeSymbols: AsterSymbolSearchItem[] | null = null
 
 /**
- * Symbol Search по exchangeInfo (кэш списка).
+ * Полный список USDT-M Aster из кэша exchangeInfo.
  */
-export async function searchAsterSymbols(query: string): Promise<AsterSymbolSearchItem[]> {
-  const needle = query.trim().toUpperCase().replace(/^ASTER:/, '')
+export async function listAsterSymbols(): Promise<AsterSymbolSearchItem[]> {
   if (!cachedExchangeSymbols) {
     try {
       const response = await fetch(resolveAsterFapiUrl('/fapi/v1/exchangeInfo'))
@@ -360,10 +359,19 @@ export async function searchAsterSymbols(query: string): Promise<AsterSymbolSear
       cachedExchangeSymbols = []
     }
   }
-  if (!needle) {
-    return cachedExchangeSymbols.slice(0, 100)
-  }
   return cachedExchangeSymbols
+}
+
+/**
+ * Symbol Search по exchangeInfo (кэш списка).
+ */
+export async function searchAsterSymbols(query: string): Promise<AsterSymbolSearchItem[]> {
+  const needle = query.trim().toUpperCase().replace(/^ASTER:/, '')
+  const all = await listAsterSymbols()
+  if (!needle) {
+    return all.slice(0, 100)
+  }
+  return all
     .filter(
       (item) =>
         item.symbol.includes(needle) || item.description.toUpperCase().includes(needle),

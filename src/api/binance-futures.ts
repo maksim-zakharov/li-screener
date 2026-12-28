@@ -427,10 +427,9 @@ export interface BinanceSymbolSearchItem {
 let cachedExchangeSymbols: BinanceSymbolSearchItem[] | null = null
 
 /**
- * Symbol Search по exchangeInfo (кэш списка USDT-M).
+ * Полный список USDT-M Binance из кэша exchangeInfo.
  */
-export async function searchBinanceSymbols(query: string): Promise<BinanceSymbolSearchItem[]> {
-  const needle = query.trim().toUpperCase().replace(/^BINANCE:/, '')
+export async function listBinanceSymbols(): Promise<BinanceSymbolSearchItem[]> {
   if (!cachedExchangeSymbols) {
     try {
       const response = await fetch(resolveBinanceFapiUrl('/fapi/v1/exchangeInfo'))
@@ -462,10 +461,19 @@ export async function searchBinanceSymbols(query: string): Promise<BinanceSymbol
       cachedExchangeSymbols = []
     }
   }
-  if (!needle) {
-    return cachedExchangeSymbols.slice(0, 100)
-  }
   return cachedExchangeSymbols
+}
+
+/**
+ * Symbol Search по exchangeInfo (кэш списка USDT-M).
+ */
+export async function searchBinanceSymbols(query: string): Promise<BinanceSymbolSearchItem[]> {
+  const needle = query.trim().toUpperCase().replace(/^BINANCE:/, '')
+  const all = await listBinanceSymbols()
+  if (!needle) {
+    return all.slice(0, 100)
+  }
+  return all
     .filter(
       (item) =>
         item.symbol.includes(needle) || item.description.toUpperCase().includes(needle),

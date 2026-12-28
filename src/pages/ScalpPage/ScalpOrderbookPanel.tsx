@@ -36,6 +36,12 @@ import type {
 } from '@/pages/Scalping/scalping-orderbook-types'
 import { ScalpWidgetHeader } from '@/pages/ScalpPage/ScalpWidgetHeader'
 import {
+  inferScalpCryptoPriceTick,
+  subscribeScalpCryptoOrderbook,
+  subscribeScalpCryptoTrades,
+} from '@/pages/ScalpPage/scalp-crypto-feed'
+import { isScalpCryptoTicker, scalpCryptoVenueHeaderLabel } from '@/pages/ScalpPage/scalp-crypto'
+import {
   scalpTradeBrokerHeaderLabel,
   type ScalpTradeBroker,
 } from '@/pages/ScalpPage/scalp-trade-broker'
@@ -55,7 +61,7 @@ interface ScalpOrderbookPanelProps {
 }
 
 /**
- * Live скальперский стакан MOEX: Alor WS + canvas-виджет.
+ * Live скальперский стакан: MOEX через Alor WS, крипта скринера через площадку тикера.
  */
 export function ScalpOrderbookPanel({
   widgetId,
@@ -73,15 +79,20 @@ export function ScalpOrderbookPanel({
   const [settings, setSettings] = useState<ScalpingOrderbookTickerSettings>(() =>
     getScalpingOrderbookTickerSettings(loadScalpingOrderbookSettingsMap(), symbol),
   )
-  const tokenMissing = !getAlorRefreshToken()
+  const cryptoTicker = isScalpCryptoTicker(symbol)
+  const tokenMissing = !cryptoTicker && !getAlorRefreshToken()
   const aggregateMs = settings.ticksAggregateMs
   const cassandraPositions = useCassandraPositions(true)
   const cassandraBookPosition = useMemo(() => {
-    if (tradeBroker !== 'cassandra') {
+    if (cryptoTicker || tradeBroker !== 'cassandra') {
       return null
     }
     return resolveScalpCassandraBookPosition(cassandraPositions, symbol)
-  }, [tradeBroker, cassandraPositions, symbol])
+  }, [cryptoTicker, tradeBroker, cassandraPositions, symbol])
+  const headerBrokerLabel = cryptoTicker
+    ? (scalpCryptoVenueHeaderLabel(symbol) ?? undefined)
+    : scalpTradeBrokerHeaderLabel(tradeBroker)
+  const showCassandraPosition = !cryptoTicker && tradeBroker === 'cassandra'
   const [pnlScale, setPnlScale] = useState<MoexPnlScale | null>(null)
 
   const paint = useCallback(() => {
@@ -123,7 +134,7 @@ export function ScalpOrderbookPanel({
   }, [symbol])
 
   useEffect(() => {
-    if (tradeBroker !== 'cassandra') {
+    if (!showCassandraPosition) {
       setPnlScale(null)
       return
     }
@@ -136,7 +147,7 @@ export function ScalpOrderbookPanel({
     return () => {
       cancelled = true
     }
-  }, [symbol, tradeBroker])
+  }, [symbol, showCassandraPosition])
 
   useEffect(() => {
     canvasRef.current?.applySnapshot({})
@@ -145,15 +156,56 @@ export function ScalpOrderbookPanel({
   useEffect(() => {
     let cancelled = false
     setPriceTick(null)
+    if (cryptoTicker) {
+      return () => {
+        cancelled = true
+      }
+    }
     void fetchMoexSecurityMinstep(symbol).then((tick) => {
       if (!cancelled) setPriceTick(tick)
     })
     return () => {
       cancelled = true
     }
-  }, [symbol])
+  }, [symbol, cryptoTicker])
 
   useEffect(() => {
+    if (cryptoTicker) {
+      bookRef.current = null
+      tradesRef.current = []
+      clustersRef.current = []
+      seenTradeIdsRef.current = new Set()
+      setEmptyMessage('Подключение…')
+
+      const unsubBook = subscribeScalpCryptoOrderbook(symbol, (book) => {
+        bookRef.current = book
+        const tick = inferScalpCryptoPriceTick(book)
+        if (tick != null) setPriceTick(tick)
+        setEmptyMessage(undefined)
+        paint()
+      })
+      const unsubTrades = subscribeScalpCryptoTrades(symbol, (trades) => {
+        let changed = false
+        for (const trade of trades) {
+          const id = `${trade.timeMs}:${trade.price}:${trade.qty}:${trade.side}`
+          if (seenTradeIdsRef.current.has(id)) continue
+          seenTradeIdsRef.current.add(id)
+          tradesRef.current = [...tradesRef.current, trade].slice(-MAX_TRADES)
+          clustersRef.current = mergeScalpingOrderbookTradeClusters(
+            clustersRef.current,
+            [trade],
+            aggregateMs,
+          )
+          changed = true
+        }
+        if (changed) paint()
+      })
+      return () => {
+        unsubBook()
+        unsubTrades()
+      }
+    }
+
     if (tokenMissing) {
       setEmptyMessage('Нужен токен Alor')
       return
@@ -222,7 +274,7 @@ export function ScalpOrderbookPanel({
       bookSub.unsubscribe()
       tradesSub.unsubscribe()
     }
-  }, [symbol, tokenMissing, settings.moexOrderbookDepth, aggregateMs, paint])
+  }, [symbol, cryptoTicker, tokenMissing, settings.moexOrderbookDepth, aggregateMs, paint])
 
   return (
     <section
@@ -231,7 +283,7 @@ export function ScalpOrderbookPanel({
     >
       <ScalpWidgetHeader
         symbol={symbol}
-        brokerLabel={scalpTradeBrokerHeaderLabel(tradeBroker)}
+        brokerLabel={headerBrokerLabel}
         closeLabel={`Закрыть стакан ${symbol}`}
         onRemove={onRemove}
       />
@@ -246,7 +298,7 @@ export function ScalpOrderbookPanel({
             noBookMessage="Нет данных стакана"
             loadingMessage="Загрузка стакана…"
             theme="css"
-            bookVolumeUnit="lots"
+            bookVolumeUnit={cryptoTicker ? 'notional' : 'lots'}
             tapeVolumeUnit={settings.ticksVolumeUnit}
             volumeGoldMax={settings.volumeRowFill}
             largeVolume1={settings.largeVolume1}
@@ -263,8 +315,8 @@ export function ScalpOrderbookPanel({
             onBookCompressionChange={onBookCompressionChange}
             bookCumulativeVolumes={settings.bookCumulativeVolumes === true}
             priceTick={priceTick}
-            resolvePositionBar={tradeBroker === 'cassandra' ? resolvePositionBar : undefined}
-            resolvePositionPnlBand={tradeBroker === 'cassandra' ? resolvePositionPnlBand : undefined}
+            resolvePositionBar={showCassandraPosition ? resolvePositionBar : undefined}
+            resolvePositionPnlBand={showCassandraPosition ? resolvePositionPnlBand : undefined}
             className="absolute inset-0"
           >
             <ScalpingOrderbookSettingsControls

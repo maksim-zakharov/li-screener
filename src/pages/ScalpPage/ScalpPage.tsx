@@ -91,7 +91,7 @@ export function ScalpPage() {
     const tabId = pendingAdd.tabId
     const kind = pendingAdd.kind
     setPendingAdd(null)
-    addWidgetToTab(tabId, kind, symbol, tradeBroker)
+    addWidgetToTab(tabId, kind, symbol, kind === 'orderbook' ? tradeBroker : 'alor')
   }
 
   const removeWidget = (tabId: string, widgetId: string) => {
@@ -193,6 +193,7 @@ export function ScalpPage() {
 
       <ScalpInstrumentSearchDialog
         open={pendingAdd != null}
+        widgetKind={pendingAdd?.kind ?? 'orderbook'}
         onOpenChange={(open) => {
           if (!open) setPendingAdd(null)
         }}

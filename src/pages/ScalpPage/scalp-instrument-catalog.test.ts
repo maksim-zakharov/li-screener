@@ -5,6 +5,7 @@ import {
   isScalpFortsFuture,
   isScalpIndexFuture,
   mapAlorRowToScalpInstrument,
+  scalpCategoriesForMarket,
   type ScalpInstrumentRow,
 } from './scalp-instrument-catalog'
 
@@ -141,5 +142,11 @@ describe('filterScalpInstruments', () => {
     })
     expect(filtered).toHaveLength(1)
     expect(filtered[0]?.symbol).toBe('AED-3.27')
+  })
+})
+
+describe('scalpCategoriesForMarket', () => {
+  it('для крипты оставляет только Все', () => {
+    expect(scalpCategoriesForMarket('binance')).toEqual(['all'])
   })
 })

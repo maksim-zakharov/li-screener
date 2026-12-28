@@ -1,8 +1,19 @@
+import { listAsterSymbols } from '@/api/aster-futures'
+import { listBinanceSymbols } from '@/api/binance-futures'
+import { listBybitSymbols } from '@/api/bybit-futures'
+import { listEdgexSymbols } from '@/api/edgex-futures'
+import { listGateSymbols } from '@/api/gate-futures'
+import { fetchHyperliquidPerpDexTickers } from '@/api/perpdex-tickers'
 import { fetchAlorDirect } from '@/api/shared-ws/alor-md-shared-bridge'
 import { buildAlorMdPublicBaseUrl } from '@/api/utils/moex-securities-cancellation'
+import {
+  isScalpCryptoMarket,
+  scalpSymbolMatchKey,
+  type ScalpCryptoVenue,
+} from '@/pages/ScalpPage/scalp-crypto'
 
 /** Рынок подключения в модалке выбора инструмента. */
-export type ScalpMarketKind = 'forts' | 'fond' | 'curr'
+export type ScalpMarketKind = 'forts' | 'fond' | 'curr' | ScalpCryptoVenue
 
 /** Категория слева под выбранным рынком. */
 export type ScalpCategoryId = 'all' | 'FUT' | 'IDX' | 'TQBR' | 'CETS'
@@ -33,11 +44,17 @@ export interface ScalpMarketOption {
   label: string
 }
 
-/** Рынки каталога Алор. */
+/** Рынки каталога: MOEX и крипта скринера. */
 export const SCALP_MARKETS: readonly ScalpMarketOption[] = [
   { market: 'forts', label: 'Фьючерсы' },
   { market: 'fond', label: 'Акции' },
   { market: 'curr', label: 'Валюта' },
+  { market: 'binance', label: 'Binance' },
+  { market: 'bybit', label: 'Bybit' },
+  { market: 'gate', label: 'Gate' },
+  { market: 'aster', label: 'Aster' },
+  { market: 'edgex', label: 'EdgeX' },
+  { market: 'hyperliquid', label: 'Hyperliquid' },
 ]
 
 /** Сырая строка Alor MD Securities. */
@@ -104,6 +121,7 @@ export function formatScalpPriceStepValue(value: number | null): string {
  * Категории левого дерева для рынка.
  */
 export function scalpCategoriesForMarket(market: ScalpMarketKind): ScalpCategoryId[] {
+  if (isScalpCryptoMarket(market)) return ['all']
   if (market === 'forts') return ['all', 'FUT', 'IDX']
   if (market === 'fond') return ['all', 'TQBR']
   return ['all', 'CETS']
@@ -193,7 +211,7 @@ export function filterScalpInstruments(params: {
   recent: readonly string[]
 }): ScalpInstrumentRow[] {
   const needle = params.query.trim().toLowerCase()
-  const recentIndex = new Map(params.recent.map((symbol, index) => [symbol.toUpperCase(), index]))
+  const recentIndex = new Map(params.recent.map((symbol, index) => [scalpSymbolMatchKey(symbol), index]))
 
   const filtered = params.rows.filter((row) => {
     if (params.category !== 'all') {
@@ -203,10 +221,10 @@ export function filterScalpInstruments(params: {
         return false
       }
     }
-    if (params.listTab === 'favorites' && !params.favorites.has(row.symbol.toUpperCase())) {
+    if (params.listTab === 'favorites' && !params.favorites.has(scalpSymbolMatchKey(row.symbol))) {
       return false
     }
-    if (params.listTab === 'recent' && !recentIndex.has(row.symbol.toUpperCase())) {
+    if (params.listTab === 'recent' && !recentIndex.has(scalpSymbolMatchKey(row.symbol))) {
       return false
     }
     if (!needle) return true
@@ -216,8 +234,8 @@ export function filterScalpInstruments(params: {
 
   if (params.listTab === 'recent') {
     return filtered.sort((a, b) => {
-      const ai = recentIndex.get(a.symbol.toUpperCase()) ?? 9999
-      const bi = recentIndex.get(b.symbol.toUpperCase()) ?? 9999
+      const ai = recentIndex.get(scalpSymbolMatchKey(a.symbol)) ?? 9999
+      const bi = recentIndex.get(scalpSymbolMatchKey(b.symbol)) ?? 9999
       return ai - bi
     })
   }
@@ -251,6 +269,9 @@ export function loadScalpInstrumentCatalog(market: ScalpMarketKind): Promise<Sca
 }
 
 async function fetchScalpInstrumentCatalog(market: ScalpMarketKind): Promise<ScalpInstrumentRow[]> {
+  if (isScalpCryptoMarket(market)) {
+    return fetchScalpCryptoCatalog(market)
+  }
   const sector = market === 'forts' ? 'FORTS' : market === 'fond' ? 'FOND' : 'CURR'
   const raw = await fetchAlorSecuritiesPages(sector)
   const mapped: ScalpInstrumentRow[] = []
@@ -265,6 +286,62 @@ async function fetchScalpInstrumentCatalog(market: ScalpMarketKind): Promise<Sca
   }
   mapped.sort((a, b) => a.symbol.localeCompare(b.symbol, 'en'))
   return mapped
+}
+
+async function fetchScalpCryptoCatalog(market: ScalpCryptoVenue): Promise<ScalpInstrumentRow[]> {
+  const items = await listScalpCryptoSymbols(market)
+  const mapped: ScalpInstrumentRow[] = []
+  const seen = new Set<string>()
+  for (const item of items) {
+    const row = mapCryptoItemToScalpInstrument(item.symbol, item.description, market)
+    if (!row) continue
+    const key = scalpSymbolMatchKey(row.symbol)
+    if (seen.has(key)) continue
+    seen.add(key)
+    mapped.push(row)
+  }
+  mapped.sort((a, b) => a.symbol.localeCompare(b.symbol, 'en'))
+  return mapped
+}
+
+async function listScalpCryptoSymbols(
+  market: ScalpCryptoVenue,
+): Promise<Array<{ symbol: string; description: string }>> {
+  if (market === 'binance') return listBinanceSymbols()
+  if (market === 'bybit') return listBybitSymbols()
+  if (market === 'gate') return listGateSymbols()
+  if (market === 'aster') return listAsterSymbols()
+  if (market === 'edgex') return listEdgexSymbols()
+  const tickers = await fetchHyperliquidPerpDexTickers()
+  return tickers
+    .map((row) => {
+      const coin = String(row.rawSymbol ?? row.symbol ?? '').trim()
+      if (!coin) return null
+      return { symbol: `HYPERLIQUID:${coin}`, description: `${coin} · Hyperliquid` }
+    })
+    .filter((item): item is { symbol: string; description: string } => item != null)
+}
+
+/**
+ * Строка каталога крипты из chart-тикера скринера.
+ */
+export function mapCryptoItemToScalpInstrument(
+  symbol: string,
+  description: string,
+  market: ScalpCryptoVenue,
+): ScalpInstrumentRow | null {
+  const ticker = symbol.trim()
+  if (!ticker) return null
+  const bare = ticker.includes(':') ? ticker.slice(ticker.indexOf(':') + 1) : ticker
+  return {
+    symbol: ticker,
+    fullName: description.trim() || ticker,
+    underlying: bare,
+    expirationLabel: '01.01.3000',
+    priceStepValue: null,
+    market,
+    category: 'FUT',
+  }
 }
 
 async function fetchAlorSecuritiesPages(sector: 'FORTS' | 'FOND' | 'CURR'): Promise<AlorSecurityCatalogRow[]> {

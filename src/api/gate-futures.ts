@@ -340,14 +340,9 @@ export async function fetchGateCandles(opts: {
 let cachedContracts: GateSymbolSearchItem[] | null = null
 
 /**
- * Symbol Search по contracts USDT.
+ * Полный список USDT-M Gate из кэша contracts.
  */
-export async function searchGateSymbols(query: string): Promise<GateSymbolSearchItem[]> {
-  const needle = query
-    .trim()
-    .toUpperCase()
-    .replace(/^GATEIO:/, '')
-    .replace(/^GATE:/, '')
+export async function listGateSymbols(): Promise<GateSymbolSearchItem[]> {
   if (!cachedContracts) {
     try {
       const response = await fetch(resolveGateApiUrl('/api/v4/futures/usdt/contracts'))
@@ -386,10 +381,23 @@ export async function searchGateSymbols(query: string): Promise<GateSymbolSearch
       cachedContracts = []
     }
   }
-  if (!needle) {
-    return cachedContracts.slice(0, 100)
-  }
   return cachedContracts
+}
+
+/**
+ * Symbol Search по contracts USDT.
+ */
+export async function searchGateSymbols(query: string): Promise<GateSymbolSearchItem[]> {
+  const needle = query
+    .trim()
+    .toUpperCase()
+    .replace(/^GATEIO:/, '')
+    .replace(/^GATE:/, '')
+  const all = await listGateSymbols()
+  if (!needle) {
+    return all.slice(0, 100)
+  }
+  return all
     .filter(
       (item) =>
         item.symbol.includes(needle) || item.description.toUpperCase().includes(needle),

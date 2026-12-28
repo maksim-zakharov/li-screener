@@ -1,3 +1,4 @@
+import { isScalpCryptoTicker } from '@/pages/ScalpPage/scalp-crypto'
 import {
   normalizeScalpTradeBroker,
   type ScalpTradeBroker,
@@ -46,9 +47,9 @@ export interface ScalpWidget {
   id: string
   /** Стакан, график или TWAP */
   kind: ScalpWidgetKind
-  /** Тикер MOEX */
+  /** Тикер MOEX или chart-тикер крипты */
   symbol: string
-  /** Брокер торговли; маркетдата всегда Алор */
+  /** Брокер торговли стакана; график и TWAP всегда Алор */
   tradeBroker: ScalpTradeBroker
   /** Положение графика / TWAP; у стакана нет */
   chartLayout?: ScalpChartLayout
@@ -182,7 +183,8 @@ function normalizeWidget(raw: unknown): ScalpWidget | null {
   const kind =
     record.kind === 'chart' || record.kind === 'orderbook' || record.kind === 'twap' ? record.kind : null
   if (!id || !symbol || !kind) return null
-  const tradeBroker = normalizeScalpTradeBroker(record.tradeBroker)
+  const storedBroker = normalizeScalpTradeBroker(record.tradeBroker)
+  const tradeBroker = kind === 'orderbook' && !isScalpCryptoTicker(symbol) ? storedBroker : 'alor'
   if (kind === 'orderbook') return { id, kind, symbol, tradeBroker }
   if (kind === 'twap') {
     return { id, kind, symbol, tradeBroker, chartLayout: normalizeChartLayout(record.chartLayout) }

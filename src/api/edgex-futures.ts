@@ -496,20 +496,34 @@ export function subscribeEdgexLastPrice(symbol: string, onData: (quote: { last: 
 }
 
 /**
- * Поиск контрактов EdgeX для Symbol Search.
+ * Полный список контрактов EdgeX для каталога скальпа.
  */
-export async function searchEdgexSymbols(needle: string): Promise<EdgexSymbolSearchItem[]> {
-  const q = needle.trim().toUpperCase()
+export async function listEdgexSymbols(): Promise<EdgexSymbolSearchItem[]> {
   const contracts = await fetchEdgexContracts()
   const out: EdgexSymbolSearchItem[] = []
   for (const row of contracts) {
     const name = String(row.contractName ?? '').trim().toUpperCase()
     if (!name) continue
-    if (q && !name.includes(q) && !name.replace(/USDC$/, '').includes(q)) continue
-    out.push({ symbol: `EDGEX:${name}`, description: name })
-    if (out.length >= 30) break
+    out.push({ symbol: `EDGEX:${name}`, description: `${name} · EdgeX` })
   }
-  return out
+  return out.sort((a, b) => a.symbol.localeCompare(b.symbol))
+}
+
+/**
+ * Поиск контрактов EdgeX для Symbol Search.
+ */
+export async function searchEdgexSymbols(needle: string): Promise<EdgexSymbolSearchItem[]> {
+  const q = needle.trim().toUpperCase()
+  const all = await listEdgexSymbols()
+  if (!q) {
+    return all.slice(0, 30)
+  }
+  return all
+    .filter((item) => {
+      const name = item.symbol.replace(/^EDGEX:/i, '')
+      return name.includes(q) || name.replace(/USDC$/, '').includes(q)
+    })
+    .slice(0, 30)
 }
 
 /** Строка тикера для матчера PerpDex. */

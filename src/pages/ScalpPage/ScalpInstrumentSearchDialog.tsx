@@ -19,6 +19,7 @@ import {
   type ScalpInstrumentRow,
   type ScalpMarketKind,
 } from '@/pages/ScalpPage/scalp-instrument-catalog'
+import { isScalpCryptoMarket, isScalpCryptoTicker, scalpSymbolMatchKey } from '@/pages/ScalpPage/scalp-crypto'
 import {
   listScalpTradeBrokers,
   loadScalpTradeBrokerPreference,
@@ -30,6 +31,7 @@ import {
   loadScalpFavorites,
   loadScalpRecent,
   saveScalpFavorites,
+  type ScalpWidgetKind,
 } from '@/pages/ScalpPage/scalp-workspace-storage'
 import { CASSANDRA_SETTINGS_EVENT } from '@/trade/cassandra-trade/useCassandraPositionsSync'
 
@@ -42,6 +44,8 @@ type ListTab = 'all' | 'favorites' | 'recent'
 interface ScalpInstrumentSearchDialogProps {
   /** Открыта */
   open: boolean
+  /** Какой виджет добавляем */
+  widgetKind: ScalpWidgetKind
   /** Смена open */
   onOpenChange: (open: boolean) => void
   /** Выбран инструмент и брокер торговли */
@@ -62,6 +66,7 @@ interface InstrumentVirtualRowProps {
  */
 export function ScalpInstrumentSearchDialog({
   open,
+  widgetKind,
   onOpenChange,
   onSelect,
 }: ScalpInstrumentSearchDialogProps) {
@@ -79,9 +84,14 @@ export function ScalpInstrumentSearchDialog({
   const [highlight, setHighlight] = useState(0)
   const inputRef = useRef<HTMLInputElement | null>(null)
 
+  const markets = useMemo(
+    () => (widgetKind === 'twap' ? SCALP_MARKETS.filter((item) => !isScalpCryptoMarket(item.market)) : SCALP_MARKETS),
+    [widgetKind],
+  )
+  const showBroker = widgetKind === 'orderbook' && !isScalpCryptoMarket(market)
   const categories = scalpCategoriesForMarket(market)
   const favoriteSet = useMemo(
-    () => new Set(favorites.map((symbol) => symbol.toUpperCase())),
+    () => new Set(favorites.map((symbol) => scalpSymbolMatchKey(symbol))),
     [favorites],
   )
 
@@ -112,7 +122,7 @@ export function ScalpInstrumentSearchDialog({
     setCategory('FUT')
     const timer = window.setTimeout(() => inputRef.current?.focus(), 30)
     return () => window.clearTimeout(timer)
-  }, [open])
+  }, [open, widgetKind])
 
   useEffect(() => {
     if (!open) return
@@ -174,14 +184,16 @@ export function ScalpInstrumentSearchDialog({
 
   const selectRow = useCallback(
     (row: ScalpInstrumentRow) => {
-      onSelect(row, tradeBroker)
+      const broker =
+        widgetKind === 'orderbook' && !isScalpCryptoTicker(row.symbol) ? tradeBroker : 'alor'
+      onSelect(row, broker)
       onOpenChange(false)
     },
-    [onOpenChange, onSelect, tradeBroker],
+    [onOpenChange, onSelect, tradeBroker, widgetKind],
   )
 
   const toggleFavorite = useCallback((symbol: string) => {
-    const key = symbol.toUpperCase()
+    const key = scalpSymbolMatchKey(symbol)
     setFavorites((prev) => {
       const next = prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
       saveScalpFavorites(next)
@@ -233,21 +245,30 @@ export function ScalpInstrumentSearchDialog({
           <div className="flex min-h-0 flex-1">
             <aside className="flex w-[248px] shrink-0 flex-col border-r border-border">
               <div className="min-h-0 flex-1 overflow-y-auto p-2">
-                <p className="mb-1 px-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
-                  Брокер
-                </p>
-                {brokers.map((item) => (
-                  <BrokerButton
-                    key={item.id}
-                    broker={item}
-                    active={item.id === tradeBroker}
-                    onClick={() => selectBroker(item.id)}
-                  />
-                ))}
-                <p className="mt-2 mb-1 px-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                {showBroker ? (
+                  <>
+                    <p className="mb-1 px-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                      Брокер
+                    </p>
+                    {brokers.map((item) => (
+                      <BrokerButton
+                        key={item.id}
+                        broker={item}
+                        active={item.id === tradeBroker}
+                        onClick={() => selectBroker(item.id)}
+                      />
+                    ))}
+                  </>
+                ) : null}
+                <p
+                  className={cn(
+                    'mb-1 px-1 text-[11px] font-medium tracking-wide text-muted-foreground uppercase',
+                    showBroker && 'mt-2',
+                  )}
+                >
                   Рынок
                 </p>
-                {SCALP_MARKETS.map((item) => (
+                {markets.map((item) => (
                   <button
                     key={item.market}
                     type="button"
@@ -418,7 +439,7 @@ function InstrumentVirtualRow({
 }: RowComponentProps<InstrumentVirtualRowProps>) {
   const row = rows[index]
   if (!row) return null
-  const favorite = favorites.has(row.symbol.toUpperCase())
+  const favorite = favorites.has(scalpSymbolMatchKey(row.symbol))
   const active = index === highlight
 
   return (
