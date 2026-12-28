@@ -164,6 +164,13 @@ export function summarizeHubHealth(id: string, health: Record<string, unknown> |
     return source ? `ок · ${source}` : 'ок'
   }
   if (id === 'cassandra') {
+    const loggedIn = asBool(health.loggedIn)
+    if (loggedIn === true) {
+      return 'сессия есть'
+    }
+    if (loggedIn === false) {
+      return 'нет сессии Cassandra — войдите в Настройках'
+    }
     return 'хаб слушает'
   }
   if (id === 'alor_md') {
@@ -201,6 +208,9 @@ export function resolveHubLevel(
     }
   }
   if (row.id === 'vantage' && asBool(row.health?.loggedIn) === false) {
+    return 'warn'
+  }
+  if (row.id === 'cassandra' && asBool(row.health?.loggedIn) === false) {
     return 'warn'
   }
   if (row.id === 'metatrader') {

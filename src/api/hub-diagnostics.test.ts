@@ -34,6 +34,12 @@ describe('summarizeHubHealth', () => {
     )
   })
 
+  it('Cassandra без сессии просит войти', () => {
+    expect(summarizeHubHealth('cassandra', { ready: true, loggedIn: false })).toContain(
+      'нет сессии Cassandra',
+    )
+  })
+
   it('перечисляет MT5-сессии', () => {
     expect(
       summarizeHubHealth('metatrader', {
@@ -54,6 +60,16 @@ describe('resolveHubLevel', () => {
   it('warn если FXPRO хаб жив без ready', () => {
     expect(
       resolveHubLevel(row({ id: 'ctrader', health: { ready: false, loggedIn: false } }), {
+        ok: true,
+        httpStatus: 200,
+        error: null,
+      }),
+    ).toBe('warn')
+  })
+
+  it('warn если Cassandra хаб жив без сессии', () => {
+    expect(
+      resolveHubLevel(row({ id: 'cassandra', health: { ready: true, loggedIn: false } }), {
         ok: true,
         httpStatus: 200,
         error: null,

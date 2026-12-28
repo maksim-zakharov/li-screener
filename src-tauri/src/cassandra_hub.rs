@@ -9,7 +9,7 @@ use axum::extract::ws::{Message as AxumMessage, WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRequest, Request, State};
 use axum::http::{header, HeaderName, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
-use axum::routing::any;
+use axum::routing::{any, get};
 use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use rust_cassandra_connector::session::SessionTokens;
@@ -70,6 +70,7 @@ fn build_hub_router(hub: CassandraHub) -> Router {
     Router::new()
         .route("/cassandra-auth-api", any(auth_entry))
         .route("/cassandra-auth-api/{*rest}", any(auth_entry))
+        .route("/cassandra-api/health", get(health))
         .route("/cassandra-api", any(api_entry))
         .route("/cassandra-api/{*rest}", any(api_entry))
         .with_state(hub)
@@ -191,6 +192,18 @@ async fn handle_refresh(hub: CassandraHub, req: Request) -> Response {
         "accessTokenExpiresInMinutes": 30,
     }))
     .into_response()
+}
+
+/// Локальный health хаба: не проксируется наверх, иначе upstream отвечает 404.
+fn current_health(hub: &CassandraHub) -> Value {
+    json!({
+        "ready": true,
+        "loggedIn": hub.client.has_access_token(),
+    })
+}
+
+async fn health(State(hub): State<CassandraHub>) -> Json<Value> {
+    Json(current_health(&hub))
 }
 
 async fn api_entry(State(hub): State<CassandraHub>, req: Request) -> Response {
@@ -556,5 +569,23 @@ mod tests {
             hub.client.session().refresh_token.as_deref(),
             Some("refresh-live")
         );
+    }
+
+    #[test]
+    fn health_хаба_не_светит_токены() {
+        let hub = CassandraHub::new().expect("client");
+        let empty = current_health(&hub);
+        assert_eq!(empty["ready"], true);
+        assert_eq!(empty["loggedIn"], false);
+        assert!(empty.get("accessToken").is_none());
+        apply_frontend_session(
+            &hub,
+            Some("access-live".into()),
+            Some("refresh-live".into()),
+        );
+        let live = current_health(&hub);
+        assert_eq!(live["loggedIn"], true);
+        assert!(live.get("accessToken").is_none());
+        assert!(live.get("refreshToken").is_none());
     }
 }
