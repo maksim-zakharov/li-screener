@@ -16,9 +16,9 @@ import {
 describe('groupScalpTwapTableRows', () => {
   it('склеивает соседних роботов с одним шагом в rowspan', () => {
     const groups = groupScalpTwapTableRows([
-      { timeMs: 1, lastTimeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
-      { timeMs: 2, lastTimeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
-      { timeMs: 3, lastTimeMs: 3, qty: 200, side: 'sell', stepSec: 1480.197, hits: 7, seriesId: 'c' },
+      { timeMs: 1, lastTimeMs: 1, qty: 568, qtyMin: 568, qtyMax: 568, volumeSum: 5680, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
+      { timeMs: 2, lastTimeMs: 2, qty: 112, qtyMin: 112, qtyMax: 112, volumeSum: 448, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
+      { timeMs: 3, lastTimeMs: 3, qty: 200, qtyMin: 200, qtyMax: 200, volumeSum: 1400, side: 'sell', stepSec: 1480.197, hits: 7, seriesId: 'c' },
     ])
     expect(groups).toHaveLength(2)
     expect(groups[0]?.rows).toHaveLength(2)
@@ -50,9 +50,9 @@ describe('reverseScalpTwapTableGroupsNewestFirst', () => {
   it('ставит новые группы и роботов сверху', () => {
     const reversed = reverseScalpTwapTableGroupsNewestFirst(
       groupScalpTwapTableRows([
-        { timeMs: 1, lastTimeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
-        { timeMs: 2, lastTimeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
-        { timeMs: 3, lastTimeMs: 3, qty: 200, side: 'sell', stepSec: 1480.197, hits: 7, seriesId: 'c' },
+        { timeMs: 1, lastTimeMs: 1, qty: 568, qtyMin: 568, qtyMax: 568, volumeSum: 5680, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
+        { timeMs: 2, lastTimeMs: 2, qty: 112, qtyMin: 112, qtyMax: 112, volumeSum: 448, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
+        { timeMs: 3, lastTimeMs: 3, qty: 200, qtyMin: 200, qtyMax: 200, volumeSum: 1400, side: 'sell', stepSec: 1480.197, hits: 7, seriesId: 'c' },
       ]),
     )
     expect(reversed[0]?.seriesId).toBe('c')
@@ -64,8 +64,8 @@ describe('flattenScalpTwapTableGroups', () => {
   it('ставит шаг в секундах на каждую строку робота', () => {
     const flat = flattenScalpTwapTableGroups(
       groupScalpTwapTableRows([
-        { timeMs: 1, lastTimeMs: 1, qty: 568, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
-        { timeMs: 2, lastTimeMs: 2, qty: 112, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
+        { timeMs: 1, lastTimeMs: 1, qty: 568, qtyMin: 568, qtyMax: 568, volumeSum: 5680, side: 'sell', stepSec: 4062.007, hits: 10, seriesId: 'a' },
+        { timeMs: 2, lastTimeMs: 2, qty: 112, qtyMin: 112, qtyMax: 112, volumeSum: 448, side: 'sell', stepSec: 4062.007, hits: 4, seriesId: 'b' },
       ]),
     )
     expect(flat[0]?.stepSec).toBe(4062.007)
@@ -89,5 +89,19 @@ describe('resolveScalpTwapColumnLayout', () => {
     expect(wide.timeW).toBeGreaterThan(narrow.timeW)
     expect(wide.qtyW).toBeGreaterThan(narrow.qtyW)
     expect(wide.hitsX).toBeGreaterThan(narrow.hitsX)
+  })
+
+  it('добавляет колонки суммы, остатка и цели без ломки дефолта', () => {
+    const extra = resolveScalpTwapColumnLayout(520, {
+      time: true,
+      qty: true,
+      hits: true,
+      sum: true,
+      remaining: true,
+      eta: true,
+      step: true,
+    })
+    expect(extra.timeW).toBeGreaterThan(0)
+    expect(extra.qtyW).toBeGreaterThan(0)
   })
 })

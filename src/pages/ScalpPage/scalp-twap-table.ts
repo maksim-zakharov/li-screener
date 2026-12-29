@@ -15,6 +15,8 @@ export interface ScalpTwapTableRow {
   stepSec: number
   /** Число ударов робота */
   hits: number
+  /** Сумма лотов серии: сколько робот уже отбил */
+  volumeSum: number
   /** Id серии */
   seriesId: string
 }
@@ -50,11 +52,21 @@ export function groupScalpTwapTableRows(rows: readonly ClusterTapeTwapTapeRow[])
   const groups: ScalpTwapTableGroup[] = []
   for (const row of rows) {
     const last = groups[groups.length - 1]
+    const tableRow = {
+      timeMs: row.timeMs,
+      lastTimeMs: row.lastTimeMs,
+      qty: row.qty,
+      side: row.side,
+      stepSec: row.stepSec,
+      hits: row.hits,
+      volumeSum: row.volumeSum > 0 ? row.volumeSum : row.qty * row.hits,
+      seriesId: row.seriesId,
+    }
     if (last && last.stepSec === row.stepSec && last.side === row.side) {
-      last.rows.push(row)
+      last.rows.push(tableRow)
       continue
     }
-    groups.push({ seriesId: row.seriesId, stepSec: row.stepSec, side: row.side, rows: [row] })
+    groups.push({ seriesId: row.seriesId, stepSec: row.stepSec, side: row.side, rows: [tableRow] })
   }
   return groups
 }
@@ -125,4 +137,22 @@ export function formatScalpTwapQty(qty: number): string {
 export function formatScalpTwapHits(hits: number): string {
   if (!Number.isFinite(hits) || hits <= 0) return ''
   return `×${Math.floor(hits)}`
+}
+
+/**
+ * Сумма лотов серии без лишних нулей.
+ */
+export function formatScalpTwapSum(volumeSum: number): string {
+  if (!Number.isFinite(volumeSum) || volumeSum <= 0) return '—'
+  return Number.isInteger(volumeSum) ? String(volumeSum) : String(Math.round(volumeSum * 100) / 100)
+}
+
+/**
+ * Время достижения цели: ЧЧ:ММ:СС.
+ */
+export function formatScalpTwapEta(etaMs: number | null): string {
+  if (etaMs == null || !(etaMs > 0)) return '—'
+  const date = new Date(etaMs)
+  const pad = (value: number) => String(value).padStart(2, '0')
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
 }

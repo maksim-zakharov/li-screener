@@ -1,9 +1,12 @@
-import { useEffect, useMemo, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useMemo, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { Settings } from 'lucide-react'
 import { useSearchParams } from 'react-router-dom'
 import { getCurrentWindow } from '@tauri-apps/api/window'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
 import { ScalpTwapCanvas } from '@/pages/ScalpPage/ScalpTwapCanvas'
+import { ScalpTwapColumnsDialog } from '@/pages/ScalpPage/ScalpTwapColumnsDialog'
 import { ScalpWidgetHeader } from '@/pages/ScalpPage/ScalpWidgetHeader'
+import { useScalpTwapColumns } from '@/pages/ScalpPage/use-scalp-twap-columns'
 import { useScalpTwapTape } from '@/pages/ScalpPage/use-scalp-twap-tape'
 import { hasTauriWindowIpc } from '@/tauri/scalp-twap-overlay-window'
 import { persistTauriWindowLayout } from '@/tauri/tauri-window-layout'
@@ -76,6 +79,8 @@ interface ScalpTwapOverlayBodyProps {
  */
 function ScalpTwapOverlayBody({ symbol }: ScalpTwapOverlayBodyProps) {
   const { groups, tokenMissing, emptyText } = useScalpTwapTape(symbol)
+  const { columns, setColumns } = useScalpTwapColumns()
+  const [columnsOpen, setColumnsOpen] = useState(false)
 
   useEffect(() => {
     void persistTauriWindowLayout()
@@ -89,6 +94,11 @@ function ScalpTwapOverlayBody({ symbol }: ScalpTwapOverlayBodyProps) {
         onRemove={closeScalpTwapOverlayWindow}
         className="cursor-move bg-muted/70"
         onPointerDown={startScalpTwapOverlayDrag}
+        extraAction={{
+          label: `Настроить колонки TWAP ${symbol}`,
+          onClick: () => setColumnsOpen(true),
+          icon: <Settings className="size-3" />,
+        }}
       />
       <div className="relative min-h-0 flex-1">
         {tokenMissing ? (
@@ -97,9 +107,15 @@ function ScalpTwapOverlayBody({ symbol }: ScalpTwapOverlayBodyProps) {
             <AlorTokenSetupGuide />
           </div>
         ) : (
-          <ScalpTwapCanvas groups={groups} emptyText={emptyText} />
+          <ScalpTwapCanvas symbol={symbol} groups={groups} emptyText={emptyText} />
         )}
       </div>
+      <ScalpTwapColumnsDialog
+        open={columnsOpen}
+        onOpenChange={setColumnsOpen}
+        values={columns}
+        onSave={setColumns}
+      />
     </div>
   )
 }

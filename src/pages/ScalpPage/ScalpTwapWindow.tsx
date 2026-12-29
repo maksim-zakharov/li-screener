@@ -1,5 +1,5 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from 'react'
-import { ExternalLink } from 'lucide-react'
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import { ExternalLink, Settings } from 'lucide-react'
 import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
 import { cn } from '@/lib/utils'
 import {
@@ -9,6 +9,8 @@ import {
   type ScalpWorkspaceSize,
 } from '@/pages/ScalpPage/scalp-chart-layout'
 import { ScalpTwapCanvas } from '@/pages/ScalpPage/ScalpTwapCanvas'
+import { ScalpTwapColumnsDialog } from '@/pages/ScalpPage/ScalpTwapColumnsDialog'
+import { useScalpTwapColumns } from '@/pages/ScalpPage/use-scalp-twap-columns'
 import { useScalpTwapTape } from '@/pages/ScalpPage/use-scalp-twap-tape'
 import { ScalpWidgetHeader } from '@/pages/ScalpPage/ScalpWidgetHeader'
 import type { ScalpChartDockSide, ScalpChartFloatLayout } from '@/pages/ScalpPage/scalp-workspace-storage'
@@ -57,6 +59,8 @@ export function ScalpTwapWindow({
 }: ScalpTwapWindowProps) {
   const rootRef = useRef<HTMLElement | null>(null)
   const { groups, tokenMissing, emptyText } = useScalpTwapTape(symbol)
+  const { columns, setColumns } = useScalpTwapColumns()
+  const [columnsOpen, setColumnsOpen] = useState(false)
   const canPopOut = hasTauriWindowIpc()
 
   const onPopOut = () => {
@@ -144,15 +148,22 @@ export function ScalpTwapWindow({
           if (!origin) return
           onHeaderPointerDown(event, origin)
         }}
-        extraAction={
-          canPopOut
-            ? {
-                label: `Открыть TWAP ${symbol} в отдельном окне`,
-                onClick: onPopOut,
-                icon: <ExternalLink className="size-3" />,
-              }
-            : undefined
-        }
+        extraActions={[
+          {
+            label: `Настроить колонки TWAP ${symbol}`,
+            onClick: () => setColumnsOpen(true),
+            icon: <Settings className="size-3" />,
+          },
+          ...(canPopOut
+            ? [
+                {
+                  label: `Открыть TWAP ${symbol} в отдельном окне`,
+                  onClick: onPopOut,
+                  icon: <ExternalLink className="size-3" />,
+                },
+              ]
+            : []),
+        ]}
       />
       <div className="relative min-h-0 flex-1">
         {tokenMissing ? (
@@ -161,9 +172,15 @@ export function ScalpTwapWindow({
             <AlorTokenSetupGuide />
           </div>
         ) : (
-          <ScalpTwapCanvas groups={groups} emptyText={emptyText} />
+          <ScalpTwapCanvas symbol={symbol} groups={groups} emptyText={emptyText} />
         )}
       </div>
+      <ScalpTwapColumnsDialog
+        open={columnsOpen}
+        onOpenChange={setColumnsOpen}
+        values={columns}
+        onSave={setColumns}
+      />
       {!dragging && docked && dockSide ? (
         <div
           className={cn(

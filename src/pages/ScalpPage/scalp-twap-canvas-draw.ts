@@ -1,9 +1,19 @@
+import { resolveClusterChartTwapTargetProgress } from '@/ClusterChart/cluster-chart-twap'
 import { readCssVar } from '@/lib/css-color'
 import { resolveOrderbookSideColors } from '@/pages/Scalping/orderbook-side-colors'
 import {
+  listVisibleScalpTwapColumns,
+  SCALP_TWAP_COLUMNS_DEFAULT,
+  type ScalpTwapColumnId,
+  type ScalpTwapColumnSpec,
+  type ScalpTwapColumnVisibility,
+} from '@/pages/ScalpPage/scalp-twap-columns'
+import {
+  formatScalpTwapEta,
   formatScalpTwapHits,
   formatScalpTwapQty,
   formatScalpTwapStep,
+  formatScalpTwapSum,
   formatScalpTwapTime,
   type ScalpTwapFlatRow,
 } from '@/pages/ScalpPage/scalp-twap-table'
@@ -33,20 +43,59 @@ export interface ScalpTwapColumnLayout {
   hitsX: number
 }
 
+/** Видимая колонка с геометрией. */
+export interface ScalpTwapLaidOutColumn extends ScalpTwapColumnSpec {
+  /** Левый край колонки */
+  x: number
+  /** Ширина колонки */
+  w: number
+}
+
 /**
  * Колонки таблицы TWAP тянутся вместе с шириной окна.
  */
-export function resolveScalpTwapColumnLayout(cssW: number): ScalpTwapColumnLayout {
-  const width = Math.max(1, cssW)
-  const timeW = Math.round(width * 0.36)
-  const qtyW = Math.round(width * 0.16)
-  const hitsW = Math.round(width * 0.2)
+export function resolveScalpTwapColumnLayout(
+  cssW: number,
+  visibility: ScalpTwapColumnVisibility = SCALP_TWAP_COLUMNS_DEFAULT,
+): ScalpTwapColumnLayout {
+  const columns = resolveScalpTwapVisibleColumns(cssW, visibility)
+  const time = columns.find((col) => col.id === 'time')
+  const qty = columns.find((col) => col.id === 'qty')
+  const hits = columns.find((col) => col.id === 'hits')
+  const timeW = time?.w ?? 0
+  const qtyW = qty?.w ?? 0
+  const hitsW = hits?.w ?? 0
   return {
     timeW,
     qtyW,
     hitsW,
-    hitsX: timeW + qtyW + hitsW - SCALP_TWAP_PAD_X,
+    hitsX: (time?.x ?? 0) + timeW + qtyW + hitsW - SCALP_TWAP_PAD_X,
   }
+}
+
+/**
+ * Раскладывает видимые колонки по ширине canvas.
+ */
+export function resolveScalpTwapVisibleColumns(
+  cssW: number,
+  visibility: ScalpTwapColumnVisibility = SCALP_TWAP_COLUMNS_DEFAULT,
+): ScalpTwapLaidOutColumn[] {
+  const width = Math.max(1, cssW)
+  const visible = listVisibleScalpTwapColumns(visibility)
+  if (visible.length === 0) return []
+  const minTotal = visible.reduce((sum, col) => sum + col.minW, 0)
+  const extra = Math.max(0, width - minTotal)
+  const weightTotal = visible.reduce((sum, col) => sum + col.weight, 0)
+  let used = 0
+  return visible.map((col, index) => {
+    const share =
+      index === visible.length - 1
+        ? width - used
+        : Math.max(col.minW, Math.round(col.minW + (extra * col.weight) / Math.max(weightTotal, 1)))
+    const laid: ScalpTwapLaidOutColumn = { ...col, x: used, w: share }
+    used += share
+    return laid
+  })
 }
 
 /**
@@ -126,6 +175,44 @@ export function resolveScalpTwapCanvasTheme(el: Element | null): ScalpTwapCanvas
   }
 }
 
+/** Параметры отрисовки таблицы TWAP. */
+export interface DrawScalpTwapCanvasOptions {
+  /** Видимость колонок */
+  columns?: ScalpTwapColumnVisibility
+  /** Целевая сумма тикера; 0 — остаток и дедлайн не считаются */
+  targetSum?: number
+  /** Часы для дедлайна */
+  nowMs?: number
+}
+
+/**
+ * Текст ячейки колонки TWAP.
+ */
+export function formatScalpTwapColumnCell(
+  id: ScalpTwapColumnId,
+  row: ScalpTwapFlatRow['row'],
+  targetSum: number,
+  nowMs: number,
+): string {
+  if (id === 'time') return formatScalpTwapTime(row.timeMs)
+  if (id === 'qty') return formatScalpTwapQty(row.qty)
+  if (id === 'hits') return formatScalpTwapHits(row.hits)
+  if (id === 'sum') return formatScalpTwapSum(row.volumeSum)
+  if (id === 'step') return formatScalpTwapStep(row.stepSec)
+  const live = nowMs <= row.lastTimeMs + Math.max(row.stepSec, 0.05) * 2500
+  const progress = resolveClusterChartTwapTargetProgress({
+    executed: row.volumeSum,
+    target: targetSum,
+    startMs: row.timeMs,
+    lastMs: row.lastTimeMs,
+    nowMs,
+    live,
+  })
+  if (!progress) return '—'
+  if (id === 'remaining') return formatScalpTwapSum(progress.remaining)
+  return formatScalpTwapEta(progress.etaMs)
+}
+
 /**
  * Рисует таблицу TWAP: шапка, цветные строки роботов, шаг в секундах.
  */
@@ -135,6 +222,7 @@ export function drawScalpTwapCanvas(
   scrollY: number,
   emptyText: string,
   theme: ScalpTwapCanvasTheme,
+  options: DrawScalpTwapCanvasOptions = {},
 ): void {
   const { w: cssW, h: cssH } = resolveScalpTwapCanvasCssSize(canvas)
   const { dpr } = syncScalpingOrderbookCanvasSize(canvas, cssW, cssH)
@@ -145,7 +233,9 @@ export function drawScalpTwapCanvas(
   ctx.fillStyle = theme.card
   ctx.fillRect(0, 0, cssW, cssH)
 
-  const { timeW, qtyW, hitsX } = resolveScalpTwapColumnLayout(cssW)
+  const columns = resolveScalpTwapVisibleColumns(cssW, options.columns ?? SCALP_TWAP_COLUMNS_DEFAULT)
+  const targetSum = options.targetSum ?? 0
+  const nowMs = options.nowMs ?? Date.now()
   const bodyTop = SCALP_TWAP_HEADER_H
   const bodyH = Math.max(0, cssH - bodyTop)
   const clampedScroll = clampScalpTwapScroll(scrollY, rows.length, cssH)
@@ -177,19 +267,18 @@ export function drawScalpTwapCanvas(
       ctx.fillRect(0, y, cssW, SCALP_TWAP_ROW_H)
       ctx.fillStyle = sideColor
       ctx.fillRect(0, y, SCALP_TWAP_SIDE_BORDER_W, SCALP_TWAP_ROW_H)
-      ctx.fillStyle = theme.fg
-      ctx.textAlign = 'left'
-      ctx.fillText(
-        formatScalpTwapTime(item.row.timeMs),
-        SCALP_TWAP_PAD_X + SCALP_TWAP_SIDE_BORDER_W,
-        y + SCALP_TWAP_ROW_H / 2,
-      )
-      ctx.textAlign = 'right'
-      ctx.fillText(formatScalpTwapQty(item.row.qty), timeW + qtyW - SCALP_TWAP_PAD_X, y + SCALP_TWAP_ROW_H / 2)
-      ctx.fillStyle = sideColor
-      ctx.fillText(formatScalpTwapHits(item.row.hits), hitsX, y + SCALP_TWAP_ROW_H / 2)
-      ctx.fillStyle = theme.fg
-      ctx.fillText(formatScalpTwapStep(item.row.stepSec), cssW - SCALP_TWAP_PAD_X, y + SCALP_TWAP_ROW_H / 2)
+      for (const col of columns) {
+        const text = formatScalpTwapColumnCell(col.id, item.row, targetSum, nowMs)
+        ctx.fillStyle = col.id === 'hits' ? sideColor : theme.fg
+        if (col.align === 'left') {
+          ctx.textAlign = 'left'
+          const padLeft = col.id === 'time' ? SCALP_TWAP_PAD_X + SCALP_TWAP_SIDE_BORDER_W : SCALP_TWAP_PAD_X
+          ctx.fillText(text, col.x + padLeft, y + SCALP_TWAP_ROW_H / 2)
+        } else {
+          ctx.textAlign = 'right'
+          ctx.fillText(text, col.x + col.w - SCALP_TWAP_PAD_X, y + SCALP_TWAP_ROW_H / 2)
+        }
+      }
       ctx.strokeStyle = theme.border
       ctx.globalAlpha = 0.45
       ctx.beginPath()
@@ -206,12 +295,16 @@ export function drawScalpTwapCanvas(
   ctx.fillStyle = theme.headerFg
   ctx.font = '11px sans-serif'
   ctx.textBaseline = 'middle'
-  ctx.textAlign = 'left'
-  ctx.fillText('Время', SCALP_TWAP_PAD_X + SCALP_TWAP_SIDE_BORDER_W, SCALP_TWAP_HEADER_H / 2)
-  ctx.textAlign = 'right'
-  ctx.fillText('Объём', timeW + qtyW - SCALP_TWAP_PAD_X, SCALP_TWAP_HEADER_H / 2)
-  ctx.fillText('Удары', hitsX, SCALP_TWAP_HEADER_H / 2)
-  ctx.fillText('Шаг, с', cssW - SCALP_TWAP_PAD_X, SCALP_TWAP_HEADER_H / 2)
+  for (const col of columns) {
+    if (col.align === 'left') {
+      ctx.textAlign = 'left'
+      const padLeft = col.id === 'time' ? SCALP_TWAP_PAD_X + SCALP_TWAP_SIDE_BORDER_W : SCALP_TWAP_PAD_X
+      ctx.fillText(col.label, col.x + padLeft, SCALP_TWAP_HEADER_H / 2)
+    } else {
+      ctx.textAlign = 'right'
+      ctx.fillText(col.label, col.x + col.w - SCALP_TWAP_PAD_X, SCALP_TWAP_HEADER_H / 2)
+    }
+  }
   ctx.strokeStyle = theme.border
   ctx.beginPath()
   ctx.moveTo(0, SCALP_TWAP_HEADER_H - 0.5)

@@ -1,4 +1,9 @@
-import { useEffect, useRef, type PointerEvent as ReactPointerEvent } from 'react'
+import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
+import {
+  parseClusterChartTwapTargetVolume,
+  readClusterChartTwapTargetVolumeForSymbol,
+  CLUSTER_CHART_TWAP_TARGET_VOLUME_STORAGE_KEY,
+} from '@/ClusterChart/cluster-chart-twap-filter'
 import {
   clampScalpTwapScroll,
   drawScalpTwapCanvas,
@@ -6,12 +11,20 @@ import {
   SCALP_TWAP_ROW_H,
 } from '@/pages/ScalpPage/scalp-twap-canvas-draw'
 import {
+  readScalpTwapColumnVisibility,
+  SCALP_TWAP_COLUMNS_CHANGE_EVENT,
+  SCALP_TWAP_COLUMNS_STORAGE_KEY,
+  type ScalpTwapColumnVisibility,
+} from '@/pages/ScalpPage/scalp-twap-columns'
+import {
   flattenScalpTwapTableGroups,
   reverseScalpTwapTableGroupsNewestFirst,
   type ScalpTwapTableGroup,
 } from '@/pages/ScalpPage/scalp-twap-table'
 
 interface ScalpTwapCanvasProps {
+  /** Тикер — для целевой суммы TWAP */
+  symbol: string
   /** Группы роботов */
   groups: readonly ScalpTwapTableGroup[]
   /** Текст, если списка нет */
@@ -21,7 +34,7 @@ interface ScalpTwapCanvasProps {
 /**
  * Canvas-таблица TWAP: шапка, цветные строки, шаг серии.
  */
-export function ScalpTwapCanvas({ groups, emptyText }: ScalpTwapCanvasProps) {
+export function ScalpTwapCanvas({ symbol, groups, emptyText }: ScalpTwapCanvasProps) {
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const scrollRef = useRef(0)
@@ -29,19 +42,76 @@ export function ScalpTwapCanvas({ groups, emptyText }: ScalpTwapCanvasProps) {
   const dragRef = useRef<{ startY: number; startScroll: number } | null>(null)
   const groupsRef = useRef(groups)
   const emptyRef = useRef(emptyText)
+  const symbolRef = useRef(symbol)
+  const [columns, setColumns] = useState<ScalpTwapColumnVisibility>(() => readScalpTwapColumnVisibility())
+  const [targetSum, setTargetSum] = useState(() =>
+    parseClusterChartTwapTargetVolume(readClusterChartTwapTargetVolumeForSymbol(symbol)),
+  )
+  const columnsRef = useRef(columns)
+  const targetSumRef = useRef(targetSum)
 
   useEffect(() => {
     groupsRef.current = groups
     emptyRef.current = emptyText
+    symbolRef.current = symbol
+    columnsRef.current = columns
+    targetSumRef.current = targetSum
     paintScalpTwapCanvas({
       wrap: wrapRef.current,
       canvas: canvasRef.current,
       groups,
       emptyText,
+      columns,
+      targetSum,
       scrollRef,
       stickToTopRef,
     })
-  }, [groups, emptyText])
+  }, [columns, emptyText, groups, symbol, targetSum])
+
+  useEffect(() => {
+    setTargetSum(parseClusterChartTwapTargetVolume(readClusterChartTwapTargetVolumeForSymbol(symbol)))
+  }, [symbol])
+
+  useEffect(() => {
+    const syncFromStorage = () => {
+      setColumns(readScalpTwapColumnVisibility())
+      setTargetSum(
+        parseClusterChartTwapTargetVolume(readClusterChartTwapTargetVolumeForSymbol(symbolRef.current)),
+      )
+    }
+    const onStorage = (event: StorageEvent) => {
+      if (
+        event.key == null ||
+        event.key === SCALP_TWAP_COLUMNS_STORAGE_KEY ||
+        event.key === CLUSTER_CHART_TWAP_TARGET_VOLUME_STORAGE_KEY
+      ) {
+        syncFromStorage()
+      }
+    }
+    window.addEventListener(SCALP_TWAP_COLUMNS_CHANGE_EVENT, syncFromStorage)
+    window.addEventListener('storage', onStorage)
+    return () => {
+      window.removeEventListener(SCALP_TWAP_COLUMNS_CHANGE_EVENT, syncFromStorage)
+      window.removeEventListener('storage', onStorage)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!columns.remaining && !columns.eta) return
+    const timer = window.setInterval(() => {
+      paintScalpTwapCanvas({
+        wrap: wrapRef.current,
+        canvas: canvasRef.current,
+        groups: groupsRef.current,
+        emptyText: emptyRef.current,
+        columns: columnsRef.current,
+        targetSum: targetSumRef.current,
+        scrollRef,
+        stickToTopRef,
+      })
+    }, 1000)
+    return () => window.clearInterval(timer)
+  }, [columns.eta, columns.remaining])
 
   useEffect(() => {
     const wrap = wrapRef.current
@@ -53,6 +123,8 @@ export function ScalpTwapCanvas({ groups, emptyText }: ScalpTwapCanvasProps) {
         canvas,
         groups: groupsRef.current,
         emptyText: emptyRef.current,
+        columns: columnsRef.current,
+        targetSum: targetSumRef.current,
         scrollRef,
         stickToTopRef,
       })
@@ -67,6 +139,8 @@ export function ScalpTwapCanvas({ groups, emptyText }: ScalpTwapCanvasProps) {
         next: scrollRef.current + event.deltaY,
         groups: groupsRef.current,
         emptyText: emptyRef.current,
+        columns: columnsRef.current,
+        targetSum: targetSumRef.current,
         scrollRef,
         stickToTopRef,
       })
@@ -94,6 +168,8 @@ export function ScalpTwapCanvas({ groups, emptyText }: ScalpTwapCanvasProps) {
       next: drag.startScroll - (event.clientY - drag.startY),
       groups: groupsRef.current,
       emptyText: emptyRef.current,
+      columns: columnsRef.current,
+      targetSum: targetSumRef.current,
       scrollRef,
       stickToTopRef,
     })
@@ -126,6 +202,10 @@ interface PaintScalpTwapCanvasParams {
   groups: readonly ScalpTwapTableGroup[]
   /** Пустой текст */
   emptyText: string
+  /** Видимость колонок */
+  columns: ScalpTwapColumnVisibility
+  /** Целевая сумма тикера */
+  targetSum: number
   /** Текущий scroll */
   scrollRef: { current: number }
   /** Липнуть к верху, где новые строки */
@@ -140,6 +220,8 @@ function paintScalpTwapCanvas({
   canvas,
   groups,
   emptyText,
+  columns,
+  targetSum,
   scrollRef,
   stickToTopRef,
 }: PaintScalpTwapCanvasParams): void {
@@ -151,7 +233,11 @@ function paintScalpTwapCanvas({
   } else {
     scrollRef.current = clampScalpTwapScroll(scrollRef.current, rows.length, viewH)
   }
-  drawScalpTwapCanvas(canvas, rows, scrollRef.current, emptyText, resolveScalpTwapCanvasTheme(wrap))
+  drawScalpTwapCanvas(canvas, rows, scrollRef.current, emptyText, resolveScalpTwapCanvasTheme(wrap), {
+    columns,
+    targetSum,
+    nowMs: Date.now(),
+  })
 }
 
 interface ApplyScalpTwapScrollParams extends PaintScalpTwapCanvasParams {

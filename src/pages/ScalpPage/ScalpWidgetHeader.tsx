@@ -27,6 +27,8 @@ interface ScalpWidgetHeaderProps {
   onPointerDown?: (event: ReactPointerEvent<HTMLElement>) => void
   /** Кнопка слева от крестика */
   extraAction?: ScalpWidgetHeaderAction
+  /** Несколько кнопок слева от крестика */
+  extraActions?: readonly ScalpWidgetHeaderAction[]
 }
 
 /**
@@ -40,7 +42,9 @@ export function ScalpWidgetHeader({
   className,
   onPointerDown,
   extraAction,
+  extraActions,
 }: ScalpWidgetHeaderProps) {
+  const actions = extraActions ?? (extraAction ? [extraAction] : [])
   return (
     <header
       className={cn('flex h-5 shrink-0 items-center gap-1 border-b border-border px-1.5', className)}
@@ -50,16 +54,17 @@ export function ScalpWidgetHeader({
       {brokerLabel ? (
         <span className="shrink-0 truncate text-[10px] leading-none text-muted-foreground">{brokerLabel}</span>
       ) : null}
-      {extraAction ? (
+      {actions.map((action) => (
         <button
+          key={action.label}
           type="button"
           className="inline-flex size-4 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
-          aria-label={extraAction.label}
-          onClick={extraAction.onClick}
+          aria-label={action.label}
+          onClick={action.onClick}
         >
-          {extraAction.icon}
+          {action.icon}
         </button>
-      ) : null}
+      ))}
       <button
         type="button"
         className="inline-flex size-4 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
