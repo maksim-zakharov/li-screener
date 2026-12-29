@@ -6,6 +6,7 @@ import { AlorTokenSetupGuide } from '@/components/AlorTokenSetupGuide'
 import { ScalpTwapCanvas } from '@/pages/ScalpPage/ScalpTwapCanvas'
 import { ScalpTwapColumnsDialog } from '@/pages/ScalpPage/ScalpTwapColumnsDialog'
 import { ScalpWidgetHeader } from '@/pages/ScalpPage/ScalpWidgetHeader'
+import { useScalpTwapChartFilters } from '@/pages/ScalpPage/use-scalp-twap-chart-filters'
 import { useScalpTwapColumns } from '@/pages/ScalpPage/use-scalp-twap-columns'
 import { useScalpTwapTape } from '@/pages/ScalpPage/use-scalp-twap-tape'
 import { hasTauriWindowIpc } from '@/tauri/scalp-twap-overlay-window'
@@ -78,9 +79,10 @@ interface ScalpTwapOverlayBodyProps {
  * Тело overlay: компактная шапка виджета и canvas TWAP.
  */
 function ScalpTwapOverlayBody({ symbol }: ScalpTwapOverlayBodyProps) {
-  const { groups, tokenMissing, emptyText } = useScalpTwapTape(symbol)
+  const { inputs, filters, setInputs } = useScalpTwapChartFilters(symbol)
+  const { groups, tokenMissing, emptyText } = useScalpTwapTape(symbol, filters)
   const { columns, setColumns } = useScalpTwapColumns()
-  const [columnsOpen, setColumnsOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
 
   useEffect(() => {
     void persistTauriWindowLayout()
@@ -95,8 +97,8 @@ function ScalpTwapOverlayBody({ symbol }: ScalpTwapOverlayBodyProps) {
         className="cursor-move bg-muted/70"
         onPointerDown={startScalpTwapOverlayDrag}
         extraAction={{
-          label: `Настроить колонки TWAP ${symbol}`,
-          onClick: () => setColumnsOpen(true),
+          label: `Настройки TWAP ${symbol}`,
+          onClick: () => setSettingsOpen(true),
           icon: <Settings className="size-3" />,
         }}
       />
@@ -111,10 +113,14 @@ function ScalpTwapOverlayBody({ symbol }: ScalpTwapOverlayBodyProps) {
         )}
       </div>
       <ScalpTwapColumnsDialog
-        open={columnsOpen}
-        onOpenChange={setColumnsOpen}
-        values={columns}
-        onSave={setColumns}
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        symbol={symbol}
+        values={{ columns, filters: inputs }}
+        onSave={(next) => {
+          setColumns(next.columns)
+          setInputs(next.filters)
+        }}
       />
     </div>
   )

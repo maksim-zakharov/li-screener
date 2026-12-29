@@ -9,6 +9,10 @@ import type { ClusterChartTrade } from '@/ClusterChart/cluster-chart-types'
 import { ClusterTapeTwapDetector } from '@/ClusterChart/cluster-tape-twap-detect'
 import type { AlorMoexAlltrade } from '@/ClusterChart/alor-moex-types'
 import { fetchScalpTwapDayTrades } from '@/pages/ScalpPage/scalp-twap-day-trades'
+import {
+  filterScalpTwapTapeRows,
+  type ScalpTwapChartFilters,
+} from '@/pages/ScalpPage/scalp-twap-filters'
 import { groupScalpTwapTableRows, type ScalpTwapTableGroup } from '@/pages/ScalpPage/scalp-twap-table'
 
 /** Состояние ленты TWAP для виджета и overlay-окна. */
@@ -26,17 +30,27 @@ export interface ScalpTwapTapeState {
 /**
  * Грузит сделки дня и live-ленту, считает роботов TWAP.
  */
-export function useScalpTwapTape(symbol: string): ScalpTwapTapeState {
+export function useScalpTwapTape(
+  symbol: string,
+  filters: Pick<ScalpTwapChartFilters, 'minIntervalSec' | 'maxIntervalSec' | 'minVolumePerMin'>,
+): ScalpTwapTapeState {
   const detectorRef = useRef(new ClusterTapeTwapDetector())
   const tradesRef = useRef<ClusterChartTrade[]>([])
+  const filtersRef = useRef(filters)
+  filtersRef.current = filters
   const [groups, setGroups] = useState<ScalpTwapTableGroup[]>([])
   const [status, setStatus] = useState('Подключение…')
   const tokenMissing = !getAlorRefreshToken()
 
   const bumpRows = useCallback(() => {
     detectorRef.current.sync(tradesRef.current)
-    setGroups(groupScalpTwapTableRows(detectorRef.current.snapshotTapeRows()))
+    const rows = filterScalpTwapTapeRows(detectorRef.current.snapshotTapeRows(), filtersRef.current)
+    setGroups(groupScalpTwapTableRows(rows))
   }, [])
+
+  useEffect(() => {
+    bumpRows()
+  }, [bumpRows, filters.maxIntervalSec, filters.minIntervalSec, filters.minVolumePerMin])
 
   useEffect(() => {
     detectorRef.current.reset()

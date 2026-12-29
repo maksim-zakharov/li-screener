@@ -10,6 +10,7 @@ import {
 } from '@/pages/ScalpPage/scalp-chart-layout'
 import { ScalpTwapCanvas } from '@/pages/ScalpPage/ScalpTwapCanvas'
 import { ScalpTwapColumnsDialog } from '@/pages/ScalpPage/ScalpTwapColumnsDialog'
+import { useScalpTwapChartFilters } from '@/pages/ScalpPage/use-scalp-twap-chart-filters'
 import { useScalpTwapColumns } from '@/pages/ScalpPage/use-scalp-twap-columns'
 import { useScalpTwapTape } from '@/pages/ScalpPage/use-scalp-twap-tape'
 import { ScalpWidgetHeader } from '@/pages/ScalpPage/ScalpWidgetHeader'
@@ -58,9 +59,10 @@ export function ScalpTwapWindow({
   onDockResize,
 }: ScalpTwapWindowProps) {
   const rootRef = useRef<HTMLElement | null>(null)
-  const { groups, tokenMissing, emptyText } = useScalpTwapTape(symbol)
+  const { inputs, filters, setInputs } = useScalpTwapChartFilters(symbol)
+  const { groups, tokenMissing, emptyText } = useScalpTwapTape(symbol, filters)
   const { columns, setColumns } = useScalpTwapColumns()
-  const [columnsOpen, setColumnsOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const canPopOut = hasTauriWindowIpc()
 
   const onPopOut = () => {
@@ -150,8 +152,8 @@ export function ScalpTwapWindow({
         }}
         extraActions={[
           {
-            label: `Настроить колонки TWAP ${symbol}`,
-            onClick: () => setColumnsOpen(true),
+            label: `Настройки TWAP ${symbol}`,
+            onClick: () => setSettingsOpen(true),
             icon: <Settings className="size-3" />,
           },
           ...(canPopOut
@@ -176,10 +178,14 @@ export function ScalpTwapWindow({
         )}
       </div>
       <ScalpTwapColumnsDialog
-        open={columnsOpen}
-        onOpenChange={setColumnsOpen}
-        values={columns}
-        onSave={setColumns}
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        symbol={symbol}
+        values={{ columns, filters: inputs }}
+        onSave={(next) => {
+          setColumns(next.columns)
+          setInputs(next.filters)
+        }}
       />
       {!dragging && docked && dockSide ? (
         <div
