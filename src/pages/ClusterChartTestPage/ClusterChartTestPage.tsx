@@ -315,6 +315,14 @@ export interface ClusterChartTestPageProps {
    * Встройка в «Кластера»: вкладки пресета + календарь (без отдельного Select всех тикеров).
    */
   embeddedInClusters?: boolean
+  /** Ячейка сетки: компактный UI, без записи в URL */
+  gridCell?: boolean
+  /** Тикер ячейки сетки */
+  cellSymbol?: string
+  /** Смена тикера ячейки */
+  onCellSymbolChange?: (symbol: string) => void
+  /** Общий день сетки (календарь на странице «Кластера») */
+  sharedDay?: string
 }
 
 /**
@@ -322,18 +330,29 @@ export interface ClusterChartTestPageProps {
  */
 export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
   embeddedInClusters = false,
+  gridCell = false,
+  cellSymbol,
+  onCellSymbolChange,
+  sharedDay,
 }) => {
   const hasAlorToken = Boolean(getAlorRefreshToken())
   const [searchParams, setSearchParams] = useSearchParams()
   const [symbols, setSymbols] = useState<ReplaySymbolInfo[]>([])
   const [days, setDays] = useState<ReplayDayAvailability[]>([])
   const [symbol, setSymbol] = useState(() => {
+    if (cellSymbol) {
+      return embeddedInClusters || gridCell ? resolveClusterTabSymbol(cellSymbol) : cellSymbol
+    }
     const fromQuery = searchParams.get('symbol')?.trim()
     if (embeddedInClusters) return resolveClusterTabSymbol(fromQuery)
     if (fromQuery) return fromQuery
     return 'CNYRUB_TOM'
   })
-  const [day, setDay] = useState(searchParams.get('day')?.trim() ?? CLUSTER_CHART_TODAY_DAY)
+  const [day, setDay] = useState(() => {
+    if (sharedDay?.trim()) return sharedDay.trim()
+    if (gridCell) return CLUSTER_CHART_TODAY_DAY
+    return searchParams.get('day')?.trim() ?? CLUSTER_CHART_TODAY_DAY
+  })
   const [bucketMs, setBucketMs] = useState(
     normalizeClusterChartBucketMs(Number(searchParams.get('tf') || CLUSTER_CHART_BUCKET_MS)),
   )
@@ -447,6 +466,7 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
 
   const syncQuery = useCallback(
     (patch: { symbol?: string; day?: string; tf?: number }) => {
+      if (gridCell) return
       setSearchParams(
         (prev) => {
           const next = new URLSearchParams(prev)
@@ -458,7 +478,7 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
         { replace: true },
       )
     },
-    [setSearchParams],
+    [gridCell, setSearchParams],
   )
 
   const onMinVolumeFilterInputChange = useCallback(
@@ -1271,6 +1291,18 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
     setMarketIceMinVolumeFilterInput(readClusterChartMarketIceMinVolumeFilterForSymbol(symbol))
   }, [symbol])
 
+  useEffect(() => {
+    if (!cellSymbol) return
+    const next = embeddedInClusters || gridCell ? resolveClusterTabSymbol(cellSymbol) : cellSymbol
+    setSymbol((prev) => (prev === next ? prev : next))
+  }, [cellSymbol, embeddedInClusters, gridCell])
+
+  useEffect(() => {
+    if (!sharedDay?.trim()) return
+    const next = sharedDay.trim()
+    setDay((prev) => (prev === next ? prev : next))
+  }, [sharedDay])
+
   const availableDayKeys = useMemo(() => new Set(days.map((item) => item.day)), [days])
   const selectedDayDate = useMemo(() => {
     if (isClusterChartTodayDay(day)) return new Date()
@@ -1305,14 +1337,44 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
     (value: string) => {
       const next = resolveClusterTabSymbol(value)
       setSymbol(next)
+      onCellSymbolChange?.(next)
       syncQuery({ symbol: next, day })
     },
-    [day, syncQuery],
+    [day, onCellSymbolChange, syncQuery],
   )
 
+  const rootClassName = gridCell
+    ? 'flex h-full min-h-0 flex-col gap-1 overflow-hidden'
+    : embeddedInClusters
+      ? 'flex min-h-0 flex-1 flex-col gap-2 overflow-hidden pt-1 pb-0'
+      : 'flex h-[calc(100vh-var(--app-chrome-offset,3.5rem))] min-h-0 flex-col gap-2 overflow-hidden pt-3 pb-0'
+
   return (
-    <div className="flex h-[calc(100vh-var(--app-chrome-offset,3.5rem))] min-h-0 flex-col gap-2 overflow-hidden pt-3 pb-0">
-      {embeddedInClusters ? (
+    <div className={rootClassName}>
+      {gridCell ? (
+        <div className="flex shrink-0 items-center gap-2 px-1 py-0.5">
+          <Select
+            value={resolveClusterTabSymbol(symbol)}
+            onValueChange={onPresetSymbolChange}
+          >
+            <SelectTrigger size="xs" className="h-7 min-w-[120px]" aria-label="Инструмент кластера">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {CLUSTER_TAB_SYMBOLS.map((tab) => (
+                <SelectItem key={tab} value={tab}>
+                  {tab}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <div className="min-w-0 truncate text-[10px] text-muted-foreground">
+            {isToday ? 'Alor' : 'qscalp'} · {tradeCount}
+            {isToday && wsLive ? ' · WS' : ''}
+            {isToday && !hasAlorToken ? ' · нет token' : ''}
+          </div>
+        </div>
+      ) : embeddedInClusters ? (
         <div className="flex flex-wrap items-end gap-3 px-3">
           <DatePicker
             id="cluster-chart-day"
