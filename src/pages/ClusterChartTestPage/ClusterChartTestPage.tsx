@@ -1413,29 +1413,6 @@ export const ClusterChartTestPage: React.FC<ClusterChartTestPageProps> = ({
               ))}
             </TabsList>
           </Tabs>
-          {!isToday ? (
-            <Button onClick={() => void loadDay()} disabled={loading || !symbol || !day}>
-              {loading ? 'Загрузка…' : 'Загрузить'}
-            </Button>
-          ) : (
-            <Button
-              onClick={() => {
-                resetSession()
-                void ensureTodayCoverage()
-              }}
-              disabled={!symbol || !hasAlorToken}
-            >
-              {loading ? 'Догрузка…' : 'Обновить окно'}
-            </Button>
-          )}
-          <div className="w-full text-xs text-muted-foreground sm:ml-auto sm:w-auto">
-            {isToday ? 'Alor · ' : 'Tauri qscalp · '}
-            {formatClusterChartTfLabel(bucketMs)} · tick {tick} · сделок {tradeCount}
-            {columns.length ? ` · колонок ${columns.length}` : ''}
-            {loading && isToday ? ' · loading' : ''}
-            {isToday && wsLive ? ' · WS live' : ''}
-            {isToday && !hasAlorToken ? ' · нет Alor token' : ''}
-          </div>
         </div>
       ) : (
         <div className="flex flex-wrap items-end gap-3 px-3">
