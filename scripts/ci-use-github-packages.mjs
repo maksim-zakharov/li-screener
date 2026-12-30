@@ -4,12 +4,12 @@ import { fileURLToPath } from 'node:url';
 
 /** Локальные пакеты scalp-libs, которые веб-сборка берёт из GitHub Packages. */
 const PACKAGES = [
-  { name: 'canvas-chart', version: '^0.1.5' },
-  { name: 'cluster-chart', version: '^0.1.5' },
+  { name: 'canvas-chart', version: '^0.1.6' },
+  { name: 'cluster-chart', version: '^0.1.6' },
   { name: 'react-bybit-uikit', version: '^0.1.2' },
-  { name: 'scalp-core', version: '^0.1.5' },
-  { name: 'scalping-orderbook', version: '^0.1.5' },
-  { name: 'twap-detect', version: '^0.1.5' },
+  { name: 'scalp-core', version: '^0.1.6' },
+  { name: 'scalping-orderbook', version: '^0.1.6' },
+  { name: 'twap-detect', version: '^0.1.6' },
 ];
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
