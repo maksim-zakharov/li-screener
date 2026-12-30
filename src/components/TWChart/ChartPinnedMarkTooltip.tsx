@@ -77,7 +77,7 @@ function ChartSizeTooltipCardView({ card }: { card: ChartSizeTooltipCard }): Rea
         <div style={{ color: muted }}>Всего {formatMarkVolume(card.iceTotalVolume!)}:</div>
         {iceSweep > 0 ? (
           <div style={{ color: accent, fontVariantNumeric: 'tabular-nums', paddingLeft: 2 }}>
-            – {formatMarkVolume(iceSweep)} Дисконт
+            – {formatMarkVolume(iceSweep)} По рынку
           </div>
         ) : null}
         {iceFill > 0 ? (
