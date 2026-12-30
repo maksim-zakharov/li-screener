@@ -767,7 +767,17 @@ export function useClusterChartLiveSession(params: UseClusterChartLiveSessionPar
       insertions,
       { priceEps: overlapEps },
     );
-    return mapClusterChartIcebergLevelsToMarks([...bookAndTape, ...marketIcebergLevels]);
+    const marketVisible = marketIcebergLevels.filter((level) => {
+      if (level.source !== 'tape') return true;
+      return !bookAndTape.some(
+        (ice) =>
+          ice.side === level.side &&
+          Math.abs(ice.price - level.price) <= overlapEps &&
+          (ice.fromMs ?? 0) <= (level.toMs ?? 0) &&
+          (ice.toMs ?? 0) >= (level.fromMs ?? 0),
+      );
+    });
+    return mapClusterChartIcebergLevelsToMarks([...bookAndTape, ...marketVisible]);
   }, [bookIcebergLevels, tapeIcebergLevels, marketIcebergLevels, tick]);
 
   const icebergPrices = useMemo(

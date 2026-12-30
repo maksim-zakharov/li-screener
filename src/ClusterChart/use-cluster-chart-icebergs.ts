@@ -211,19 +211,30 @@ export function collectClusterChartIcebergPricesFromDetections(
 }
 
 /**
+ * Конец эпизода tape-ice: проеденный — момент пробоя;
+ * стоящий айс держится до последней сделки, даже если цена ушла выше/ниже уровня.
+ */
+function resolveTapeIceEpisodeToMs(
+  level: { finishedAtMs?: number; updatedAtMs: number; appearedAtMs: number },
+  lastTradeMs: number,
+): number {
+  if (level.finishedAtMs != null && level.finishedAtMs > 0) return level.finishedAtMs;
+  const updated = level.updatedAtMs > 0 ? level.updatedAtMs : level.appearedAtMs;
+  return lastTradeMs > updated ? lastTradeMs : updated;
+}
+
+/**
  * Уровни дня из tape-ice трекера.
  */
-function mapTapeIceDayLevels(tracker: MoexTapeIceTracker): ClusterChartIcebergLevel[] {
+function mapTapeIceDayLevels(
+  tracker: MoexTapeIceTracker,
+  lastTradeMs: number,
+): ClusterChartIcebergLevel[] {
   const out: ClusterChartIcebergLevel[] = [];
   for (const level of tracker.getDayLevels()) {
     if (!(level.price > 0) || !(level.volume > 0)) continue;
     const fromMs = level.appearedAtMs > 0 ? level.appearedAtMs : 0;
-    const endRaw =
-      level.finishedAtMs != null && level.finishedAtMs > 0
-        ? level.finishedAtMs
-        : level.updatedAtMs > 0
-          ? level.updatedAtMs
-          : fromMs;
+    const endRaw = resolveTapeIceEpisodeToMs(level, lastTradeMs);
     const toMs = fromMs > 0 ? Math.max(fromMs, endRaw) : endRaw;
     out.push({
       price: level.price,
@@ -271,6 +282,8 @@ export class ClusterChartTapeIceSession {
   private tracker = new MoexTapeIceTracker();
   private symbol = '';
   private synced: readonly ClusterChartTrade[] = [];
+  /** Время последней сделки в трекере, ms */
+  private lastTradeMs = 0;
 
   /**
    * Сбрасывает день / смену тикера.
@@ -279,6 +292,7 @@ export class ClusterChartTapeIceSession {
     this.tracker = new MoexTapeIceTracker();
     this.symbol = '';
     this.synced = [];
+    this.lastTradeMs = 0;
   }
 
   /**
@@ -299,6 +313,7 @@ export class ClusterChartTapeIceSession {
     }
     this.tracker = new MoexTapeIceTracker(moexTapeIceMinVolume(symbol));
     this.symbol = symbol;
+    this.lastTradeMs = 0;
     const sorted = trades.slice().sort((a, b) => a.timeMs - b.timeMs);
     for (const trade of sorted) {
       this.pushTrade(trade);
@@ -310,7 +325,7 @@ export class ClusterChartTapeIceSession {
    * Эпизоды дня после sync.
    */
   levels(): ClusterChartIcebergLevel[] {
-    return mapTapeIceDayLevels(this.tracker);
+    return mapTapeIceDayLevels(this.tracker, this.lastTradeMs);
   }
 
   /**
@@ -318,6 +333,7 @@ export class ClusterChartTapeIceSession {
    */
   private pushTrade(trade: ClusterChartTrade): void {
     if (!(trade.timeMs > 0) || !(trade.price > 0) || !(trade.qty > 0)) return;
+    if (trade.timeMs > this.lastTradeMs) this.lastTradeMs = trade.timeMs;
     this.tracker.onTrade({
       time: trade.timeMs,
       price: trade.price,
