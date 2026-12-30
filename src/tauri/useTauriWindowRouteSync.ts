@@ -9,16 +9,17 @@ import {
   restoreSavedTauriTwapOverlays,
 } from '@/tauri/tauri-window-layout'
 
-/** Overlay TWAP — отдельное окно, маршрут main сюда не поднимаем. */
+/** Overlay TWAP или ленты — отдельное окно, маршрут main сюда не поднимаем. */
 function isTwapOverlayWindow(pathname: string): boolean {
-  if (pathname.startsWith('/scalp-twap')) {
+  if (pathname.startsWith('/scalp-twap') || pathname.startsWith('/scalp-tape')) {
     return true
   }
   if (!hasTauriWindowIpc()) {
     return false
   }
   try {
-    return getCurrentWindow().label.startsWith('scalp-twap-')
+    const label = getCurrentWindow().label
+    return label.startsWith('scalp-twap-') || label.startsWith('scalp-tape-')
   } catch {
     return false
   }

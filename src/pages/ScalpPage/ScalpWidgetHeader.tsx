@@ -29,6 +29,8 @@ interface ScalpWidgetHeaderProps {
   extraAction?: ScalpWidgetHeaderAction
   /** Несколько кнопок слева от крестика */
   extraActions?: readonly ScalpWidgetHeaderAction[]
+  /** Произвольный блок слева от крестика (фильтр ленты) */
+  trailing?: ReactNode
 }
 
 /**
@@ -43,6 +45,7 @@ export function ScalpWidgetHeader({
   onPointerDown,
   extraAction,
   extraActions,
+  trailing,
 }: ScalpWidgetHeaderProps) {
   const actions = extraActions ?? (extraAction ? [extraAction] : [])
   return (
@@ -65,6 +68,7 @@ export function ScalpWidgetHeader({
           {action.icon}
         </button>
       ))}
+      {trailing}
       <button
         type="button"
         className="inline-flex size-4 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"

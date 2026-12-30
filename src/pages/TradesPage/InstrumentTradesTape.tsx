@@ -1,31 +1,18 @@
 import { useMemo } from 'react'
-import { XIcon } from 'lucide-react'
 import { List, type RowComponentProps } from 'react-window'
-import { Card, CardContent, CardHeader, CardTitle } from '@max89701/react-bybit-uikit/card'
 import { cn } from '@/lib/utils'
-import {
-  TRADES_AGGREGATE_MS,
-  type AggregatedTradeRow,
-} from '@/pages/TradesPage/aggregate-trades'
-import { InstrumentTradesFiltersPopover } from '@/pages/TradesPage/InstrumentTradesFiltersPopover'
+import type { AggregatedTradeRow } from '@/pages/TradesPage/aggregate-trades'
 import {
   applyTradeCardFilters,
-  hasActiveTradeFilters,
   type TradeCardFilters,
 } from '@/pages/TradesPage/trade-filters'
 import { useInstrumentTrades } from '@/pages/TradesPage/useInstrumentTrades'
 
-interface InstrumentTradesCardProps {
+interface InstrumentTradesTapeProps {
   /** Тикер */
   symbol: string
-  /** Подпись */
-  title?: string
   /** Фильтры ленты */
   filters: TradeCardFilters
-  /** Смена фильтров */
-  onFiltersChange: (filters: TradeCardFilters) => void
-  /** Удалить карточку из workspace */
-  onRemove: (symbol: string) => void
 }
 
 /** Высота строки + зазор 2px (как space-y-0.5 в реплее). */
@@ -41,70 +28,34 @@ interface TradeVirtualRowProps {
 }
 
 /**
- * Карточка ленты сделок в рабочем пространстве.
+ * Лента сделок дня: REST + live, агрегация 200 мс, фильтр стороны и объёма.
  */
-export function InstrumentTradesCard({
-  symbol,
-  title,
-  filters,
-  onFiltersChange,
-  onRemove,
-}: InstrumentTradesCardProps) {
-  const { rows, loading, error, live } = useInstrumentTrades(symbol)
+export function InstrumentTradesTape({ symbol, filters }: InstrumentTradesTapeProps) {
+  const { rows, loading, error } = useInstrumentTrades(symbol)
   const visibleRows = useMemo(() => applyTradeCardFilters(rows, filters), [rows, filters])
-  const filtered = hasActiveTradeFilters(filters)
-  const subtitleParts = [
-    title && title !== symbol ? title : null,
-    `${TRADES_AGGREGATE_MS} мс`,
-    live ? 'live' : null,
-    loading ? 'загрузка…' : null,
-    filtered ? `фильтр ${visibleRows.length}/${rows.length}` : null,
-  ].filter(Boolean)
 
-  const rowProps = useMemo<TradeVirtualRowProps>(
-    () => ({ rows: visibleRows }),
-    [visibleRows],
-  )
+  const rowProps = useMemo<TradeVirtualRowProps>(() => ({ rows: visibleRows }), [visibleRows])
 
   return (
-    <Card className="flex h-full min-h-0 flex-col gap-0 overflow-hidden rounded-none border-0 bg-card py-0 shadow-none">
-      <CardHeader className="flex shrink-0 flex-row items-start justify-between gap-2 px-2 py-1.5">
-        <div className="min-w-0">
-          <CardTitle className="truncate text-sm font-semibold tabular-nums">{symbol}</CardTitle>
-          <p className="truncate text-xs text-muted-foreground">{subtitleParts.join(' · ')}</p>
-        </div>
-        <div className="flex shrink-0 items-center gap-0.5">
-          <InstrumentTradesFiltersPopover filters={filters} onChange={onFiltersChange} />
-          <button
-            type="button"
-            className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
-            aria-label={`Убрать ${symbol}`}
-            onClick={() => onRemove(symbol)}
-          >
-            <XIcon className="h-4 w-4" />
-          </button>
-        </div>
-      </CardHeader>
-      <CardContent className="flex min-h-0 flex-1 flex-col px-0 pb-0 pt-0">
-        {error ? <p className="px-2 text-xs text-destructive">{error}</p> : null}
-        <div className="relative min-h-0 flex-1">
-          {!loading && !error && visibleRows.length === 0 ? (
-            <p className="flex h-full min-h-[80px] items-center justify-center px-2 text-center text-xs text-muted-foreground">
-              {rows.length > 0 ? 'Нет сделок по фильтру' : 'Нет сделок'}
-            </p>
-          ) : visibleRows.length > 0 ? (
-            <List
-              className="absolute inset-0"
-              rowComponent={TradeVirtualRow}
-              rowCount={visibleRows.length}
-              rowHeight={TRADE_ROW_HEIGHT_PX}
-              rowProps={rowProps}
-              overscanCount={12}
-            />
-          ) : null}
-        </div>
-      </CardContent>
-    </Card>
+    <div className="relative flex min-h-0 flex-1 flex-col">
+      {error ? <p className="px-2 pt-1 text-xs text-destructive">{error}</p> : null}
+      <div className="relative min-h-0 flex-1">
+        {!loading && !error && visibleRows.length === 0 ? (
+          <p className="flex h-full min-h-[80px] items-center justify-center px-2 text-center text-xs text-muted-foreground">
+            {rows.length > 0 ? 'Нет сделок по фильтру' : 'Нет сделок'}
+          </p>
+        ) : visibleRows.length > 0 ? (
+          <List
+            className="absolute inset-0"
+            rowComponent={TradeVirtualRow}
+            rowCount={visibleRows.length}
+            rowHeight={TRADE_ROW_HEIGHT_PX}
+            rowProps={rowProps}
+            overscanCount={12}
+          />
+        ) : null}
+      </div>
+    </div>
   )
 }
 

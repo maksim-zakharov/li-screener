@@ -1,4 +1,4 @@
-//! Сохранение и восстановление окон Tauri: главное окно и TWAP-оверлеи.
+//! Сохранение и восстановление окон Tauri: главное окно, TWAP- и лента-оверлеи.
 
 use std::fs;
 use std::path::PathBuf;
@@ -14,6 +14,7 @@ use tauri::{
 const STATE_FILE: &str = "window-layout-v1.json";
 const MAIN_LABEL: &str = "main";
 const TWAP_LABEL_PREFIX: &str = "scalp-twap-";
+const TAPE_LABEL_PREFIX: &str = "scalp-tape-";
 const MAIN_MIN_W: u32 = 1000;
 const MAIN_MIN_H: u32 = 640;
 const MAIN_DEFAULT_W: u32 = 1440;
@@ -166,8 +167,26 @@ fn is_twap_label(label: &str) -> bool {
     label.starts_with(TWAP_LABEL_PREFIX)
 }
 
-fn default_size_for_label(label: &str) -> (u32, u32) {
+fn is_tape_label(label: &str) -> bool {
+    label.starts_with(TAPE_LABEL_PREFIX)
+}
+
+fn is_overlay_label(label: &str) -> bool {
+    is_twap_label(label) || is_tape_label(label)
+}
+
+fn overlay_spa_prefix_for_label(label: &str) -> Option<&'static str> {
     if is_twap_label(label) {
+        Some("/scalp-twap")
+    } else if is_tape_label(label) {
+        Some("/scalp-tape")
+    } else {
+        None
+    }
+}
+
+fn default_size_for_label(label: &str) -> (u32, u32) {
+    if is_overlay_label(label) {
         (TWAP_DEFAULT_W, TWAP_DEFAULT_H)
     } else {
         (MAIN_DEFAULT_W, MAIN_DEFAULT_H)
@@ -175,7 +194,7 @@ fn default_size_for_label(label: &str) -> (u32, u32) {
 }
 
 fn min_size_for_label(label: &str) -> (u32, u32) {
-    if is_twap_label(label) {
+    if is_overlay_label(label) {
         (TWAP_MIN_W, TWAP_MIN_H)
     } else {
         (MAIN_MIN_W, MAIN_MIN_H)
@@ -370,17 +389,22 @@ fn resolve_app_page_url(app: &AppHandle, spa_path: &str) -> Result<url::Url, Str
 
 fn overlay_title(path: &str) -> String {
     let normalized = normalize_spa_path(path);
+    let kind = if normalized.starts_with("/scalp-tape") {
+        "Лента"
+    } else {
+        "TWAP"
+    };
     if let Some(query) = normalized.split('?').nth(1) {
         for part in query.split('&') {
             let mut kv = part.splitn(2, '=');
             if kv.next() == Some("symbol") {
                 if let Some(symbol) = kv.next() {
-                    return format!("TWAP {symbol}");
+                    return format!("{kind} {symbol}");
                 }
             }
         }
     }
-    "TWAP".into()
+    kind.into()
 }
 
 fn saved_layout(app: &AppHandle, label: &str) -> Option<WindowLayout> {
@@ -428,22 +452,22 @@ pub fn restore_windows(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// Восстанавливает TWAP-оверлеи после старта, когда у main уже есть URL приложения.
+/// Восстанавливает TWAP- и лента-оверлеи после старта, когда у main уже есть URL приложения.
 pub async fn restore_twap_overlays(app: &AppHandle) {
     wait_for_main_app_origin(app).await;
     let Some(state) = app.try_state::<WindowsState>() else {
         return;
     };
     for layout in state.snapshot().windows {
-        if !is_twap_label(&layout.label) {
+        let Some(prefix) = overlay_spa_prefix_for_label(&layout.label) else {
             continue;
-        }
+        };
         if app.get_webview_window(&layout.label).is_some() {
             continue;
         }
-        if !normalize_spa_path(&layout.path).starts_with("/scalp-twap") {
+        if !normalize_spa_path(&layout.path).starts_with(prefix) {
             eprintln!(
-                "Пропуск TWAP-окна {}: нет пути overlay ({})",
+                "Пропуск overlay-окна {}: нет пути overlay ({})",
                 layout.label, layout.path
             );
             continue;
@@ -567,6 +591,54 @@ pub async fn open_scalp_twap_overlay(
     Ok(label)
 }
 
+/// Важно: `async` — иначе на Windows создание окна из sync-команды даёт пустой about:blank.
+#[tauri::command]
+pub async fn open_scalp_tape_overlay(
+    app: AppHandle,
+    args: OpenTwapOverlayArgs,
+) -> Result<String, String> {
+    let symbol = args.symbol.trim();
+    if symbol.is_empty() {
+        return Err("Не указан инструмент".into());
+    }
+    let safe = symbol
+        .chars()
+        .map(|ch| {
+            if ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' || ch == ':' {
+                ch
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>();
+    let label = format!(
+        "{TAPE_LABEL_PREFIX}{}",
+        if safe.is_empty() { "unknown" } else { &safe }
+    );
+    if let Some(existing) = app.get_webview_window(&label) {
+        let _ = existing.unminimize();
+        let _ = existing.show();
+        let _ = existing.set_always_on_top(true);
+        let _ = existing.set_focus();
+        return Ok(label);
+    }
+
+    let spa_path = format!("/scalp-tape?symbol={}", urlencoding_encode(symbol));
+    let width = args.width.unwrap_or(TWAP_DEFAULT_W).max(TWAP_MIN_W);
+    let height = args.height.unwrap_or(TWAP_DEFAULT_H).max(TWAP_MIN_H);
+    wait_for_main_app_origin(&app).await;
+    let win = build_twap_overlay_window(&app, &label, &spa_path, width, height)?;
+    if let Some(layout) = capture_layout(&win) {
+        if let Some(state) = app.try_state::<WindowsState>() {
+            state.upsert(WindowLayout {
+                path: spa_path,
+                ..layout
+            });
+        }
+    }
+    Ok(label)
+}
+
 fn urlencoding_encode(value: &str) -> String {
     let mut out = String::new();
     for byte in value.as_bytes() {
@@ -631,6 +703,10 @@ mod tests {
         assert_eq!(
             normalize_spa_path("/index.html#/scalp-twap?symbol=SI-3.27"),
             "/scalp-twap?symbol=SI-3.27"
+        );
+        assert_eq!(
+            normalize_spa_path("/index.html#/scalp-tape?symbol=SI-3.27"),
+            "/scalp-tape?symbol=SI-3.27"
         );
         assert_eq!(
             normalize_spa_path("http://127.0.0.1:5173/index.html#/scalp"),

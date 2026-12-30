@@ -19,10 +19,9 @@ import { BalancesPage } from '@/pages/BalancesPage'
 import { ClustersPage } from '@/pages/ClustersPage'
 import { HomePage } from '@/pages/HomePage'
 import { OiScreenerPage } from '@/pages/OiScreenerPage/OiScreenerPage'
-import { OpenInterestPage } from '@/pages/OpenInterestPage'
 import { ScalpPage } from '@/pages/ScalpPage/ScalpPage'
+import { ScalpTapeOverlayPage } from '@/pages/ScalpPage/ScalpTapeOverlayPage'
 import { ScalpTwapOverlayPage } from '@/pages/ScalpPage/ScalpTwapOverlayPage'
-import { TradesPage } from '@/pages/TradesPage/TradesPage'
 import { isTauriShell } from '@/tauri/is-tauri-shell'
 import { useTauriWindowRouteSync } from '@/tauri/useTauriWindowRouteSync'
 import { useIsMobile } from '@/useIsMobile'
@@ -33,16 +32,7 @@ const BacktestingReplayPage = lazy(() =>
   })),
 )
 
-/** ОИ (TV): только Tauri / Vite DEV и не мобилка. */
-function OpenInterestRoute() {
-  const isMobile = useIsMobile()
-  if (isMobile || !isOiPageEnabled()) {
-    return <Navigate to="/" replace />
-  }
-  return <OpenInterestPage />
-}
-
-/** Скринер ОИ (сетка FUTOI): только Tauri / Vite DEV и не мобилка. */
+/** Открытый интерес (сетка FUTOI): только Tauri / Vite DEV и не мобилка. */
 function OiScreenerRoute() {
   const isMobile = useIsMobile()
   if (isMobile || !isOiPageEnabled()) {
@@ -98,15 +88,16 @@ function App() {
         <YandexMetrikaAlorUser />
         <Routes>
           <Route path="scalp-twap" element={<ScalpTwapOverlayPage />} />
+          <Route path="scalp-tape" element={<ScalpTapeOverlayPage />} />
           <Route element={<AppLayout />}>
             <Route index element={<HomePage />} />
             <Route path="arbitrages" element={<ArbitragesPage />} />
             <Route path="arbitrage-perpdex" element={<PerpDexArbsPage />} />
             <Route path="arbitrage-perpdex/:pairSlug" element={<PerpDexArbsPage />} />
             <Route path="clusters" element={<ClustersPage />} />
-            <Route path="trades" element={<TradesPage />} />
+            <Route path="trades" element={<Navigate to="/scalp" replace />} />
             <Route path="scalp" element={<ScalpPage />} />
-            <Route path="oi" element={<OpenInterestRoute />} />
+            <Route path="oi" element={<Navigate to="/oi-screener" replace />} />
             <Route path="oi-screener" element={<OiScreenerRoute />} />
             <Route path="balances" element={<BalancesRoute />} />
             <Route path="replay" element={<ReplayRoute />} />

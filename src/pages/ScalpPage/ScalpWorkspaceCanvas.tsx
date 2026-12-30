@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { cn } from '@/lib/utils'
 import { ScalpChartWindow } from '@/pages/ScalpPage/ScalpChartWindow'
+import { ScalpTapeWindow } from '@/pages/ScalpPage/ScalpTapeWindow'
 import { ScalpTwapWindow } from '@/pages/ScalpPage/ScalpTwapWindow'
 import { ScalpChartDockOverlay } from '@/pages/ScalpPage/ScalpChartDockOverlay'
 import {
@@ -27,12 +28,18 @@ import {
   type ScalpWorkspaceSize,
 } from '@/pages/ScalpPage/scalp-chart-layout'
 import { ScalpOrderbookPanel } from '@/pages/ScalpPage/ScalpOrderbookPanel'
-import type {
-  ScalpChartDockSide,
-  ScalpChartFloatLayout,
-  ScalpChartLayout,
-  ScalpWidget,
+import {
+  isScalpNarrowOverlayKind,
+  isScalpOverlayKind,
+  type ScalpChartDockSide,
+  type ScalpChartFloatLayout,
+  type ScalpChartLayout,
+  type ScalpWidget,
 } from '@/pages/ScalpPage/scalp-workspace-storage'
+import {
+  DEFAULT_TRADE_CARD_FILTERS,
+  type TradeCardFilters,
+} from '@/pages/TradesPage/trade-filters'
 
 interface ScalpWorkspaceCanvasProps {
   /** Виджеты активной вкладки */
@@ -41,6 +48,8 @@ interface ScalpWorkspaceCanvasProps {
   onRemoveWidget: (widgetId: string) => void
   /** Сохранить раскладку графика */
   onChartLayoutChange: (widgetId: string, layout: ScalpChartLayout) => void
+  /** Сохранить фильтры ленты */
+  onTapeFiltersChange: (widgetId: string, filters: TradeCardFilters) => void
 }
 
 interface DockHover {
@@ -77,7 +86,12 @@ interface SlotRect {
 /**
  * Холст вкладки: стаканы в ряд, графики плавают или стыкуются к сторонам стакана.
  */
-export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutChange }: ScalpWorkspaceCanvasProps) {
+export function ScalpWorkspaceCanvas({
+  widgets,
+  onRemoveWidget,
+  onChartLayoutChange,
+  onTapeFiltersChange,
+}: ScalpWorkspaceCanvasProps) {
   const workspaceRef = useRef<HTMLDivElement | null>(null)
   const slotElsRef = useRef<Map<string, HTMLElement>>(new Map())
   const dragRef = useRef<DragSession | null>(null)
@@ -100,6 +114,7 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
   const orderbooks = useMemo(() => widgets.filter((widget) => widget.kind === 'orderbook'), [widgets])
   const charts = useMemo(() => widgets.filter((widget) => widget.kind === 'chart'), [widgets])
   const twaps = useMemo(() => widgets.filter((widget) => widget.kind === 'twap'), [widgets])
+  const tapes = useMemo(() => widgets.filter((widget) => widget.kind === 'tape'), [widgets])
 
   const measure = useCallback(() => {
     const workspace = workspaceRef.current
@@ -152,7 +167,7 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
 
   const focusOverlay = (widgetId: string) => {
     const widget = widgetsRef.current.find((item) => item.id === widgetId)
-    if (!widget || (widget.kind !== 'chart' && widget.kind !== 'twap')) return
+    if (!widget || !isScalpOverlayKind(widget.kind)) return
     const layout = resolveScalpChartLayout(widget, 2)
     if (layout.mode !== 'float') return
     const z = nextScalpChartZ(widgetsRef.current)
@@ -174,7 +189,7 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
       if (target) {
         const widget = widgetsRef.current.find((item) => item.id === session.chartId)
         const size =
-          widget?.kind === 'twap'
+          widget && isScalpNarrowOverlayKind(widget.kind)
             ? defaultScalpTwapDockSize(target.side)
             : defaultScalpChartDockSize(target.side)
         onChartLayoutChangeRef.current(session.chartId, {
@@ -255,10 +270,10 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
     if (layout?.mode !== 'dock') return
     const min =
       side === 'left' || side === 'right'
-        ? chart.kind === 'twap'
+        ? isScalpNarrowOverlayKind(chart.kind)
           ? SCALP_TWAP_MIN_W
           : SCALP_CHART_MIN_W
-        : chart.kind === 'twap'
+        : isScalpNarrowOverlayKind(chart.kind)
           ? SCALP_TWAP_MIN_H
           : SCALP_CHART_MIN_H
     onChartLayoutChange(chart.id, { ...layout, size: Math.max(min, nextSize) })
@@ -397,6 +412,34 @@ export function ScalpWorkspaceCanvas({ widgets, onRemoveWidget, onChartLayoutCha
             />
           )
         })}
+        {tapes.map((tape) => {
+          const dragging = tape.id === draggingChartId && dragFloat != null
+          const layout = dragging ? dragFloat : chartWindowLayout(tape, slotRects[tape.id], workspaceSize)
+          if (!layout) return null
+          const dockLayout = tape.chartLayout?.mode === 'dock' ? tape.chartLayout : null
+          const docked = !dragging && dockLayout != null
+          return (
+            <ScalpTapeWindow
+              key={tape.id}
+              symbol={tape.symbol}
+              filters={tape.tapeFilters ?? DEFAULT_TRADE_CARD_FILTERS}
+              layout={layout}
+              dragging={dragging}
+              docked={docked}
+              dockSide={docked ? dockLayout.side : null}
+              workspaceSize={workspaceSize}
+              onRemove={() => onRemoveWidget(tape.id)}
+              onFocus={() => focusOverlay(tape.id)}
+              onHeaderPointerDown={(event, origin) => onHeaderPointerDown(tape.id, event, origin)}
+              onLayoutChange={(next) => onChartLayoutChange(tape.id, next)}
+              onDockResize={(size) => {
+                if (!dockLayout) return
+                resizeDock(tape, dockLayout.side, size)
+              }}
+              onFiltersChange={(filters) => onTapeFiltersChange(tape.id, filters)}
+            />
+          )
+        })}
       </div>
     </div>
   )
@@ -471,7 +514,7 @@ function chartWindowLayout(
 }
 
 function floatMinsForWidget(widget: ScalpWidget | undefined): { minW: number; minH: number } {
-  if (widget?.kind === 'twap') {
+  if (widget && isScalpNarrowOverlayKind(widget.kind)) {
     return { minW: SCALP_TWAP_MIN_W, minH: SCALP_TWAP_MIN_H }
   }
   return { minW: SCALP_CHART_MIN_W, minH: SCALP_CHART_MIN_H }

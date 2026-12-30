@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
-import { AppWindowPlus, AudioLines, ChartCandlestick, List, ListPlus, X } from 'lucide-react'
+import { AppWindowPlus, AudioLines, ChartCandlestick, List, ListPlus, Rows3, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { ScalpInstrumentSearchDialog } from '@/pages/ScalpPage/ScalpInstrumentSearchDialog'
 import type { ScalpInstrumentRow } from '@/pages/ScalpPage/scalp-instrument-catalog'
@@ -14,6 +14,8 @@ import {
 import {
   createScalpTab,
   createScalpWidgetId,
+  isScalpNarrowOverlayKind,
+  isScalpOverlayKind,
   loadScalpWorkspace,
   pushScalpRecent,
   saveScalpWorkspace,
@@ -22,6 +24,7 @@ import {
   type ScalpWidgetKind,
   type ScalpWorkspaceState,
 } from '@/pages/ScalpPage/scalp-workspace-storage'
+import { DEFAULT_TRADE_CARD_FILTERS, type TradeCardFilters } from '@/pages/TradesPage/trade-filters'
 
 type PendingAdd = {
   tabId: string
@@ -29,7 +32,7 @@ type PendingAdd = {
 }
 
 /**
- * Страница «Скальп»: вкладки снизу, на пустой вкладке — стакан и график.
+ * Страница «Скальп»: вкладки снизу, на пустой вкладке — стакан, график, TWAP и лента.
  */
 export function ScalpPage() {
   const [workspace, setWorkspace] = useState<ScalpWorkspaceState>(() => loadScalpWorkspace())
@@ -59,7 +62,7 @@ export function ScalpPage() {
       ...prev,
       tabs: prev.tabs.map((tab) => {
         if (tab.id !== tabId) return tab
-        const overlayCount = tab.widgets.filter((widget) => widget.kind === 'chart' || widget.kind === 'twap').length
+        const overlayCount = tab.widgets.filter((widget) => isScalpOverlayKind(widget.kind)).length
         const z = nextScalpChartZ(tab.widgets)
         return {
           ...tab,
@@ -73,9 +76,10 @@ export function ScalpPage() {
               chartLayout:
                 kind === 'chart'
                   ? createDefaultScalpChartFloatLayout(overlayCount, z)
-                  : kind === 'twap'
+                  : isScalpNarrowOverlayKind(kind)
                     ? createDefaultScalpTwapFloatLayout(overlayCount, z)
                     : undefined,
+              tapeFilters: kind === 'tape' ? { ...DEFAULT_TRADE_CARD_FILTERS } : undefined,
             },
           ],
         }
@@ -108,6 +112,22 @@ export function ScalpPage() {
     }))
   }
 
+  const updateTapeFilters = (tabId: string, widgetId: string, tapeFilters: TradeCardFilters) => {
+    setWorkspace((prev) => ({
+      ...prev,
+      tabs: prev.tabs.map((tab) =>
+        tab.id === tabId
+          ? {
+              ...tab,
+              widgets: tab.widgets.map((widget) =>
+                widget.id === widgetId && widget.kind === 'tape' ? { ...widget, tapeFilters } : widget,
+              ),
+            }
+          : tab,
+      ),
+    }))
+  }
+
   const updateChartLayout = (tabId: string, widgetId: string, layout: ScalpChartLayout) => {
     setWorkspace((prev) => ({
       ...prev,
@@ -116,7 +136,7 @@ export function ScalpPage() {
           ? {
               ...tab,
               widgets: tab.widgets.map((widget) =>
-                widget.id === widgetId && (widget.kind === 'chart' || widget.kind === 'twap')
+                widget.id === widgetId && isScalpOverlayKind(widget.kind)
                   ? { ...widget, chartLayout: layout }
                   : widget,
               ),
@@ -169,12 +189,14 @@ export function ScalpPage() {
             onAddOrderbook={() => openPicker('orderbook')}
             onAddChart={() => openPicker('chart')}
             onAddTwap={() => openPicker('twap')}
+            onAddTape={() => openPicker('tape')}
           />
         ) : (
           <ScalpWorkspaceCanvas
             widgets={activeTab.widgets}
             onRemoveWidget={(widgetId) => removeWidget(activeTab.id, widgetId)}
             onChartLayoutChange={(widgetId, layout) => updateChartLayout(activeTab.id, widgetId, layout)}
+            onTapeFiltersChange={(widgetId, filters) => updateTapeFilters(activeTab.id, widgetId, filters)}
           />
         )}
       </div>
@@ -187,6 +209,7 @@ export function ScalpPage() {
         onAddOrderbook={() => openPicker('orderbook')}
         onAddChart={() => openPicker('chart')}
         onAddTwap={() => openPicker('twap')}
+        onAddTape={() => openPicker('tape')}
         onClose={closeTab}
         onRename={renameTab}
       />
@@ -207,16 +230,19 @@ function EmptyTabActions({
   onAddOrderbook,
   onAddChart,
   onAddTwap,
+  onAddTape,
 }: {
   onAddOrderbook: () => void
   onAddChart: () => void
   onAddTwap: () => void
+  onAddTape: () => void
 }) {
   return (
     <div className="flex h-full items-center justify-center gap-3">
       <AddWidgetButton label="Добавить стакан" onClick={onAddOrderbook} icon="orderbook" />
       <AddWidgetButton label="Добавить график" onClick={onAddChart} icon="chart" />
       <AddWidgetButton label="Добавить TWAP" onClick={onAddTwap} icon="twap" />
+      <AddWidgetButton label="Добавить ленту" onClick={onAddTape} icon="tape" />
     </div>
   )
 }
@@ -228,7 +254,7 @@ function AddWidgetButton({
 }: {
   label: string
   onClick: () => void
-  icon: 'orderbook' | 'chart' | 'twap'
+  icon: 'orderbook' | 'chart' | 'twap' | 'tape'
 }) {
   return (
     <button
@@ -242,8 +268,10 @@ function AddWidgetButton({
         <List className="size-5" />
       ) : icon === 'chart' ? (
         <ChartCandlestick className="size-5" />
-      ) : (
+      ) : icon === 'twap' ? (
         <AudioLines className="size-5" />
+      ) : (
+        <Rows3 className="size-5" />
       )}
     </button>
   )
@@ -257,6 +285,7 @@ function ScalpTabBar({
   onAddOrderbook,
   onAddChart,
   onAddTwap,
+  onAddTape,
   onClose,
   onRename,
 }: {
@@ -267,6 +296,7 @@ function ScalpTabBar({
   onAddOrderbook: () => void
   onAddChart: () => void
   onAddTwap: () => void
+  onAddTape: () => void
   onClose: (tabId: string) => void
   onRename: (tabId: string, title: string) => void
 }) {
@@ -390,6 +420,15 @@ function ScalpTabBar({
         onClick={onAddTwap}
       >
         <AudioLines className="size-4" />
+      </button>
+      <button
+        type="button"
+        className="inline-flex w-8 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
+        aria-label="Добавить ленту"
+        title="Добавить ленту"
+        onClick={onAddTape}
+      >
+        <Rows3 className="size-4" />
       </button>
       <button
         type="button"

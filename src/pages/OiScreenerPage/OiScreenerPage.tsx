@@ -12,7 +12,7 @@ import { useOiScreenerHistory } from '@/pages/OiScreenerPage/useOiScreenerHistor
 const PERIODS: readonly OiScreenerPeriodDays[] = [1, 2, 3]
 
 /**
- * Скринер ОИ: сетка карточек FUTOI (Доллар/Юань × Юр/Физ × Покупки/Продажи).
+ * Открытый интерес: сетка карточек FUTOI (Доллар/Юань × Юр/Физ × Покупки/Продажи).
  */
 export function OiScreenerPage() {
   const [periodDays, setPeriodDays] = useState<OiScreenerPeriodDays>(3)
@@ -33,7 +33,7 @@ export function OiScreenerPage() {
     <div className="flex h-[calc(100vh-var(--app-chrome-offset,3.5rem))] min-h-0 flex-col gap-2 px-3 pt-3 pb-3">
       <div className="flex shrink-0 flex-wrap items-center gap-3">
         <div className="min-w-0">
-          <div className="text-base font-semibold text-foreground">Скринер ОИ</div>
+          <div className="text-base font-semibold text-foreground">Открытый Интерес</div>
           <div className="text-xs text-muted-foreground">Валютные фьючерсы · MOEX FUTOI</div>
         </div>
 

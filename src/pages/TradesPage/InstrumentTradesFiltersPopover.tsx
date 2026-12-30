@@ -15,6 +15,8 @@ interface InstrumentTradesFiltersPopoverProps {
   filters: TradeCardFilters
   /** Изменение фильтров */
   onChange: (next: TradeCardFilters) => void
+  /** Компактная кнопка для шапки скальпа */
+  compact?: boolean
 }
 
 const SIDE_OPTIONS: Array<{ value: TradeSideFilter; label: string }> = [
@@ -29,6 +31,7 @@ const SIDE_OPTIONS: Array<{ value: TradeSideFilter; label: string }> = [
 export function InstrumentTradesFiltersPopover({
   filters,
   onChange,
+  compact = false,
 }: InstrumentTradesFiltersPopoverProps) {
   const active = hasActiveTradeFilters(filters)
 
@@ -40,13 +43,13 @@ export function InstrumentTradesFiltersPopover({
           variant="ghost"
           size="icon-sm"
           className={cn(
-            'h-7 w-7 shrink-0 text-muted-foreground',
+            compact ? 'size-4 shrink-0 p-0 text-muted-foreground' : 'h-7 w-7 shrink-0 text-muted-foreground',
             active && 'text-primary hover:text-primary',
           )}
           aria-label="Фильтры сделок"
           title="Фильтры сделок"
         >
-          <FilterIcon className="h-4 w-4" />
+          <FilterIcon className={compact ? 'size-3' : 'h-4 w-4'} />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-64 space-y-3 p-3">

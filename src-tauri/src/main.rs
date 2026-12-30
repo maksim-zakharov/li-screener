@@ -510,6 +510,7 @@ fn main() {
             windows_state::persist_window_layout,
             windows_state::get_saved_main_route,
             windows_state::open_scalp_twap_overlay,
+            windows_state::open_scalp_tape_overlay,
             windows_state::restore_saved_twap_overlays
         ])
         .build(tauri::generate_context!())

@@ -1,8 +1,10 @@
-import type {
-  ScalpChartDockSide,
-  ScalpChartFloatLayout,
-  ScalpChartLayout,
-  ScalpWidget,
+import {
+  isScalpNarrowOverlayKind,
+  isScalpOverlayKind,
+  type ScalpChartDockSide,
+  type ScalpChartFloatLayout,
+  type ScalpChartLayout,
+  type ScalpWidget,
 } from '@/pages/ScalpPage/scalp-workspace-storage'
 
 /** Минимальная ширина окна графика. */
@@ -78,7 +80,7 @@ export function createDefaultScalpTwapFloatLayout(
 export function nextScalpChartZ(widgets: readonly ScalpWidget[]): number {
   let maxZ = 1
   for (const widget of widgets) {
-    if (widget.kind !== 'chart' && widget.kind !== 'twap') continue
+    if (!isScalpOverlayKind(widget.kind)) continue
     const layout = widget.chartLayout
     if (layout?.mode === 'float' && layout.z > maxZ) maxZ = layout.z
   }
@@ -118,14 +120,14 @@ export function defaultScalpChartDockSize(side: ScalpChartDockSide): number {
 }
 
 /**
- * Размер пристыковки TWAP: уже графика, как плавающее окно.
+ * Размер пристыковки TWAP и ленты: уже графика, как плавающее окно.
  */
 export function defaultScalpTwapDockSize(side: ScalpChartDockSide): number {
   return side === 'left' || side === 'right' ? SCALP_TWAP_DEFAULT_W : SCALP_CHART_DOCK_STACK_SIZE
 }
 
 /**
- * Графики и TWAP, пристыкованные к стакану с указанной стороны.
+ * Графики, TWAP и лента, пристыкованные к стакану с указанной стороны.
  */
 export function listDockedScalpCharts(
   widgets: readonly ScalpWidget[],
@@ -134,7 +136,7 @@ export function listDockedScalpCharts(
   draggingChartId: string | null,
 ): ScalpWidget[] {
   return widgets.filter((widget) => {
-    if ((widget.kind !== 'chart' && widget.kind !== 'twap') || widget.id === draggingChartId) return false
+    if (!isScalpOverlayKind(widget.kind) || widget.id === draggingChartId) return false
     const layout = widget.chartLayout
     return layout?.mode === 'dock' && layout.orderbookId === orderbookId && layout.side === side
   })
@@ -155,19 +157,18 @@ export function listFloatingScalpCharts(
 }
 
 /**
- * Если стакан закрыли — график или TWAP снова становится плавающим.
+ * Если стакан закрыли — график, TWAP или лента снова становится плавающим.
  */
 export function undockChartsForMissingOrderbooks(widgets: readonly ScalpWidget[]): ScalpWidget[] {
   const orderbookIds = new Set(widgets.filter((widget) => widget.kind === 'orderbook').map((widget) => widget.id))
   let overlayIndex = 0
   return widgets.map((widget) => {
-    if (widget.kind !== 'chart' && widget.kind !== 'twap') return widget
+    if (!isScalpOverlayKind(widget.kind)) return widget
     const layout = widget.chartLayout
     if (layout?.mode === 'dock' && !orderbookIds.has(layout.orderbookId)) {
-      const next =
-        widget.kind === 'twap'
-          ? createDefaultScalpTwapFloatLayout(overlayIndex, overlayIndex + 2)
-          : createDefaultScalpChartFloatLayout(overlayIndex, overlayIndex + 2)
+      const next = isScalpNarrowOverlayKind(widget.kind)
+        ? createDefaultScalpTwapFloatLayout(overlayIndex, overlayIndex + 2)
+        : createDefaultScalpChartFloatLayout(overlayIndex, overlayIndex + 2)
       overlayIndex += 1
       return { ...widget, chartLayout: next }
     }

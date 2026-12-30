@@ -85,7 +85,10 @@ export function ScalpInstrumentSearchDialog({
   const inputRef = useRef<HTMLInputElement | null>(null)
 
   const markets = useMemo(
-    () => (widgetKind === 'twap' ? SCALP_MARKETS.filter((item) => !isScalpCryptoMarket(item.market)) : SCALP_MARKETS),
+    () =>
+      widgetKind === 'twap' || widgetKind === 'tape'
+        ? SCALP_MARKETS.filter((item) => !isScalpCryptoMarket(item.market))
+        : SCALP_MARKETS,
     [widgetKind],
   )
   const showBroker = widgetKind === 'orderbook' && !isScalpCryptoMarket(market)

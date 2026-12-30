@@ -3,9 +3,23 @@ import {
   normalizeScalpTradeBroker,
   type ScalpTradeBroker,
 } from '@/pages/ScalpPage/scalp-trade-broker'
+import {
+  normalizeTradeCardFilters,
+  type TradeCardFilters,
+} from '@/pages/TradesPage/trade-filters'
 
 /** Тип виджета на вкладке скальпа. */
-export type ScalpWidgetKind = 'orderbook' | 'chart' | 'twap'
+export type ScalpWidgetKind = 'orderbook' | 'chart' | 'twap' | 'tape'
+
+/** Плавающее окно: график, TWAP или лента. */
+export function isScalpOverlayKind(kind: ScalpWidgetKind): kind is 'chart' | 'twap' | 'tape' {
+  return kind === 'chart' || kind === 'twap' || kind === 'tape'
+}
+
+/** Узкое окно как TWAP: TWAP и лента. */
+export function isScalpNarrowOverlayKind(kind: ScalpWidgetKind): kind is 'twap' | 'tape' {
+  return kind === 'twap' || kind === 'tape'
+}
 
 /** Сторона пристыковки графика к стакану. */
 export type ScalpChartDockSide = 'left' | 'right' | 'top' | 'bottom'
@@ -45,14 +59,16 @@ export type ScalpChartLayout = ScalpChartFloatLayout | ScalpChartDockLayout
 export interface ScalpWidget {
   /** Id */
   id: string
-  /** Стакан, график или TWAP */
+  /** Стакан, график, TWAP или лента */
   kind: ScalpWidgetKind
   /** Тикер MOEX или chart-тикер крипты */
   symbol: string
-  /** Брокер торговли стакана; график и TWAP всегда Алор */
+  /** Брокер торговли стакана; график, TWAP и лента всегда Алор */
   tradeBroker: ScalpTradeBroker
-  /** Положение графика / TWAP; у стакана нет */
+  /** Положение графика / TWAP / ленты; у стакана нет */
   chartLayout?: ScalpChartLayout
+  /** Фильтры ленты; только у виджета tape */
+  tapeFilters?: TradeCardFilters
 }
 
 /** Вкладка рабочего стола скальпа. */
@@ -181,11 +197,26 @@ function normalizeWidget(raw: unknown): ScalpWidget | null {
   const id = typeof record.id === 'string' ? record.id.trim() : ''
   const symbol = typeof record.symbol === 'string' ? record.symbol.trim() : ''
   const kind =
-    record.kind === 'chart' || record.kind === 'orderbook' || record.kind === 'twap' ? record.kind : null
+    record.kind === 'chart' ||
+    record.kind === 'orderbook' ||
+    record.kind === 'twap' ||
+    record.kind === 'tape'
+      ? record.kind
+      : null
   if (!id || !symbol || !kind) return null
   const storedBroker = normalizeScalpTradeBroker(record.tradeBroker)
   const tradeBroker = kind === 'orderbook' && !isScalpCryptoTicker(symbol) ? storedBroker : 'alor'
   if (kind === 'orderbook') return { id, kind, symbol, tradeBroker }
+  if (kind === 'tape') {
+    return {
+      id,
+      kind,
+      symbol,
+      tradeBroker,
+      chartLayout: normalizeChartLayout(record.chartLayout),
+      tapeFilters: normalizeTradeCardFilters(record.tapeFilters),
+    }
+  }
   if (kind === 'twap') {
     return { id, kind, symbol, tradeBroker, chartLayout: normalizeChartLayout(record.chartLayout) }
   }

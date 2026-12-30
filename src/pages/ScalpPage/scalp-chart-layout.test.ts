@@ -92,6 +92,20 @@ describe('listDockedScalpCharts', () => {
     ]
     expect(listDockedScalpCharts(withTwap, 'ob-1', 'left', null).map((item) => item.id)).toEqual(['ch-1', 'tw-1'])
   })
+
+  it('берёт и пристыкованную ленту той же стороны', () => {
+    const withTape: ScalpWidget[] = [
+      ...widgets,
+      {
+        id: 'tp-1',
+        kind: 'tape',
+        symbol: 'SI-3.27',
+        tradeBroker: 'alor',
+        chartLayout: { mode: 'dock', orderbookId: 'ob-1', side: 'left', size: 280 },
+      },
+    ]
+    expect(listDockedScalpCharts(withTape, 'ob-1', 'left', null).map((item) => item.id)).toEqual(['ch-1', 'tp-1'])
+  })
 })
 
 describe('undockChartsForMissingOrderbooks', () => {
@@ -113,6 +127,19 @@ describe('undockChartsForMissingOrderbooks', () => {
       {
         id: 'tw-1',
         kind: 'twap',
+        symbol: 'SI-3.27',
+        tradeBroker: 'alor',
+        chartLayout: { mode: 'dock', orderbookId: 'ob-gone', side: 'right', size: 280 },
+      },
+    ])
+    expect(next[0]?.chartLayout?.mode).toBe('float')
+  })
+
+  it('отстыковывает ленту, если стакан закрыли', () => {
+    const next = undockChartsForMissingOrderbooks([
+      {
+        id: 'tp-1',
+        kind: 'tape',
         symbol: 'SI-3.27',
         tradeBroker: 'alor',
         chartLayout: { mode: 'dock', orderbookId: 'ob-gone', side: 'right', size: 280 },
