@@ -141,7 +141,7 @@ export function HubDiagnosticsDialog({ open, onOpenChange }: HubDiagnosticsDialo
             <HubCard key={card.id} card={card} />
           ))}
         </DialogBody>
-        <DialogFooter className="px-5 pb-5">
+        <DialogFooter>
           <Button type="button" variant="secondary" disabled={!snapshot} onClick={() => void handleCopy()}>
             {copied ? 'Скопировано' : 'Скопировать отчёт'}
           </Button>

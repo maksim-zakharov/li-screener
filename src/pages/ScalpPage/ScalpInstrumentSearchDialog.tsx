@@ -242,7 +242,7 @@ export function ScalpInstrumentSearchDialog({
       >
         <div className="flex h-[min(740px,calc(100dvh-2rem))] min-h-0 flex-col sm:h-full">
           <div className="flex shrink-0 items-center border-b border-border px-4 py-3 pr-12">
-            <DialogTitle className="text-base font-semibold">Выбор инструмента</DialogTitle>
+            <DialogTitle>Выбор инструмента</DialogTitle>
           </div>
 
           <div className="flex min-h-0 flex-1">

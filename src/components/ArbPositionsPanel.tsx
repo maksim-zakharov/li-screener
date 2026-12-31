@@ -351,7 +351,7 @@ export function ArbPositionsPanel({
             </DialogDescription>
           </DialogHeader>
           <DialogBody />
-          <DialogFooter className="px-5 pb-5">
+          <DialogFooter>
             <Button type="button" variant="secondary" onClick={() => setClosingPosition(null)}>
               Отмена
             </Button>

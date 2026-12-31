@@ -270,7 +270,7 @@ export const ScalpingFiltersDialog: React.FC<ScalpingFiltersDialogProps> = ({
             </label>
           )}
         </DialogBody>
-        <DialogFooter className="px-5 pb-5">
+        <DialogFooter>
           <Button type="button" variant="outline" size="md" onClick={onReset}>
             Сбросить
           </Button>

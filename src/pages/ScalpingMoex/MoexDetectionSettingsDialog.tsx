@@ -389,7 +389,7 @@ export const MoexDetectionSettingsDialog: React.FC<MoexDetectionSettingsDialogPr
             </span>
           </div>
         </DialogBody>
-        <DialogFooter className="gap-2 px-5 pb-5 sm:justify-between">
+        <DialogFooter className="gap-2 sm:justify-between">
           <Button type="button" variant="ghost" size="md" onClick={handleReset}>
             Сбросить
           </Button>

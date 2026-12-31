@@ -354,7 +354,7 @@ export function AddArbPositionDialog({
 
           {error ? <div className="text-sm text-[#f23645]">{error}</div> : null}
         </DialogBody>
-        <DialogFooter className="px-5 pb-5">
+        <DialogFooter>
           <Button type="button" variant="secondary" onClick={() => onOpenChange(false)}>
             Отмена
           </Button>

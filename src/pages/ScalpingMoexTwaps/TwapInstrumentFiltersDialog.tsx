@@ -165,7 +165,7 @@ export function TwapInstrumentFiltersDialog({
             </label>
           ) : null}
         </DialogBody>
-        <DialogFooter className="gap-2 border-t px-5 py-4 sm:justify-between">
+        <DialogFooter className="gap-2 border-t px-8 py-6 sm:justify-between">
           <Button type="button" variant="outline" size="md" onClick={handleReset}>
             {t('scalpingMoexTwaps.filtersReset')}
           </Button>

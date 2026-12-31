@@ -756,7 +756,7 @@ export function SettingsDialog({ open, onOpenChange, onOpenDiagnostics }: Settin
             </div>
           ) : null}
         </DialogBody>
-        <DialogFooter className="px-5 pb-5">
+        <DialogFooter>
           <Button type="button" variant="secondary" onClick={handleClear}>
             Очистить
           </Button>
