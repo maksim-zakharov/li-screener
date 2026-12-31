@@ -127,7 +127,7 @@ export function ScalpTwapWindow({
     <section
       ref={rootRef}
       className={cn(
-        'absolute flex flex-col overflow-hidden border border-border bg-card shadow-lg',
+        'absolute flex flex-col overflow-hidden bg-card shadow-lg',
         dragging ? 'pointer-events-none opacity-90' : 'pointer-events-auto',
       )}
       style={{

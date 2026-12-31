@@ -282,7 +282,7 @@ export function ScalpWorkspaceCanvas({
   return (
     <div ref={workspaceRef} className="relative h-full min-h-0 w-full overflow-hidden">
       {orderbooks.length > 0 ? (
-        <div className="flex h-full min-h-0 w-full overflow-x-auto">
+        <div className="flex h-full min-h-0 w-full overflow-x-auto gap-1">
           {orderbooks.map((orderbook) => {
             const top = listDockedScalpCharts(widgets, orderbook.id, 'top', draggingChartId)
             const bottom = listDockedScalpCharts(widgets, orderbook.id, 'bottom', draggingChartId)

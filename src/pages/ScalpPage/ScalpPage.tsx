@@ -182,7 +182,7 @@ export function ScalpPage() {
   const empty = activeTab.widgets.length === 0
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col bg-background">
+    <div className="flex min-h-0 flex-1 flex-col bg-background gap-1">
       <div className="relative min-h-0 flex-1">
         {empty ? (
           <EmptyTabActions
@@ -347,7 +347,7 @@ function ScalpTabBar({
   }
 
   return (
-    <div className="flex h-8 shrink-0 items-stretch border-t border-border bg-muted/40">
+    <div className="flex h-8 shrink-0 items-stretch bg-card">
       <div className="flex min-w-0 flex-1 items-stretch overflow-x-auto">
         {tabs.map((tab) => {
           const active = tab.id === activeTabId
@@ -357,7 +357,7 @@ function ScalpTabBar({
               key={tab.id}
               className={cn(
                 'group flex shrink-0 items-center border-r border-border',
-                active ? 'bg-background text-foreground' : 'text-muted-foreground hover:bg-accent/40',
+                active ? 'bg-tmp-17181e text-foreground' : 'text-muted-foreground hover:bg-accent/40',
               )}
             >
               {editing ? (
@@ -396,7 +396,7 @@ function ScalpTabBar({
       </div>
       <button
         type="button"
-        className="inline-flex w-8 items-center justify-center border-l border-border text-muted-foreground hover:bg-accent hover:text-foreground"
+        className="inline-flex w-8 items-center justify-center border-l border-border text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
         aria-label="Добавить стакан"
         title="Добавить стакан"
         onClick={onAddOrderbook}
@@ -405,7 +405,7 @@ function ScalpTabBar({
       </button>
       <button
         type="button"
-        className="inline-flex w-8 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
+        className="inline-flex w-8 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
         aria-label="Добавить график"
         title="Добавить график"
         onClick={onAddChart}
@@ -414,7 +414,7 @@ function ScalpTabBar({
       </button>
       <button
         type="button"
-        className="inline-flex w-8 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
+        className="inline-flex w-8 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
         aria-label="Добавить TWAP"
         title="Добавить TWAP"
         onClick={onAddTwap}
@@ -423,7 +423,7 @@ function ScalpTabBar({
       </button>
       <button
         type="button"
-        className="inline-flex w-8 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
+        className="inline-flex w-8 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
         aria-label="Добавить ленту"
         title="Добавить ленту"
         onClick={onAddTape}
@@ -432,7 +432,7 @@ function ScalpTabBar({
       </button>
       <button
         type="button"
-        className="inline-flex w-8 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground"
+        className="inline-flex w-8 items-center justify-center text-muted-foreground hover:bg-accent hover:text-foreground cursor-pointer"
         aria-label="Новая вкладка"
         title="Новая вкладка"
         onClick={onAdd}
